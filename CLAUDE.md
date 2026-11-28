@@ -145,7 +145,7 @@ poker-dashboard/
                        roulette: _roulette.js (/roulette shared 30s table; the opening call stays awake to spin, so discord.js maxDuration is 60; a table that never spun
                        is spun by the next tap, New round or /roulette for up to a day) + roulette.js (wheel picture)
                        site roulette (Nov 26 2026): /casino#roulette plays the SAME #casino table (rouletteWeb): GET /api/casino?ro=1&ch= = one GET of ro:cur:<channel>
-                       (copy of the newest table) + balance, polled 2.5s while open / 9s idle, never hidden; POST ro-open (bot posts the table in #casino, site request waits 30s and spins)
+                       (copy of the newest table) + balance. Live (Nov 28 2026, to save Redis): every open/bet/spin is pushed through Ably channel roulette:table (announce() in _roulette.js, api/_ably.js helpers; token = GET ?ro=1&token=1, signed in only, listen-only); the page polls only on open, once after a spin, 6s after a round's end with no spin (rescue), every 2 min, or 2.5s/9s while Ably is down; never hidden; POST ro-open (bot posts the table in #casino, site request waits 30s and spins)
                        / ro-bet (any amount, Discord message redrawn with '(site)'); t.msg = interaction webhook token or bot message id; a watcher spins a table whose opener died
                        baccarat: _baccarat.js (/baccarat Player/Banker/Tie; picture = bjcards?m=bac)
                        seats: _seats.js (/seats random seat order from the latest invite's reactions) + seats.js (table picture)
@@ -186,7 +186,7 @@ poker-dashboard/
                        wins it all, pot restarts at the seed. Seeds are NEW chips (Renato's call). /house shows 'jackpot' (slices) and 'jackpot seed' lines; wins don't
                        touch rakeback or accolade counts. Wins go to jp:news; afterJackpot() (after every bot/site answer + after roulette spins) posts them in
                        #casino. Game replies do NOT mention the jackpot (removed Nov 22 by request). /jackpot command, /earn line, site lobby banner
-                       (GET /api/casino?jp=1 every 15s), feed game 'jackpot'
+                       (GET /api/casino?jp=1 once a minute, Vs the house every 5 min; back to the lobby within 30s of a load reuses it, Nov 28 2026), feed game 'jackpot'
                        jackpot win on the site (Nov 26 2026, Renato's pick "Gold Card" + banner, mockup https://claude.ai/artifact/B4DAA1nAaMCZ3ER4aoJvof): kv() in _blackjack.js
                        pushes every paying jackpot EVAL into jpSink (AsyncLocalStorage list) when the request runs inside jpSink.run. _casino.js gameAct wraps game
                        actions (bj/bj-act/uth/uth-act/bac/ro-open/ro-bet): your win -> {jackpot:{win,game}} + real bal (1 extra read, wins only); plus one HMGET of

@@ -550,8 +550,9 @@ async function api(body) {
   if (j.signedOut) { S.me = null; render(); }
   return j;
 }
+let loadedAt = 0;
 async function load() {
-  S = await api();
+  S = await api(); loadedAt = Date.now();
   if (S.bj) T.bj = S.bj;
   if (S.fb) T.fb = S.fb;
   if (S.mad) T.mad = S.mad;
@@ -692,7 +693,8 @@ function rollBal(delay) {
     requestAnimationFrame(run);
   }, delay);
 }
-window.addEventListener('hashchange', () => { T.err = ''; T.got = 0; spotOn = 'main'; hist = []; if (!route()) load(); else render(); window.scrollTo(0, 0); });
+// back to the lobby: reuse what was loaded in the last 30s (your chips stay current from the games); older = one fresh load
+window.addEventListener('hashchange', () => { T.err = ''; T.got = 0; spotOn = 'main'; hist = []; if (!route() && Date.now() - loadedAt > 30000) load(); else render(); window.scrollTo(0, 0); });
 
 // ---------- lobby ----------
 // "Nameplates": chip leader rows get each player's equipped overall bar as a soft wash, plus border, title and sticker (plates.js).
@@ -805,7 +807,7 @@ function lottery() {
         ${past ? `<div class="sub">Past winners</div>${past}` : ''}</div></div></div>`;
 }
 // live tables (/live): the line says when one is open (read once when the lobby loads)
-// ---------- casino jackpot banner (data from /api/casino, refreshed every 15s while the lobby is open) ----------
+// ---------- casino jackpot banner (data from /api/casino, refreshed once a minute while the lobby is open) ----------
 const jpAgo = ms => { const m = Math.round((Date.now() - ms) / 60e3); return m < 60 ? `${Math.max(1, m)} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const cents = n => money(Math.round(n * 100) / 100).replace(/(\.\d)$/, '$10').replace(/^(\D*\d[\d,]*)$/, '$1.00');
 function jackpot() {
@@ -832,7 +834,7 @@ function jpRefresh() {
   let tick = 0;
   jpTimer = setInterval(async () => {
     if (!document.getElementById('jpb') || document.hidden) return;
-    const vs = !!document.querySelector('.vsh') && ++tick % 4 === 0;   // Vs the house: every minute while the lobby is open
+    const vs = !!document.querySelector('.vsh') && ++tick % 5 === 0;   // Vs the house: every 5 minutes while the lobby is open
     let j; try { j = await (await fetch('/api/casino?jp=1' + (vs ? '&vs=1' : ''), { cache: 'no-store', credentials: 'same-origin' })).json(); } catch (e) { return; }
     if (!j || !j.jackpot || !S) return;
     if (j.vs) { S.vs = j.vs; const v = document.querySelector('.vsh'); if (v) v.outerHTML = vsCard(); }
@@ -851,7 +853,7 @@ function jpRefresh() {
     if (REDUCED || from === to) { el.textContent = cents(to); return; }
     const step = now => { const k = Math.min(1, (now - t0) / 900); el.textContent = cents(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
-  }, 15000);
+  }, 60000);   // once a minute (was 15s; Nov 28 2026, to save Redis). Hits at a table still show at once from the game's own answer
 }
 
 // ---------- Vs the house (data: S.vs from api/_team.js, read in the lobby's one storage trip) ----------
@@ -1082,8 +1084,11 @@ const gotwLine = () => { const f = F(); if (!f || f.route !== route()) return ''
   const me = f.me; return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (twice as likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}</div>`; };
 
 // ---------- roulette: the shared #casino table (api/_roulette.js) ----------
-// The table lives on the server; this page watches it (GET /api/casino?ro=1 every few seconds while it's on screen)
-// and bets with one tap per chip. Discord players tap the same table in #casino.
+// The table lives on the server; this page watches it and bets with one tap per chip. Discord players tap the same table in #casino.
+// Watching (Nov 28 2026, to save Redis): every open, bet and spin is pushed through Ably (channel roulette:table, see announce()
+// in _roulette.js). The page only asks the server (GET /api/casino?ro=1) when it opens, once after a spin (your balance),
+// when a round runs 6s past its end with no spin (so a table whose opener died still gets spun), every 2 min as a safety net,
+// and every few seconds only while Ably is down.
 const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const REDN = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const ncol = n => n === 0 ? 'green' : REDN.has(n) ? 'red' : 'black';
@@ -1100,6 +1105,7 @@ function rlTake(j) {
   if (j.now) RL.skew = j.now - Date.now();
   if (j.t !== undefined) RL.t = j.t;
   if (j.max) RL.max = j.max;
+  if (j.ably !== undefined) RL.ably = j.ably;
   if (typeof j.bal === 'number' && S.me && !RL.spinning) setBal(j.bal);
   jpTake(j.jp, false);
   RL.loaded = true;
@@ -1110,8 +1116,41 @@ async function rlPoll() {
   if (!document.hidden) {
     try { const j = await (await fetch('/api/casino?ro=1' + (RL.ch ? '&ch=' + encodeURIComponent(RL.ch) : ''), { cache: 'no-store', credentials: 'same-origin' })).json(); if (!j.err) { rlTake(j); if (!RL.spinning) render(); } } catch (e) {}
   }
-  const t = RL.t, open = t && !t.spun;
-  RL.timer = setTimeout(rlPoll, open ? (t.ends - rlNow() < 4000 ? 1200 : 2500) : 9000);
+  rlConnect();
+  rlSchedule();
+}
+function rlSchedule() {
+  clearTimeout(RL.timer);
+  if (route() !== 'roulette' || !S || !S.me) return;
+  const t = RL.t, open = t && !t.spun, left = open ? t.ends - rlNow() : 0;
+  RL.timer = setTimeout(rlPoll, rlLive ? (open ? Math.max(1000, left + 6000) : 120000) : open ? (left < 4000 ? 1200 : 2500) : 9000);
+}
+let rlRt = null, rlLive = false, rlHad = false, rlLoading = false;
+function rlConnect() {
+  if (rlRt || !RL.ably || route() !== 'roulette' || !S || !S.me) return;
+  if (!window.AblyPubSub) {
+    if (!rlLoading) { rlLoading = true; const sc = document.createElement('script'); sc.src = '/ably.min.js?v=3'; sc.onload = rlConnect; document.head.appendChild(sc); }
+    return;
+  }
+  const rt = rlRt = AblyPubSub.createClient({ authCallback: (p, cb) => fetch('/api/casino?ro=1&token=1', { cache: 'no-store', credentials: 'same-origin' }).then(r => r.json())
+    .then(j => j.token ? cb(null, j.token) : cb(j.err || 'no token')).catch(e => cb(String(e))), autoConnect: true });
+  rt.connection.on(c => {
+    if (rt !== rlRt) return;
+    const was = rlLive; rlLive = c.current === 'connected';
+    if (rlLive && !was && rlHad) rlPoll(); else if (rlLive !== was) rlSchedule(); // back after a drop: catch up once
+    if (rlLive) rlHad = true;
+  });
+  rt.channels.get('roulette:table').subscribe('t', m => { let d; try { d = JSON.parse(m.data); } catch (e) { return; } rlFresh(d); });
+}
+function rlClose() { if (rlRt) { try { rlRt.close(); } catch (e) {} } rlRt = null; rlLive = false; rlHad = false; }
+// one pushed table: skip it if it's older than what's on screen (messages can arrive out of order)
+function rlFresh(d) {
+  const n = d && d.t, o = RL.t;
+  if (!n || (RL.ch && d.ch !== RL.ch)) return;
+  if (o && o.id === n.id && ((o.spun && !n.spun) || (!n.spun && n.bets.length < o.bets.length))) return;
+  rlTake({ ch: d.ch, t: n });
+  if (route() === 'roulette' && !RL.spinning) render();
+  rlSchedule();
 }
 async function rlPost(body) {
   if (RL.busy) return; RL.busy = true; RL.err = '';
@@ -1120,7 +1159,7 @@ async function rlPost(body) {
     const j = await r.json().catch(() => ({ err: 'Something went wrong. Try again.' }));
     if (j.signedOut) { S.me = null; } else if (j.err) { RL.err = j.err; rlTake(j); } else if (!j.busy) rlTake(j);
   } catch (e) { RL.err = "Couldn't reach the table. Check your connection."; }
-  finally { RL.busy = false; render(); rlPoll(); }
+  finally { RL.busy = false; render(); rlLive ? rlSchedule() : rlPoll(); } // the answer already carries the table
 }
 function rlBoard(t, open) {
   const mine = {}, all = {}, won = t && t.spun ? t.result : null;
@@ -1254,7 +1293,7 @@ function incomingCard() {
   const s = f.querySelector('.shoe').getBoundingClientRect(), e = el.getBoundingClientRect();
   el.animate([{ transform: `translate(${s.left - e.left}px, ${s.top - e.top}px) rotate(-12deg) scale(.8)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.25,1)' });
 }
-window.addEventListener('hashchange', () => { if (route() === 'roulette') { RL.loaded = !!RL.t; rlPoll(); } });
+window.addEventListener('hashchange', () => { if (route() === 'roulette') { RL.loaded = !!RL.t; rlPoll(); } else { clearTimeout(RL.timer); rlClose(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && route() === 'roulette') rlPoll(); });
 load().then(() => { if (route() === 'roulette') rlPoll(); });
 </script>
