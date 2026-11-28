@@ -23,6 +23,7 @@ import { waitUntil as vercelWaitUntil } from '@vercel/functions';
 import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, takeChips, nameCmd } from './_blackjack.js';
 import { afterJackpot } from './_jackpot.js';
 import { channelId } from './_rewards.js';
+import { ablyKey, ablyPublish, ablyListenToken } from './_ably.js';
 
 const SITE = 'https://www.thepoker.study', API = 'https://discord.com/api/v10';
 const OPEN_MS = 30e3, CHIPS = [5, 10, 25, 50, 100], DEFAULT_CHIP = 10, MAX_PER_SPIN = 1000;
@@ -59,6 +60,10 @@ async function lock(id, tries = 20) {
   return false;
 }
 const unlock = id => kv(['DEL', 'ro:lock:' + id]).catch(() => {});
+// Live updates for the site (Nov 28 2026, to stop pages polling Redis): every open, bet and spin is pushed to the Ably
+// channel roulette:table as { ch, now, t: siteView(t) }. Runs after the answer (waitUntil), never slows a tap down.
+const RO_CHAN = 'roulette:table';
+const announce = t => later(ablyPublish(RO_CHAN, 't', { ch: t.channel, now: Date.now(), t: siteView(t) }));
 
 // ---------- the message ----------
 function byPlayer(t) {
@@ -135,6 +140,7 @@ async function spin(t) {
   const res = await kv(...pay, ['LPUSH', 'ro:hist:' + t.channel, n], ['LTRIM', 'ro:hist:' + t.channel, 0, 4], ['LRANGE', 'ro:hist:' + t.channel, 0, 4], ...save(t), ['EVAL', CLEAR_OPEN, 1, 'ro:open:' + t.channel, t.id], ...feed);
   t.hist = (res[pay.length + 2] || []).map(Number);
   await kv(...save(t));
+  announce(t);
   await afterJackpot().catch(e => console.error('jackpot', e)); // a spin can hit the mystery drop: post it now
   return t;
 }
@@ -180,6 +186,7 @@ async function openTable(i, waitUntil) {
   if (live) return quiet(`A table is already open here. It spins <t:${Math.ceil(live.ends / 1000)}:R>, so jump in on that one.`);
   const t = { id: randomBytes(5).toString('hex'), channel, ends: Date.now() + OPEN_MS, bets: [], spun: false, msg: { app: i.application_id, token: i.token } };
   await kv(...save(t), ['SET', 'ro:open:' + channel, t.id, 'EX', KEEP]);
+  announce(t);
   waitUntil(spinLater(t.id).catch(e => console.error('roulette spin', e)));
   return json({ type: 4, data: tableView(t) });
 }
@@ -207,6 +214,7 @@ async function betCore(me, id, type, num, amtWanted) {
     if (took.short) return { err: `You only have ${money(took.had || 0)} left. Pick a smaller chip size.` };
     t.bets.push({ uid: me.id, name: me.name, type, ...(type === 'num' ? { num } : {}), amt, ...(me.src === 'site' ? { src: 'site' } : {}) });
     await kv(nameCmd(me), ...save(t));
+    announce(t);
     return { t, amt, mine: mine + amt, left: +took.bal };
   } finally { await unlock(id); }
 }
@@ -272,11 +280,14 @@ const siteChannel = async () => (await channelId('casino').catch(() => '')) || '
 /** GET /api/casino?ro=1[&ch=…] and POST {a:'ro-open'|'ro-bet'} from _casino.js. out = its JSON responder. */
 export async function rouletteWeb(req, me, out, body = null) {
   if (!body) { // watching: one GET (plus your balance)
-    const u = new URL(req.url), ch = cleanCh(u.searchParams.get('ch')) || (u.searchParams.get('ch') === 'site' ? 'site' : await siteChannel());
+    const u = new URL(req.url);
+    // &token=1: an Ably token request that can only listen on roulette:table (signed in only, so it counts each player once)
+    if (u.searchParams.get('token')) return me && ablyKey() ? out({ token: ablyListenToken(me.id, [RO_CHAN]) }) : out({ err: 'Live updates are not set up.' });
+    const ch = cleanCh(u.searchParams.get('ch')) || (u.searchParams.get('ch') === 'site' ? 'site' : await siteChannel());
     const [raw, bal] = await kv(['GET', 'ro:cur:' + ch], ...(me ? [['HGET', 'bj:bal', me.id]] : []));
     let t = raw ? JSON.parse(raw) : null;
     if (t && !t.spun && Date.now() > t.ends + 4000) t = await rescue(t); // its opener died: whoever's watching spins it
-    return out({ ch, now: Date.now(), t: siteView(t), bal: me && bal !== null && bal !== undefined ? Math.round(+bal * 100) / 100 : null, max: MAX_PER_SPIN, openMs: OPEN_MS });
+    return out({ ch, now: Date.now(), t: siteView(t), bal: me && bal !== null && bal !== undefined ? Math.round(+bal * 100) / 100 : null, max: MAX_PER_SPIN, openMs: OPEN_MS, ably: !!ablyKey() });
   }
   const who = { id: me.id, name: me.name, src: 'site', ...(me.guess ? { guess: true } : {}) };
   if (body.a === 'ro-open') {
@@ -292,6 +303,7 @@ export async function rouletteWeb(req, me, out, body = null) {
     // NX on the pointer: if Discord opened one in the same moment, theirs wins and we show it
     const [, got] = await kv(...save(t), ['SET', 'ro:open:' + channel, t.id, 'EX', KEEP, 'NX']);
     if (!got) { const other = await openNow(channel); return out({ ch: channel, now: Date.now(), t: siteView(other || t) }); }
+    announce(t);
     later(spinLater(t.id).catch(e => console.error('roulette spin', e)));
     return out({ ch: channel, now: Date.now(), t: siteView(t) });
   }
