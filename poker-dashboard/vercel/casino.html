@@ -397,6 +397,43 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .lbmore { display: block; margin-top: 10px; background: none; border: 0; padding: 0; font: 400 15px var(--title); letter-spacing: .08em; color: var(--gold); cursor: pointer; }
 /* Vs the house (api/_team.js): everyone this week + you, split bars that slide toward whoever's winning */
 .vsh { background: var(--panel); padding: 14px 16px; display: grid; gap: 12px; }
+.vsh.has-more { padding-bottom: 0; }
+/* More drawer (Nov 30 2026, Renato's pick A + tally, mockup https://claude.ai/artifact/ANN1j1Jt1L8CwrmboqqHRx): per-game bars, then a running tally
+   table games + rakeback + jackpot = Everyone. Open/closed remembered (cas.vsOpen); lines only animate when you open it, not on the 60s refresh. */
+.vsh .more { margin: 0 -16px; display: flex; justify-content: center; align-items: center; gap: 6px; width: calc(100% + 32px); background: var(--panel2); padding: 7px 0 5px; font: 400 15px/1 var(--title); letter-spacing: .14em; color: var(--gold); }
+.vsh .more:hover { background: #332c62; }
+.vsh .more svg { width: 12px; height: 12px; transition: transform .3s ease; }
+.vsh.open .more svg { transform: rotate(180deg); }
+.vsh .drawer { display: grid; grid-template-rows: 0fr; margin: 0 -16px; }
+.vsh.anim .drawer { transition: grid-template-rows .35s ease; }
+.vsh .drawer > div { overflow: hidden; }
+.vsh.open .drawer { grid-template-rows: 1fr; }
+.vsh .dx { padding: 4px 16px 16px; display: grid; gap: 14px; border-top: 1px solid var(--line); }
+.vsh .sh { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); margin: 10px 0 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.vsh .sh small { font: 500 11px var(--mono); letter-spacing: 0; color: var(--muted); }
+.vsh .vnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.vsh .legend { display: flex; justify-content: space-between; font: 500 10.5px var(--mono); color: var(--muted); margin-bottom: 6px; }
+.vsh .gl { display: grid; gap: 7px; }
+.vsh .gr { display: grid; grid-template-columns: 100px minmax(0,1fr) 70px; gap: 8px; align-items: center; }
+.vsh .gr .n { font: 400 15px/1 var(--title); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vsh .gr .m { font: 600 12px var(--mono); text-align: right; white-space: nowrap; }
+.vsh .gr .ftag { font-size: 9px; padding: 2px 6px 1px 3px; margin-left: 3px; vertical-align: 2px; }
+.vsh .mid { position: relative; height: 10px; background: var(--panel2); }
+.vsh .mid::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.vsh .mid i { position: absolute; top: 0; bottom: 0; }
+.vsh .mid i.p { left: 50%; background: var(--up); } .vsh .mid i.h { right: 50%; background: var(--down); }
+.vsh .tape { background: var(--page); padding: 6px 12px 8px; border-top: 3px dashed var(--panel2); border-bottom: 3px dashed var(--panel2); font-variant-numeric: tabular-nums; }
+.vsh .tr { display: grid; grid-template-columns: 14px minmax(0,1fr) auto; column-gap: 8px; align-items: baseline; padding: 6px 0 2px; }
+.vsh .tr .op { font: 600 15px var(--mono); color: var(--gold); }
+.vsh .tr .tn { font-size: 13px; min-width: 0; } .vsh .tr .tn small { display: block; font-size: 11px; color: var(--muted); }
+.vsh .tr b { font: 600 13px var(--mono); text-align: right; }
+.vsh .tr .rt { grid-column: 2 / 4; text-align: right; font: 500 11px var(--mono); color: var(--muted); border-bottom: 1px dotted var(--line); padding-bottom: 4px; min-height: 4px; }
+.vsh .tr .rt span { color: var(--gold); }
+.vsh .tr.tt { border-top: 2px solid var(--soft); margin-top: 4px; padding-top: 8px; }
+.vsh .tr.tt .tn { font: 400 18px/1 var(--title); letter-spacing: .08em; } .vsh .tr.tt b { font-size: 15px; }
+.vsh.anim.open .tr { animation: vtin .35s ease both; animation-delay: calc(.12s + var(--i) * .18s); }
+@keyframes vtin { from { opacity: .15; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vsh .more svg, .vsh.anim .drawer { transition: none; } .vsh.anim.open .tr { animation: none; } }
 .vsh .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .vsh .hd span { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); }
 .vsh .hd small { font: 500 11px var(--mono); color: var(--soft); }
@@ -865,9 +902,40 @@ function vsCard() {
   const ms = Math.max(0, V.ends - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
   const left = d > 0 ? `${d}d ${h}h left` : `${h}h ${Math.floor(ms / 6e4) % 60}m left`;
   const goal = V.team > 0 ? `Hold the lead · ${left}` : `${money(Math.max(0.01, -V.team))} to get it back · ${left}`;
-  return `<div class="vsh"><div class="hd"><span>Vs the house</span>${V.streak ? `<small class="stk">🔥 ${V.streak} week${V.streak === 1 ? '' : 's'} in a row</small>` : '<small>this week</small>'}</div>
-    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}</div>`;
+  const more = Array.isArray(V.games);
+  return `<div class="vsh${more ? ' has-more' : ''}${more && vsOpen ? ' open' : ''}"><div class="hd"><span>Vs the house</span>${V.streak ? `<small class="stk">🔥 ${V.streak} week${V.streak === 1 ? '' : 's'} in a row</small>` : '<small>this week</small>'}</div>
+    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}
+    ${more ? `<div class="drawer"><div><div class="dx">${vsMore(V)}</div></div></div>
+    <button type="button" class="more" data-vsmore aria-expanded="${vsOpen}">${vsOpen ? 'Less' : 'More'} ${VS_CHEV}</button>` : ''}</div>`;
 }
+// the More drawer: one bar per house game (players' side), then the running tally that adds up to Everyone
+const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette' };
+const VS_CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+let vsOpen = pref('vsOpen', false);
+const sgnMoney = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
+function vsMore(V) {
+  const games = V.games.filter(x => VS_GAMES[x.k]).sort((a, b) => Math.abs(b.players) - Math.abs(a.players));
+  const get = k => (V.games.find(x => x.k === k) || {}), rake = get('rakeback'), jp = +get('jackpot').players || 0;
+  const gsum = Math.round(games.reduce((t, x) => t + x.players, 0) * 100) / 100, cap = Math.max(1, ...games.map(x => Math.abs(x.players)));
+  const f = F(), tone = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+  const bars = games.length ? `<div class="legend"><span>◀ house up</span><span>players up ▶</span></div><div class="gl">${games.map(x => `<div class="gr"><span class="n">${VS_GAMES[x.k]}${f && f.short === VS_GAMES[x.k] ? `<span class="ftag" style="--gc:${f.css}">GOTW</span>` : ''}</span>
+      <span class="mid"><i class="${x.players >= 0 ? 'p' : 'h'}" style="width:${Math.abs(x.players) / cap * 50}%"></i></span><span class="m ${tone(x.players)}">${sgnMoney(x.players)}</span></div>`).join('')}</div>`
+    : '<div class="vnote">No hands at the house games yet this week.</div>';
+  const steps = [['Table games', 'all the games above', gsum], ['Rakeback', rake.owed === false ? 'paid' : 'owed so far, paid Wednesday', +rake.players || 0], ['Jackpot', 'into the pot this week', jp]];
+  let run = 0;
+  const rows = steps.map(([n, why, v], i) => { run += v; return `<div class="tr" style="--i:${i}"><span class="op">${i ? '+' : ''}</span><span class="tn">${n}<small>${why}</small></span><b class="${tone(v)}">${sgnMoney(v)}</b>
+      <span class="rt">${i && i < steps.length - 1 ? `<span>↳</span> ${money(run)}` : ''}</span></div>`; }).join('');
+  return `<div><div class="sh">By game <small>players' side</small></div>${bars}</div>
+    <div><div class="sh">How it adds up</div><div class="tape">${rows}<div class="tr tt" style="--i:3"><span class="op">=</span><span class="tn">Everyone</span><b class="${tone(V.team)}">${sgnMoney(V.team)}</b></div></div></div>
+    <div class="vnote">${V.players ? `${V.players} player${V.players === 1 ? '' : 's'} this week. ` : ''}Poker free seats and /beg don't count.</div>`;
+}
+// one listener for the whole page: the card is redrawn by render() and by the 60s refresh
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-vsmore]'); if (!b) return;
+  const card = b.closest('.vsh'); vsOpen = !vsOpen; setPref('vsOpen', vsOpen);
+  card.classList.add('anim'); card.classList.toggle('open', vsOpen);
+  b.setAttribute('aria-expanded', vsOpen); b.innerHTML = `${vsOpen ? 'Less' : 'More'} ${VS_CHEV}`;
+});
 function lobby() {
   if (!S.me) return `<section class="hero"><div><h2>Same chips as Discord</h2>
       <p>Play with your Discord chips. Wins show up on Discord too.</p></div>

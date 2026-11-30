@@ -44,10 +44,10 @@ export function teamLines(hsRaw, owed = 0) {
   return out;
 }
 
-/** The lobby card: { team, you, ends, streak, players } (you = your own net at the house games, null if you haven't played). */
+/** The lobby card: { team, games (teamLines, for the card's More drawer), you, ends, streak, players } (you = your own net at the house games, null if you haven't played). */
 export function teamView(hsRaw, netRaw, volRaw, tmRaw, meId, now = Date.now()) {
-  const n = pairs(netRaw), v = pairs(volRaw), t = pairs(tmRaw);
-  return { team: teamNet(hsRaw, owedFrom(netRaw, volRaw)), you: meId && (n[meId] !== undefined || v[meId] !== undefined) ? r2(+n[meId] || 0) : null,
+  const n = pairs(netRaw), v = pairs(volRaw), t = pairs(tmRaw), owed = owedFrom(netRaw, volRaw);
+  return { team: teamNet(hsRaw, owed), games: teamLines(hsRaw, owed), you: meId && (n[meId] !== undefined || v[meId] !== undefined) ? r2(+n[meId] || 0) : null,
     ends: weekStart(now) + WEEK, streak: +t.streak || 0, players: Object.keys(v).filter(id => +v[id] > 0).length, cap: TEAM.cap, capYou: TEAM.capYou };
 }
 
