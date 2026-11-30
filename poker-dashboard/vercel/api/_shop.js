@@ -131,7 +131,9 @@ export async function buyPack(me) {
       ['HINCRBYFLOAT', 'bj:bal', me.id, back], ['HINCRBY', 'sh:packs', me.id, 1], ['DEL', 'sh:cnt'], nameCmd(me), ['HLEN', 'sh:own:' + me.id],
       ...feedCmds(me, 'study cards', back - PRICE));
     pack.bal = +res[3]; pack.owned = +res[7];
-    await kv(savePack(pack), ['SADD', 'sh:open:' + me.id, pack.id]);
+    // sh:new:<id> = the last 20 new (not duplicate) pack cards with the time, for "Latest unlocks" on /trophy (face-down cards are filtered there)
+    const fresh = cards.filter(([, dup]) => !dup).map(([id]) => JSON.stringify({ id, at: pack.at }));
+    await kv(savePack(pack), ['SADD', 'sh:open:' + me.id, pack.id], ...(fresh.length ? [['LPUSH', 'sh:new:' + me.id, ...fresh], ['LTRIM', 'sh:new:' + me.id, 0, 19]] : []));
     return { pack, bal: pack.bal, owned: pack.owned };
   } finally { await unlock(me.id); }
 }

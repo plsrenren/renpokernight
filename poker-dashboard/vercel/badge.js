@@ -27,7 +27,7 @@ let host = null, ME = null, mods = null;
 // the site's pages, in the three menus. here() = the one you're on
 export const MENU = [
   ['Stats', [['/', 'Dashboard'], ['/recap', 'Recap'], ['/hall', 'Hall of Fame'], ['/h2h', 'Head to head']]],
-  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables']]],
+  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables'], ['/trophy', 'Trophy room']]],
   ['Cards', [['/shop', 'Shop & loadout'], ['/collection', 'Collection']]],
 ];
 const here = () => location.pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/$/, '$1') || '/';
@@ -90,7 +90,7 @@ function plate(m, L, bits) {
         ${buffRow(m.buffs)}
         <div class="w"><span>COSMETICS</span><strong>${m.own} <small>/ ${m.all}</small></strong><em>${m.champs ? `+ ${m.champs} champion border${m.champs > 1 ? 's' : ''} · ` : ''}${m.packs || 0} pack${m.packs === 1 ? '' : 's'} opened</em></div>
       </div>
-      <div class="sbc-ln"><a class="pri" href="/shop#lo">My loadout</a><a href="/collection">Collection</a>${m.player ? `<a href="/#player-${encodeURIComponent(m.player)}">My card</a>` : ''}<button type="button" class="out">Sign out</button></div>
+      <div class="sbc-ln"><a class="pri" href="/shop#lo">My loadout</a><a href="/trophy">Trophy room</a><a href="/collection">Collection</a>${m.player ? `<a href="/#player-${encodeURIComponent(m.player)}">My card</a>` : ''}<button type="button" class="out">Sign out</button></div>
     </div>`;
 }
 

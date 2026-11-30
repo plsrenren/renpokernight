@@ -222,7 +222,7 @@ export async function uthAction(me, gid, act, step) {
     // the play bet is already off (takeChips + the hold); a fold gets the held chips back on top of the payout
     const done = g.stage === 'done', delta = done ? g.payout + refund : 0;
     const res = await kv(...(delta ? [['HINCRBYFLOAT', 'bj:bal', me.id, delta]] : [['HGET', 'bj:bal', me.id]]), ['SET', 'uth:g:' + g.id, JSON.stringify(g), 'EX', 3600], ['DEL', 'uth:lock:' + gid],
-      ...(done ? feedCmds(me, 'UTH', g.net, onTable(g), { royal: g.royal }) : []));
+      ...(done ? feedCmds(me, 'UTH', g.net, onTable(g), { royal: g.royal, sside: g.trips ? 1 : 0 }) : []));
     wrote = true; bal = +res[0];
     return { g, bal };
   } finally { if (!wrote) await unlock(); }

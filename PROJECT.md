@@ -111,6 +111,7 @@ New env vars need a redeploy to take effect. Discord OAuth redirect: `/api/login
 - Free tier = 500k commands/month; real use has been ~4k-20k/day, so it's the limit most likely to fill.
   Write lean code: pipeline reads, avoid polling, don't add per-request overhead.
 - **Only real games use Redis.** Practice/bot tables run in the browser (localStorage) and make no game API calls.
+- Trophy room periods (/trophy) come from weekly snapshots of the ac:n counters (st:snap:<week>, st:qs:<quarter>), so playing a hand costs no extra commands for it.
 - Every bet goes through `takeChips()` (atomic Lua check-and-take). Never read a balance and then subtract separately.
 
 ### Ably (realtime)

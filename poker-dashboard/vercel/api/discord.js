@@ -119,7 +119,7 @@ async function sheet() {
 sheet.peek = () => cache; // whatever copy is in memory right now, without fetching (empty on a cold start)
 
 // names for the invite list come from the sheet copy in memory (no wait on Google); Discord names when there's none yet
-const webRoute = req => { const w = new URL(req.url).searchParams.get('web'); return w === 'login' || w === 'casino' || w === 'shop' || w === 'poker' || w === 'live' || w === 'me' ? w : null; };
+const webRoute = req => { const w = new URL(req.url).searchParams.get('web'); return w === 'login' || w === 'casino' || w === 'shop' || w === 'poker' || w === 'live' || w === 'me' || w === 'trophy' ? w : null; };
 
 // casino replies carry their table picture as an upload (see _attach.js), so it shows with the message instead of loading after it
 const PIC_BUTTONS = /^(bj|du|uth|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'baccarat', 'roulette', 'pack'];

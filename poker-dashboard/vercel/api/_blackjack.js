@@ -174,6 +174,7 @@ export const feedCmds = (me, game, net, wager = 0, stats = {}) => [
 //   naturals   dealt blackjacks       royal  UTH royal flushes      believer  roulette spins won with every chip on one number
 //   bjrun/bjbest, rlrun/rlbest, durun/dubest   current / best run of wins at blackjack + free bet, roulette, duels
 //   heavy      house-game hands or spins won by $1,000+      sweep  blackjack splits of 3+ hands where every hand won
+//   sdbl / sside / rlsp   Trophy room play style (Dec 2026): doubled or split, side bet on, roulette spots covered per spin
 // Every change also drops the player in ac:dirty, so the next bot or site request checks them for new accolades.
 // A win adds 1 to the run (ARGV[1]) and keeps the best run (ARGV[2]); a loss resets the run. One step, so the best can't be missed.
 const STREAK = "if ARGV[3]=='1' then local r=redis.call('HINCRBY',KEYS[1],ARGV[1],1) if r>tonumber(redis.call('HGET',KEYS[1],ARGV[2]) or '0') then redis.call('HSET',KEYS[1],ARGV[2],r) end return r end redis.call('HSET',KEYS[1],ARGV[1],0) return 0";
@@ -183,6 +184,7 @@ function statCmds(id, game, net, stats) {
   if (HOUSE_GAMES.has(game)) out.push(['HINCRBY', k, game, 1]);
   else if (game === 'daily') out.push(['HINCRBY', k, 'daily', 1]);
   else if (/^tip (to|from) /.test(game)) out.push(['HINCRBYFLOAT', k, 'tips', Math.round(net * 100) / 100]);
+  else if (/^duel vs /.test(game)) out.push(['HINCRBY', k, 'duels', 1]);   // duels played (Trophy room); wins stay in du:rec
   for (const [f, n] of Object.entries(stats || {})) if (+n) out.push(['HINCRBY', k, f, Math.round(+n)]);
   // earned bars: runs of wins (a loss resets, a push / break-even skips) and $1,000+ wins
   const run = game === 'blackjack' || game === 'free bet' ? 'bj' : game === 'roulette' ? 'rl' : /^duel vs /.test(game) ? 'du' : null;
@@ -227,7 +229,11 @@ export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >=
 const sweep = g => g.hands.length >= 3 && g.hands.every(h => h.res === 'win' || h.res === 'bj') ? 1 : 0;
 const staked = g => g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0);
 /** Extra accolade counts at the end of a hand: Absolute Madlad = a Double Down Madness hand doubled 3+ times (8x) that won. */
-const handStats = g => ({ naturals: g.nat, sweep: sweep(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
+/** Play-style counts for the Trophy room (/trophy, see _trophy.js): sdbl = a hand where they doubled or split, sside = a hand with a
+ *  side bet on. Only non-zero fields are written, so most hands add nothing. The page compares them with the hands played in the
+ *  same weeks (st:snap snapshots), so no denominator is stored. Shared with the live tables (_livegame.js). */
+export const styleStats = g => ({ sdbl: g.hands.length > 1 || g.hands.some(h => h.doubled) ? 1 : 0, sside: (g.side || g.pog || g.war || g.match) ? 1 : 0 });
+const handStats = g => ({ naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
 /** How many raw feed entries are kept; the lobby rolls them into session lines (see groupFeed in _casino.js). */
 export const FEED_KEEP = 300;
 

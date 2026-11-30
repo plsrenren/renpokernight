@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Trophy room (Dec 2026, Renato's pick from the casino stats mockup https://claude.ai/artifact/BwnsPn26npH3vpdEonkWz5): one casino player's page.
+     How and what they play (game mix + play style, no win rates), latest unlocks, a showcase of 6 cosmetics (they pick, else their rarest)
+     with counts by type, and a private line only the player sees (net, rakeback, buffs, next unlock). Data: GET /api/trophy?u=<id>
+     (api/_trophy.js). /trophy = you, /trophy?u=<discord id> = someone else. No gendered words anywhere (Renato). -->
+<title>Trophy Room</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="/cosmetics.css">
+<link rel="stylesheet" href="/plates.css">
+<style>
+:root{--bg:#15132a;--pn:#1d1a37;--pn2:#252148;--line:#332e57;--fg:#f3f0ff;--mu:#9a94c4;--gold:#f1c75b;--pink:#e0507f;--vio:#8f78f0;--up:#8ee0b0;--dn:#f59bb0;--t:"Bebas Neue",Impact,sans-serif;--m:"IBM Plex Mono",ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:500 15px/1.5 "Space Grotesk",system-ui,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 24px 48px}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:18px}
+.head .per{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.head .per small{color:var(--mu);font-size:13px}
+@media(max-width:600px){.head .per{align-items:flex-start}}
+.seg{display:inline-flex;flex-wrap:wrap}
+.seg button{font:400 16px/1 var(--t);letter-spacing:.08em;color:var(--mu);background:var(--pn);border:1px solid var(--line);padding:9px 14px 6px;cursor:pointer;min-height:38px}
+.seg button+button{border-left:0}
+.seg button[aria-pressed=true]{background:var(--gold);color:#15132a;border-color:var(--gold)}
+.find{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}
+.find select{font:500 14px "Space Grotesk",sans-serif;color:var(--fg);background:var(--pn);border:1px solid var(--line);padding:7px 10px;max-width:220px}
+.tab{display:inline-block;font:400 22px/1 var(--t);letter-spacing:.06em;color:#fff;background:var(--vio);padding:7px 24px 3px 16px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);margin:0 0 10px -16px}
+.tab.g{background:var(--gold);color:#15132a}.tab.p{background:var(--pink)}
+.panel{background:var(--pn);padding:0 16px 16px;border:1px solid var(--line)}
+.muted{color:var(--mu)}.up{color:var(--up)}.dn{color:var(--dn)}
+.msg{background:var(--pn);border:1px solid var(--line);padding:22px;font-size:15px}
+.msg a.btn{display:inline-block;margin-top:12px;background:#5865f2;color:#fff;padding:8px 14px;font-weight:700;text-decoration:none}
+/* hero */
+.hero{background:linear-gradient(100deg,#2b2160 0,#2b2160 45%,#a23b58 100%);padding:26px 22px 30px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center;margin-bottom:20px;border-bottom:4px solid var(--gold)}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.who{display:flex;align-items:center;position:relative;margin-bottom:12px}
+.who .pf{width:96px;height:96px;display:block;object-fit:cover}
+.who .np{position:relative;background:#1d1a37;padding:10px 16px 10px 14px;min-width:200px;border-left:3px solid #4a4380}
+.who .np .pl-bg{opacity:.6}
+.who .np b{display:block;font:700 19px/1.15 "Space Grotesk";max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .np span.sub{font:500 13px var(--m);color:var(--gold)}
+.who .ttl{position:absolute;left:96px;bottom:-15px;font:400 14px/1 var(--t);letter-spacing:.1em;background:var(--tc);color:#15132a;padding:4px 14px 2px 8px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);white-space:nowrap}
+.who .stk{position:absolute;right:-10px;top:-14px;line-height:0}
+.who .stk .pl-stk{width:34px;height:34px;margin:0;transform:rotate(8deg)}
+.hstats{display:flex;flex-wrap:wrap;align-items:stretch;gap:14px}
+.favc{display:flex;flex-direction:column;justify-content:center;gap:4px;background:#15132a99;border-left:3px solid var(--gold);padding:10px 18px 10px 14px}
+.ftab{align-self:flex-start;font:400 14px/1 var(--t);letter-spacing:.12em;background:var(--gold);color:#15132a;padding:4px 14px 2px 8px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.favc b{font:400 38px/.95 var(--t);letter-spacing:.03em;color:#fff;display:flex;gap:8px;align-items:baseline}
+.favc b i{font-style:normal;color:var(--gold);font-size:26px}
+.favc small{font-size:11.5px;color:#cfc6f0}
+.hs{display:flex;flex-direction:column;justify-content:center;padding:2px 16px 2px 14px;border-left:3px solid var(--gold);min-width:92px}
+.hs:nth-child(3){border-left-color:var(--pink)}.hs:nth-child(4){border-left-color:var(--up)}
+.hs b{font:400 44px/.9 var(--t);color:#fff}
+.hs span{font:400 15px var(--t);letter-spacing:.12em;color:#ffd9e5}
+.hs small{font-size:11.5px;color:#cfc6f0}
+.chips{font:400 64px/.85 var(--t);text-align:right}
+.chips small{display:block;font:500 13px "Space Grotesk";color:#ffd9e5;margin-top:6px}
+@media(max-width:860px){.chips{text-align:left}}
+@media(max-width:600px){.wrap{padding:20px 16px 40px}.hstats{gap:12px 8px}.favc{flex-basis:100%}.hs{min-width:0;flex:1 1 40%}.hs b{font-size:36px}.chips{font-size:52px}}
+/* how they play */
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;margin-bottom:18px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.mix{display:flex;height:34px;margin:6px 0 8px;background:#15132a}
+.mix div{display:grid;place-items:center;font:400 15px var(--t);letter-spacing:.06em;color:#15132a;overflow:hidden;white-space:nowrap}
+.mix div:empty{font-size:0}
+@media(max-width:600px){.mix div{font-size:0}}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mu)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px}
+.traits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+@media(max-width:600px){.traits{grid-template-columns:minmax(0,1fr)}}
+.trt{background:var(--pn2);border:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.tk{font:400 14px var(--t);letter-spacing:.1em;color:var(--mu)}
+.trt b{font:700 16px/1.2 "Space Grotesk"}
+.trt .tv{font-size:12.5px;color:var(--mu)}
+.meter{height:5px;background:#15132a;margin-top:6px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--vio),var(--pink))}
+.note{font-size:12.5px;color:var(--mu);margin-top:10px}
+/* latest unlocks */
+.latest{list-style:none;margin:0;padding:0}
+.latest li{display:grid;grid-template-columns:52px 44px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.latest .dt{font:600 12.5px var(--m);color:var(--mu)}
+.latest li.new{background:linear-gradient(90deg,#f1c75b22,transparent)}
+.latest li.new .dt::after{content:"NEW";display:block;font:400 12px var(--t);letter-spacing:.1em;color:#15132a;background:var(--gold);width:max-content;padding:1px 5px 0;margin-top:3px}
+.latest b{display:block;font:400 19px/1 var(--t);letter-spacing:.05em}
+.latest .ln{font-size:12.5px;color:var(--mu);display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.mini{width:44px;height:44px;display:grid;place-items:center;background:#100e22;border:1px solid var(--line);overflow:hidden;position:relative}
+.mini .cbw{zoom:.55}.mini .pfp{width:64px;height:64px;display:block;object-fit:cover}
+.mini svg{width:34px;height:34px}
+.mini.bar{padding:6px}.mini.bar span{display:block;width:100%;height:100%}
+.mini.ttl{font:400 22px/1 var(--t);color:var(--c)}
+.tier{font:400 12px/1 var(--t);letter-spacing:.08em;color:#15132a;background:var(--c);padding:3px 9px 1px 6px;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.rec{list-style:none;margin:6px 0 0;padding:0}
+.rec li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.rec li:last-child{border:0}.rec li b{font:600 14px var(--m);white-space:nowrap}
+.prog{height:8px;background:#15132a;margin-top:6px}.prog i{display:block;height:100%;background:var(--gold)}
+/* showcase */
+.shhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;color:var(--mu)}
+.btn2{font:400 16px/1 var(--t);letter-spacing:.08em;background:var(--gold);color:#15132a;border:0;padding:9px 16px 6px 12px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);cursor:pointer;min-height:36px}
+.btn2.ghost{background:var(--pn2);color:var(--fg)}
+.wall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+@media(max-width:900px){.wall{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.wall{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ti{background:var(--pn2);border:1px solid var(--line);border-top:3px solid var(--c);display:flex;flex-direction:column}
+.ti .sw{height:104px;display:flex;align-items:center;justify-content:center;background:#100e22;overflow:hidden;padding:8px;position:relative}
+.ti .sw .cbw{zoom:1.05}.ti .sw .pfp{width:64px;height:64px;display:block;object-fit:cover}
+.ti .sw .stkb{width:76px;height:76px;display:flex;align-items:center;justify-content:center}.ti .sw .stkb svg{width:100%;height:auto;max-height:100%}
+.ti .sw .ttlb{font:400 22px/1 var(--t);letter-spacing:.06em;text-align:center;color:var(--c)}
+.ti .sw .barb{width:100%;height:40px}
+.ti .mt{padding:8px 10px 10px;display:grid;gap:2px}
+.ti .mt b{font:700 13.5px/1.2 "Space Grotesk"}
+.ti .mt span{font:600 11px var(--m);color:var(--c)}
+.ti .own{font:600 11px var(--m);color:var(--gold)}
+.picking .ti{cursor:pointer;opacity:.45}.picking .ti.on{opacity:1;outline:2px solid var(--gold)}
+.counts{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;color:var(--mu)}
+.counts b{color:#fff;font-family:var(--m)}
+.counts a{margin-left:auto;color:var(--gold);font-weight:700;text-decoration:none}
+@media(max-width:600px){.counts a{margin-left:0}}
+.mine{border:1px dashed var(--gold);background:#1a1733;padding:12px 16px;margin-top:20px;display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:14px}
+.mine b{font-family:var(--m)}
+.mine .lb{font:400 18px var(--t);letter-spacing:.08em;color:var(--gold)}
+.lock{font-size:12.5px;color:var(--mu);margin-top:14px}
+</style>
+<link rel="stylesheet" href="/lateshow.css">
+<link rel="stylesheet" href="/badge.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1 class="pg-h1" id="title">Trophy room</h1>
+    <div class="per">
+      <div class="seg" id="per"></div>
+      <small id="perNote"></small>
+      <label class="find">Other players <select id="find"><option value="">Pick a player</option></select></label>
+    </div>
+  </div>
+  <div id="out"><p class="muted">Loading…</p></div>
+</div>
+<script type="module">
+import { itemFor, TCOL, STICKERS, decoFor } from '/loot.js';
+import { bits } from '/plates.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COL = { ...TCOL, Earned: '#5fd6f0', Champion: '#f0c75e' };
+const GAMES = [['blackjack', 'Blackjack', '♠', '#f1c75b'], ['free bet', 'Free Bet', '♥', '#e0507f'], ['madness', 'Madness', '♦', '#7fb4ff'],
+  ['UTH', 'UTH', '♣', '#c58cff'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const money = n => (n < 0 ? '−' : '') + '$' + Math.abs(+n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = n => (n > 0 ? '+' : '') + money(n);
+const day = t => { const d = new Date(t); return MON[d.getMonth()] + ' ' + d.getDate(); };
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+const pct = (a, b) => b ? a / b : 0;
+
+const qs = new URLSearchParams(location.search);
+let uid = qs.get('u') || '', D = null, per = 'wk', picking = false, pick = [];
+try { per = localStorage.getItem('tr.per') || 'wk'; } catch (e) {}
+const $ = id => document.getElementById(id);
+
+async function load() {
+  const r = await fetch('/api/trophy' + (uid ? '?u=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const j = r ? await r.json().catch(() => null) : null;
+  if (!j) return $('out').innerHTML = '<div class="msg">Couldn\'t load the trophy room just now. Try again in a moment.</div>';
+  if (j.signedOut) return $('out').innerHTML = `<div class="msg">Sign in with Discord to see your own trophy room, or pick another player above.<br><a class="btn" href="/api/login?to=trophy">Sign in with Discord</a></div>`;
+  if (j.err) return $('out').innerHTML = `<div class="msg">${esc(j.err)}</div>`;
+  D = j.player; render();
+}
+
+const pfp = id => `<img class="pfp pf" src="/api/avatar?id=${esc(id)}" alt="" width="96" height="96" onerror="this.onerror=null;this.src='/icon-192.png'">`;
+const L = { itemFor, TCOL, STICKERS, decoFor };
+
+function hero(P) {
+  const b = bits(L, D.eq), t = itemFor(D.eq['Title']);
+  const mix = GAMES.map(g => [g, P.none ? 0 : P.hands[g[0]] || 0]), fav = mix.reduce((a, x) => x[1] > a[1] ? x : a, [null, 0]);
+  const tot = P.none ? 0 : P.total;
+  const since = D.firstNight ? `Poker night since ${MON[+D.firstNight.slice(5, 7) - 1]} ${D.firstNight.slice(0, 4)}` : 'Casino player';
+  const stats = [[P.none ? '–' : tot.toLocaleString(), 'Hands', P.label.toLowerCase().startsWith('q') ? 'this quarter' : P.label.toLowerCase()],
+    [P.none ? '–' : String(P.naturals), 'Blackjacks', 'naturals dealt'], [P.none ? '–' : String(P.duels), 'Duels', `${D.duelWins} won all-time`]];
+  return `<section class="hero">
+    <div class="who">${b.face(pfp(D.id), 96)}
+      <div class="np${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}<b>${esc(D.name)}</b><span class="sub">${esc(since)}</span>${b.sticker ? `<span class="stk">${b.sticker}</span>` : ''}</div>
+      ${t ? `<span class="ttl" style="--tc:${COL[t.tier]}">${esc(t.name.toUpperCase())}</span>` : ''}</div>
+    <div class="hstats">
+      <div class="favc"><span class="ftab">FAVORITE GAME</span>${fav[0] ? `<b><i>${fav[0][2]}</i>${esc(fav[0][1].toUpperCase())}</b><small>${Math.round(pct(fav[1], tot) * 100)}% of hands played</small>` : `<b>NONE YET</b><small>no hands ${esc(P.label.toLowerCase())}</small>`}</div>
+      ${stats.map(x => `<div class="hs"><b>${esc(x[0])}</b><span>${esc(x[1].toUpperCase())}</span><small>${esc(x[2])}</small></div>`).join('')}
+    </div>
+    <div class="chips">${money(D.bal)}<small>${D.rank ? `${ord(D.rank)} of ${D.of} on the chip board` : 'casino chips'}</small></div>
+  </section>`;
+}
+
+function traits(P) {
+  if (P.none) return '';
+  const h = P.hands, bjh = (h.blackjack || 0) + (h['free bet'] || 0) + (h.madness || 0), sideh = bjh + (h.UTH || 0), spins = h.roulette || 0;
+  const days = P.label === 'Last week' ? 7 : Math.max(1, Math.ceil((Date.now() - (P.since || P.from)) / 864e5));
+  const ln = P.label === 'This week' ? 'this week' : P.label === 'Last week' ? 'last week' : 'this quarter';
+  const T = [];
+  const st = P.stakes;
+  T.push(['Table stakes', st ? st.word : 'No bets yet', st ? (st.avg && D.self ? `usually about ${money(Math.round(st.avg))} a hand` : 'at the house games') : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0]);
+  const dr = pct(P.sdbl, bjh);
+  T.push(['Doubles and splits', bjh < 10 ? 'Not enough hands yet' : dr >= .2 ? 'Plays aggressive' : dr >= .08 ? 'Picks spots' : 'Plays it safe',
+    bjh < 10 ? `${bjh} blackjack hands ${ln}` : P.sdbl ? `doubles or splits 1 in ${Math.max(1, Math.round(1 / dr))} blackjack hands` : 'never doubled or split', Math.min(1, dr * 3)]);
+  const sr = pct(P.sside, sideh);
+  T.push(['Side bets', sideh < 10 ? 'Not enough hands yet' : sr >= .4 ? 'Loves a side bet' : sr >= .1 ? 'Side bet now and then' : 'Skips the side bets',
+    sideh < 10 ? `${sideh} hands with a side bet spot ${ln}` : P.sside ? `a side bet on 1 in ${Math.max(1, Math.round(1 / sr))} hands` : 'no side bets', Math.min(1, sr * 1.5)]);
+  const sp = pct(P.rlsp, spins);
+  T.push(['Roulette style', spins < 5 ? 'Not enough spins yet' : sp >= 4 ? 'Spreads it around' : sp >= 2 ? 'A few spots a spin' : 'One bet a spin',
+    spins < 5 ? `${spins} spins ${ln}` : `covers about ${sp.toFixed(1).replace(/\.0$/, '')} spots a spin`, Math.min(1, sp / 8)]);
+  const dj = pct(P.daily, days);
+  T.push(['Day job', dj >= .85 ? 'Clocks in every day' : dj >= .4 ? 'Most days' : P.daily ? 'Now and then' : 'Not clocked in', `${P.daily} claim${P.daily === 1 ? '' : 's'} ${ln}`, Math.min(1, dj)]);
+  const so = P.duels + P.poker;
+  T.push(['Table talk', so >= 20 ? 'Social player' : so ? 'Mixes in' : 'Keeps to the tables', `${P.duels} duel${P.duels === 1 ? '' : 's'}, ${P.poker} poker room hand${P.poker === 1 ? '' : 's'} ${ln}`, Math.min(1, so / 40)]);
+  return `<div class="traits">${T.map(t => `<div class="trt"><span class="tk">${esc(t[0].toUpperCase())}</span><b>${esc(t[1])}</b><span class="tv">${esc(t[2])}</span><div class="meter"><i style="width:${Math.round(t[3] * 100)}%"></i></div></div>`).join('')}</div>`;
+}
+
+function plays(P) {
+  const first = D.name;
+  if (P.none) return `<div class="panel"><span class="tab">How ${esc(first)} plays</span><p class="muted">Counting started this week, so there's no last week yet. Check back next Monday.</p></div>`;
+  const mix = GAMES.map(g => [g, P.hands[g[0]] || 0]).filter(x => x[1]), tot = P.total;
+  return `<div class="panel"><span class="tab">How ${esc(first)} plays</span>
+    ${tot ? `<div class="mix">${mix.map(([g, n]) => `<div style="width:${n / tot * 100}%;background:${g[3]}" title="${esc(g[1])} ${n}">${n / tot > .09 ? esc(g[1].toUpperCase()) : ''}</div>`).join('')}</div>
+    <div class="legend">${mix.map(([g, n]) => `<span><i style="background:${g[3]}"></i>${esc(g[1])} ${Math.round(n / tot * 100)}%</span>`).join('')}</div>`
+    : `<p class="muted">No hands at the house games ${esc(P.label.toLowerCase())} yet.</p>`}
+    ${traits(P)}
+    ${P.since ? `<div class="note">Counting since ${day(P.since)}.</div>` : ''}
+  </div>`;
+}
+
+// small and large previews of a cosmetic, drawn with the same cosmetics.css classes as /collection
+function preview(id, big) {
+  const it = itemFor(id); if (!it) return '';
+  const c = COL[it.tier] || '#f1c75b';
+  if (it.slot === 'Pfp border') { const pf = `<img class="pfp" src="/api/avatar?id=${esc(D.id)}" alt="" onerror="this.onerror=null;this.src='/icon-192.png'">`;
+    return big ? `<span class="cbw cb-${esc(it.key)}${it.year ? ' cb-champ-y' : ''}">${pf}${decoFor(it)}</span>` : `<span class="mini"><span class="cbw cb-${esc(it.key)}${it.year ? ' cb-champ-y' : ''}">${pf}${decoFor(it)}</span></span>`; }
+  if (it.slot === 'Sticker') return big ? `<span class="stkb"><span class="cos-stk" style="position:static">${STICKERS[it.name] || ''}</span></span>` : `<span class="mini">${STICKERS[it.name] || ''}</span>`;
+  if (it.slot === 'Title') return big ? `<span class="ttlb" style="--c:${c}">${esc(it.name.toUpperCase())}</span>` : `<span class="mini ttl" style="--c:${c}">T</span>`;
+  return big ? `<span class="barb cbar-${esc(it.key)}"></span>` : `<span class="mini bar"><span class="cbar-${esc(it.key)}"></span></span>`;
+}
+
+function unlocks() {
+  const c = D.counts, l = D.latest;
+  return `<div class="panel"><span class="tab p">Latest unlocks</span>
+    ${l.length ? `<ol class="latest">${l.map((x, i) => { const it = itemFor(x.id), col = COL[it.tier];
+      return `<li class="${i === 0 && Date.now() - x.at < 3 * 864e5 ? 'new' : ''}"><span class="dt">${x.at ? day(x.at) : ''}</span>${preview(x.id)}<div><b>${esc(it.name)}</b><span class="ln"><span class="tier" style="--c:${col}">${esc(it.tier.toUpperCase())}</span>${esc(it.slot)}${it.why ? ' · ' + esc(it.why) : it.tier !== 'Earned' && it.tier !== 'Champion' ? ' · From a pack' : ''}</span></div></li>`; }).join('')}</ol>`
+      : '<p class="muted">Nothing unlocked yet.</p>'}
+    <ul class="rec"><li><span>Cosmetics owned</span><b>${c.all} / ${c.of}</b></li><li><span>Earned items</span><b>${c.earned}</b></li><li><span>Packs opened</span><b>${c.packs}</b></li></ul>
+    <div class="prog"><i style="width:${Math.min(100, c.all / c.of * 100)}%"></i></div>
+  </div>`;
+}
+
+const ownTag = n => n == null ? '' : n === 1 ? 'ONLY ' + esc(D.name.toUpperCase()) : `${n} own it`;
+function tile(x, on) {
+  const it = itemFor(x.id), c = COL[it.tier];
+  return `<div class="ti${on ? ' on' : ''}" data-id="${esc(x.id)}" style="--c:${c}"><div class="sw">${preview(x.id, true)}</div><div class="mt"><b>${esc(it.name)}</b><span>${esc(it.tier.toUpperCase())} · ${esc(it.slot.toUpperCase())}</span><span class="own">${ownTag(x.n)}</span></div></div>`;
+}
+function showcase() {
+  const c = D.counts, S = c.slots;
+  const list = picking ? D.mine.owned : D.showcase;
+  const head = picking ? `Pick up to 6 to show off (${pick.length}/6). Tap to add or remove.` : D.picked ? `Picked by ${esc(D.name)}` : `${D.self ? 'You haven\'t' : esc(D.name) + ' hasn\'t'} picked yet, so the 6 rarest show`;
+  const btns = !D.self ? '' : picking ? `<span><button class="btn2 ghost" id="pkCancel">Cancel</button> <button class="btn2" id="pkSave">Save</button></span>` : `<button class="btn2" id="pkGo">Pick your 6</button>`;
+  return `<div class="panel"><span class="tab g">Showcase</span>
+    <div class="shhead"><span>${head}</span>${btns}</div>
+    ${list.length ? `<div class="wall${picking ? ' picking' : ''}">${list.map(x => tile(x, picking && pick.includes(x.id))).join('')}</div>` : '<p class="muted">No cosmetics yet. Packs are in the shop.</p>'}
+    <div class="counts">${[[c.all, 'piece'], [S['Title'] || 0, 'title'], [S['Pfp border'] || 0, 'border'], [S['Overall bar'] || 0, 'bar'], [S['Sticker'] || 0, 'sticker']].map(([n, w]) => `<span><b>${n}</b> ${w}${n === 1 ? '' : 's'}</span>`).join('')}<span><b>${c.earned}</b> earned</span>${D.self ? `<a href="/collection">See all ${c.all} in your collection →</a>` : ''}</div>
+  </div>`;
+}
+
+function mine(P) {
+  if (!D.self) return `<div class="lock">🔒 Other players never see anyone's net, bets or rakeback.</div>`;
+  const M = D.mine, k = per, net = M.net[k], b = M.buffs;
+  return `<div class="mine"><span class="lb">ONLY YOU SEE THIS</span><span>${esc(P.label)} net <b class="${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${signed(net)}</b></span>${P.vol != null ? `<span>Bet <b>${money(P.vol)}</b></span>` : ''}<span>Rakeback${k === 'wk' ? ' so far' : ''} <b>${money(M.rake[k])}</b></span>${b && b.list.length ? `<span>Buffs <b>${b.list.map(x => esc(x.name) + ' +' + Math.round(x.pct * 100) + '%').join(', ')}</b></span>` : ''}${M.next ? `<span>Next unlock: a secret ${esc(M.next.slot.toLowerCase())} <b>${M.next.have} / ${M.next.need}</b></span>` : ''}</div>`;
+}
+
+function render() {
+  if (!D) return;
+  document.title = D.self ? 'My trophy room' : `${D.name}'s trophy room`;
+  $('title').textContent = D.self ? 'My trophy room' : `${D.name}'s trophy room`;
+  const PER = [['wk', 'This week'], ['lw', 'Last week'], ['q', D.periods.q.label]];
+  $('per').innerHTML = PER.map(([k, n]) => `<button data-p="${k}" aria-pressed="${per === k}">${esc(n.toUpperCase())}</button>`).join('');
+  const P = D.periods[per] || D.periods.wk;
+  const from = new Date(P.from);
+  $('perNote').textContent = per === 'q' ? `${P.label}${P.since ? ', counting since ' + day(P.since) : ''}` : `Week of ${day(from)}${per === 'wk' ? ' · resets Monday 16:00 UTC' : ''}`;
+  $('out').innerHTML = hero(P) + `<div class="grid2">${plays(P)}${unlocks()}</div>` + showcase() + mine(P);
+}
+
+document.addEventListener('click', async e => {
+  const p = e.target.closest('[data-p]'); if (p) { per = p.dataset.p; try { localStorage.setItem('tr.per', per); } catch (x) {} render(); return; }
+  if (e.target.id === 'pkGo') { picking = true; pick = D.showcase.map(x => x.id); render(); return; }
+  if (e.target.id === 'pkCancel') { picking = false; render(); return; }
+  if (e.target.id === 'pkSave') {
+    e.target.disabled = true;
+    const r = await fetch('/api/trophy', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'show', ids: pick }) }).then(r => r.json()).catch(() => null);
+    if (r && r.ok) { const n = Object.fromEntries(D.mine.owned.map(x => [x.id, x.n])); D.showcase = r.ids.length ? r.ids.map(id => ({ id, n: n[id] })) : D.showcase; D.picked = r.ids.length > 0; picking = false; render(); }
+    else { e.target.disabled = false; alert((r && r.err) || 'Couldn\'t save. Try again.'); }
+    return;
+  }
+  const t = picking && e.target.closest('.ti[data-id]');
+  if (t) { const id = t.dataset.id; pick = pick.includes(id) ? pick.filter(x => x !== id) : pick.length < 6 ? [...pick, id] : pick; render(); }
+});
+
+// the player picker: loads the list the first time it's opened
+let listed = false;
+const fill = async () => {
+  if (listed) return; listed = true;
+  const j = await fetch('/api/trophy?list=1', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null);
+  if (!j || !j.players) return;
+  $('find').innerHTML = '<option value="">Pick a player</option>' + j.players.map(p => `<option value="${esc(p.id)}"${p.id === (D && D.id) ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+};
+$('find').addEventListener('focus', fill); $('find').addEventListener('pointerdown', fill);
+$('find').addEventListener('change', e => { if (e.target.value) location.href = '/trophy?u=' + encodeURIComponent(e.target.value); });
+load();
+</script>
+<script type="module" src="/badge.js"></script>
+</body>
+</html>
