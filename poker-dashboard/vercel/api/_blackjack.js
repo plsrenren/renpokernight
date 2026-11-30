@@ -146,6 +146,17 @@ export function sheetNames(s) {
   return o;
 }
 /** The Redis command that saves a player's shown name (see whoIs). */
+/** Shown names of every casino player but `meId`, from an HGETALL bj:name reply (sheet names win when a sheet copy is at hand).
+ *  The funny /daily and /beg lines name these people as bold text. They used to be <@id> mentions, but with pings off Discord only
+ *  shows the name when the reader's app already has that member loaded (never inside an embed), so people saw "@unknown-user". */
+export function otherNames(raw, meId, s) {
+  const sn = sheetNames(s), out = [];
+  for (let k = 0; k + 1 < (raw || []).length; k += 2) {
+    const id = raw[k], n = String(sn[id] || raw[k + 1] || '').replace(/[<>@]/g, '').trim().replace(/[\\*_~`|]/g, '\\$&');
+    if (id && id !== meId && n) out.push(n);
+  }
+  return out;
+}
 export const nameCmd = me => [me.guess ? 'HSETNX' : 'HSET', 'bj:name', me.id, me.name];
 export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs its chip storage (Upstash) connected in Vercel.");
 
@@ -222,12 +233,12 @@ export const FEED_KEEP = 300;
 
 // ---------- /daily ----------
 /** Shared by /daily and the site: { wait } (ms until the next claim) or { amt, bal, first }. */
-export async function claimDaily(me, { names = false } = {}) {
+export async function claimDaily(me, { names = false, s = null } = {}) {
   const now = Date.now();
   // a short lock so two taps (or Discord and the site at once) can't both claim; Discord also reads the player list for the @ lines.
   // Buffs (_buffs.js) come in the same trip: poker night attendance makes the claim pay more.
-  const [last, got, bfRaw, rsRaw, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id), ...(names ? [['HKEYS', 'bj:name']] : []));
-  const others = (ids || []).filter(id => id && id !== me.id);
+  const [last, got, bfRaw, rsRaw, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id), ...(names ? [['HGETALL', 'bj:name']] : []));
+  const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
   if (wait) { const later = activeBuffs(bfRaw, rsRaw, me.id, now + wait); return { wait, amt: boosted(claimAmt(last, now + wait), later), buffs: later, others }; }
   const buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
@@ -256,7 +267,7 @@ export async function dailyStatus(id) {
 }
 
 // Funny lines for /daily (one picked at random per reply, like /beg). /daily is your pay from a day job, never the casino handing
-// out chips. $X = the amount, {P} = a random other casino player as an @ mention (never pings: allowed_mentions parse []).
+// out chips. $X = the amount, {P} = a random other casino player's name in bold (see otherNames).
 export const DAILY_LINES = [
   '💼 Clocked in. Clocked out. $X richer.',
   '🧾 Payday! Your boss handed over $X and asked if you\'re "still doing the poker thing."',
@@ -321,15 +332,15 @@ export const CLAIMED_LINES = [
   '🧾 Payroll says no. {P} got the same answer yesterday.',
   '🕵️ {P} is timing your breaks now. Come back after reset.'];
 const pickLine = a => a[randomInt(a.length)];
-/** A random line from `pool` with {P} swapped for a random other player; lines with {P} are skipped when there's nobody to name. */
+/** A random line from `pool` with {P} swapped for a random other player's name (bold); lines with {P} are skipped when there's nobody to name. */
 const lineFor = (pool, others = []) => {
   const ok = others.length ? pool : pool.filter(l => !l.includes('{P}'));
-  return pickLine(ok).replace('{P}', () => `<@${pickLine(others)}>`);
+  return pickLine(ok).replace('{P}', () => `**${pickLine(others)}**`);
 };
 
 async function daily(i, s) {
   const me = whoIs(i, s);
-  const r = await claimDaily(me, { names: true });
+  const r = await claimDaily(me, { names: true, s });
   if (r.busy) return quiet('One moment, that claim is already going through.');
   if (r.wait !== undefined) {
     const left = Math.ceil(r.wait / 60e3), hrs = Math.floor(left / 60), mins = left % 60;
