@@ -1,0 +1,155 @@
+// Trophy room (/trophy, Dec 2026, Renato's pick from the casino stats mockup https://claude.ai/artifact/BwnsPn26npH3vpdEonkWz5):
+// one casino player's page. Shows how and what someone plays (game mix, play style), never win rates, plus latest unlocks,
+// a showcase of 6 cosmetics and counts by type. Anyone can look at anyone; net, bets, rakeback, buffs and the next unlock are
+// only sent to the player themselves (Renato: nobody sees anyone else's losses).
+//
+// GET  /api/trophy?u=<discord id>   (no u = you; vercel.json rewrite into discord.js?web=trophy)
+// GET  /api/trophy?list=1           everyone with chips, for the player picker
+// POST /api/trophy {a:'show', ids}  pick your showcase (up to 6 things you own), saved in sh:show (user id -> JSON list)
+//
+// Periods (this week / last week / this quarter) come from snapshots instead of a counter per hand, so playing costs nothing extra:
+//   st:snap:<week>   user id -> JSON copy of their ac:n hand counts at the start of that week (Monday cron, snapshotWeek)
+//   st:qs:<quarter>  user id -> the same at the start of the quarter (first snapshot seen in it)
+// This week = ac:n now minus st:snap:<this week>, and so on. Someone with no snapshot yet gets one on their first page view,
+// so their numbers count from then ("counting since ..."). Bets per week come from rb:vol:<week>, your own net from rb:wk:<week>.
+import { kv, weekStart, weekKey, rakeFor } from './_blackjack.js';
+import { loadout, ownersAll, champsFor } from './_shop.js';
+import { duelStats, nextAccolade } from './_accolades.js';
+import { buffReads, activeBuffs, buffView } from './_buffs.js';
+import { ITEMS, ACC_ITEMS, itemFor } from '../loot.js';
+
+const WEEK = 7 * 864e5;
+/** the counting began the week of Nov 30 2026; weeks before it have no snapshot */
+export const FROM = Date.UTC(2026, 10, 30, 16);
+export const SHOW_MAX = 6;
+const HOUSE = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette'];
+const SNAP_F = [...HOUSE, 'duels', 'daily', 'naturals', 'sdbl', 'sside', 'rlsp'];
+const SNAP_KEEP = 130 * 86400, QS_KEEP = 400 * 86400;
+const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
+const r2 = n => Math.round(n * 100) / 100;
+export const quarterOf = t => { const d = new Date(t); return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`; };
+const snapOf = (n, at) => ({ at, ...Object.fromEntries(SNAP_F.map(f => [f, +n[f] || 0])) });
+const parse = s => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
+
+/** counts between two snapshots (b - a): { hands: {game: n}, total, duels, daily, naturals, sdbl, sside, rlsp } */
+function diff(b, a) {
+  const d = f => Math.max(0, (+b[f] || 0) - (+a[f] || 0)), hands = Object.fromEntries(HOUSE.map(g => [g, d(g)]));
+  return { hands, total: HOUSE.reduce((t, g) => t + hands[g], 0), duels: d('duels'), daily: d('daily'), naturals: d('naturals'), sdbl: d('sdbl'), sside: d('sside'), rlsp: d('rlsp') };
+}
+
+/** Monday cron (roles.js ?weekly=1): this week's starting counts for everyone with chips, + the quarter's on its first week. */
+export async function snapshotWeek(now = Date.now()) {
+  const ws = weekStart(now), wk = weekKey(now), q = quarterOf(ws);
+  const [ids] = await kv(['HKEYS', 'bj:bal']);
+  if (!ids || !ids.length) return { players: 0 };
+  const rows = await kv(...ids.map(id => ['HGETALL', 'ac:n:' + id]));
+  const cmds = ids.flatMap((id, k) => { const s = JSON.stringify(snapOf(pairs(rows[k]), ws)); return [['HSETNX', 'st:snap:' + wk, id, s], ['HSETNX', 'st:qs:' + q, id, s]]; });
+  await kv(...cmds, ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP], ['EXPIRE', 'st:qs:' + q, QS_KEEP]);
+  return { players: ids.length, week: wk };
+}
+
+/** everything they own: pack cards (face up), earned accolades, champion borders. sh = sheet copy (null = no champions) */
+const ownedIds = (L, uid, sh) => [...Object.keys(L.owned || {}), ...(L.earned || []), ...((sh && champsFor(uid, sh)) || [])].filter(id => itemFor(id));
+
+/** the page's data for one player. viewer = the signed-in id (or null), sh = sheet copy { ids, recs } (may be null) */
+export async function trophyView(uid, viewer, sh, now = Date.now()) {
+  const self = viewer === uid, ws = weekStart(now), wk = weekKey(now), lwk = weekKey(ws - WEEK), q = quarterOf(ws);
+  const weeks = []; for (let t = ws; t >= FROM && quarterOf(t) === q; t -= WEEK) weeks.push(weekKey(t)); // this quarter's weeks we count
+  let q0 = ws; while (quarterOf(q0 - WEEK) === q) q0 -= WEEK;   // the quarter's first casino week (weeks belong to the quarter they start in)
+  const qFrom = Math.max(FROM, q0);
+  const base = [['HGETALL', 'ac:n:' + uid], ['HGETALL', 'du:rec'], ['HGET', 'bj:name', uid], ['HGET', 'sh:show', uid], ['LRANGE', 'sh:new:' + uid, 0, 19],
+    ['HGETALL', 'ac:own:' + uid], ['HGET', 'st:snap:' + wk, uid], ['HGET', 'st:snap:' + lwk, uid], ['HGET', 'st:qs:' + q, uid],
+    ['ZCOUNT', 'pk:hp:' + uid, ws, '+inf'], ['ZCOUNT', 'pk:hp:' + uid, ws - WEEK, ws - 1], ['ZCOUNT', 'pk:hp:' + uid, qFrom, '+inf'],
+    ['HGET', 'rb:vol:' + lwk, uid], ...weeks.map(w => ['HGET', 'rb:vol:' + w, uid])];
+  const mine = self ? [['HGET', 'rb:wk:' + lwk, uid], ['HGET', 'rb:paid:' + lwk, uid], ...weeks.map(w => ['HGET', 'rb:wk:' + w, uid]), ...buffReads(uid)] : [];
+  const [res, L, O] = await Promise.all([kv(...base, ...mine), loadout(uid), ownersAll(sh).catch(() => null)]);
+  const [nRaw, duRaw, bjName, showRaw, newsRaw, ownRaw, sW, sL, sQ, pkW, pkL, pkQ, volL, ...rest] = res;
+  const volWeeks = rest.slice(0, weeks.length).map(v => +v || 0), my = rest.slice(weeks.length);
+  const n = pairs(nRaw), numN = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, +v || 0]));
+  const ids = (sh && sh.ids) || {}, sheetName = Object.keys(ids).find(k => ids[k] === uid) || null;
+  if (!sheetName && !bjName && !Object.keys(n).length && L.bal === null) return null;   // never played anything here
+
+  // snapshots: make the missing ones now (counting starts from this view), then work out each period
+  const cur = snapOf(n, now), fix = [];
+  let snapW = parse(sW), snapQ = parse(sQ);
+  const snapL = parse(sL);
+  if (!snapW) { snapW = cur; fix.push(['HSETNX', 'st:snap:' + wk, uid, JSON.stringify(cur)], ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP]); }
+  if (!snapQ) { snapQ = snapW; fix.push(['HSETNX', 'st:qs:' + q, uid, JSON.stringify(snapW)], ['EXPIRE', 'st:qs:' + q, QS_KEEP]); }
+  if (fix.length) await kv(...fix).catch(e => console.error('trophy snapshot', e));
+  const since = s => s && s.at > ws + 6e4 ? s.at : null;   // counting began after the period started
+  const vol = { wk: volWeeks[0] || 0, lw: +volL || 0, q: volWeeks.reduce((a, b) => a + b, 0) };
+  const periods = {
+    wk: { ...diff(cur, snapW), poker: +pkW || 0, vol: r2(vol.wk), since: since(snapW), from: ws, label: 'This week' },
+    lw: snapL ? { ...diff(snapW, snapL), poker: +pkL || 0, vol: r2(vol.lw), since: snapL.at > ws - WEEK + 6e4 ? snapL.at : null, from: ws - WEEK, label: 'Last week' }
+      : { none: true, poker: +pkL || 0, from: ws - WEEK, label: 'Last week' },
+    q: { ...diff(cur, snapQ), poker: +pkQ || 0, vol: r2(vol.q), since: snapQ.at > qFrom + 6e4 ? snapQ.at : null, from: qFrom, label: q },
+  };
+  if (!self) for (const p of Object.values(periods)) delete p.vol;   // bet sizes stay private; the page gets a stakes word instead
+  for (const [k, p] of Object.entries(periods)) if (!p.none) p.stakes = stakes(k === 'wk' ? vol.wk : k === 'lw' ? vol.lw : vol.q, p.total);
+
+  // cosmetics: owned, owner counts, showcase, latest unlocks
+  const owned = ownedIds(L, uid, sh), ownSet = new Set(owned);
+  const count = id => O && O.own ? Math.max(1, (O.own[id] || []).length) : null;
+  const TIER = { Champion: 0, Earned: 1, Legendary: 2, Epic: 3, Rare: 4, Uncommon: 5, Common: 6 };
+  const rarest = [...owned].sort((a, b) => (count(a) || 99) - (count(b) || 99) || (TIER[itemFor(a).tier] ?? 9) - (TIER[itemFor(b).tier] ?? 9) || itemFor(a).name.localeCompare(itemFor(b).name));
+  const pl = parse(showRaw), picked = (Array.isArray(pl) ? pl : []).filter(id => ownSet.has(id)).slice(0, SHOW_MAX);
+  const showcase = (picked.length ? picked : rarest.slice(0, SHOW_MAX)).map(id => ({ id, n: count(id) }));
+  const bySlot = {}; for (const id of owned) { const s = itemFor(id).slot; bySlot[s] = (bySlot[s] || 0) + 1; }
+  const earnedN = owned.filter(id => id.startsWith('a:')).length;
+  const acc = pairs(ownRaw), latest = [
+    ...Object.entries(acc).map(([k, t]) => ({ id: 'a:' + k, at: +t || 0 })),
+    ...(newsRaw || []).map(parse).filter(x => x && (L.owned || {})[x.id]).map(x => ({ id: x.id, at: +x.at || 0 })),
+  ].filter(x => itemFor(x.id)).sort((a, b) => b.at - a.at).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).slice(0, 5);
+
+  const firstNight = sheetName && sh && sh.recs ? sh.recs.filter(r => r.player === sheetName).map(r => r.key).sort()[0] : null;
+  const out = {
+    id: uid, name: sheetName || bjName || 'Player', self, eq: L.eq || {}, bal: L.bal || 0, rank: L.rank, of: L.of,
+    firstNight, duelWins: (duelStats(duRaw)[uid] || {}).wins || 0, beg: numN.beg || 0, periods,
+    showcase, picked: picked.length > 0, latest,
+    counts: { all: owned.length, of: ITEMS.length + ACC_ITEMS.length, earned: earnedN, slots: bySlot, packs: L.packs || 0 },
+  };
+  if (self) {
+    const netL = +my[0] || 0, paidL = my[1] === null ? null : +my[1], netWeeks = my.slice(2, 2 + weeks.length).map(v => +v || 0), bf = my.slice(2 + weeks.length);
+    out.mine = {
+      net: { wk: r2(netWeeks[0] || 0), lw: r2(netL), q: r2(netWeeks.reduce((a, b) => a + b, 0)) },
+      rake: { wk: rakeFor(netWeeks[0] || 0, vol.wk), lw: paidL !== null ? paidL : rakeFor(netL, vol.lw), q: r2(netWeeks.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)) },
+      buffs: buffView(activeBuffs(bf[0], bf[1], uid)),
+      next: (() => { try { return nextAccolade(numN, Object.keys(acc)); } catch (e) { return null; } })(),
+      owned: owned.map(id => ({ id, n: count(id) })),   // for "Pick your 6"
+    };
+  }
+  return out;
+}
+
+/** table stakes from a period's total bet and hands: a word everyone sees, the amount only for you */
+function stakes(vol, hands) {
+  if (!hands || !vol) return null;
+  const avg = vol / hands;
+  return { avg: r2(avg), word: avg < 12 ? 'Low stakes' : avg < 35 ? 'Mid stakes' : avg < 100 ? 'High stakes' : 'High roller' };
+}
+
+/** Entry from _casino.js casinoWeb. me = signed-in player (or null), sheet() = cached sheet loader (peek = no wait) */
+export async function trophyWeb(req, me, sheet, out) {
+  const url = new URL(req.url), sh = sheet && sheet.peek ? sheet.peek() : null;
+  const s = sh && sh.recs ? sh : await (sheet ? sheet().catch(() => null) : null);
+  if (req.method === 'POST') {
+    if (!me) return out({ err: 'Sign in first.', signedOut: true }, 401);
+    const body = await req.json().catch(() => ({}));
+    if (body.a !== 'show') return out({ err: 'Unknown action.' }, 400);
+    const L = await loadout(me.id), own = new Set(ownedIds(L, me.id, s));
+    const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].filter(id => own.has(id)).slice(0, SHOW_MAX);
+    await kv(ids.length ? ['HSET', 'sh:show', me.id, JSON.stringify(ids)] : ['HDEL', 'sh:show', me.id]);
+    return out({ ok: true, ids });
+  }
+  if (url.searchParams.get('list')) {   // the player picker: everyone with chips, biggest stack first, with the sheet names
+    const [bal, names] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name']);
+    const b = pairs(bal), nm = pairs(names), ids = (s && s.ids) || {}, real = Object.fromEntries(Object.entries(ids).map(([n, id]) => [id, n]));
+    return out({ players: Object.keys(b).map(id => ({ id, name: real[id] || nm[id] || 'Player', bal: r2(+b[id] || 0) })).sort((x, y) => y.bal - x.bal) });
+  }
+  const uid = url.searchParams.get('u') || (me && me.id);
+  if (!uid) return out({ signedOut: true });
+  if (!/^\d{5,25}$/.test(uid)) return out({ err: 'No such player.' }, 404);
+  const v = await trophyView(uid, me ? me.id : null, s);
+  if (!v) return out({ err: 'No casino stats for that player yet.' }, 404);
+  return out({ player: v, me: me ? { id: me.id } : null });
+}

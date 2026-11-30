@@ -40,6 +40,10 @@
       "destination": "/api/discord?web=me"
     },
     {
+      "source": "/api/trophy",
+      "destination": "/api/discord?web=trophy"
+    },
+    {
       "source": "/api/recap",
       "destination": "/api/img?fn=recap"
     },

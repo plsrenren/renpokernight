@@ -34,6 +34,17 @@ poker-dashboard/
   vercel/              What Vercel deploys (project root dir). cleanUrls on, so /recap serves recap.html.
     index.html recap.html hall.html h2h.html casino.html shop.html poker.html entry.html (entry = redirect to the Apps Script page; casino.html = copy of src/casino-src.html;
                        shop.html = copy of src/shop-src.html, which is built from the shop mockup CSS and does NOT link lateshow.css)
+    trophy.html        Trophy room (Dec 2026, Renato's pick from mockup https://claude.ai/artifact/BwnsPn26npH3vpdEonkWz5, src /mnt/project-files/casino-stats/mock.html):
+                       one casino player's page, /trophy = you, /trophy?u=<discord id> = anyone (chip leader names in the lobby link here; Casino menu
+                       + badge card link). How and what they play (game mix bar + 6 play-style cards: stakes, doubles/splits, side bets, roulette spread,
+                       day job, table talk), NO win rates and NO gendered words (Renato), latest 5 unlocks, showcase of 6 (player picks via POST
+                       {a:'show'} -> sh:show, else rarest by owner count) + counts by type, private line only you see (net, bet, rakeback, buffs,
+                       next unlock as "a secret <slot>"). Periods This week / Last week / quarter. API api/_trophy.js (GET/POST /api/trophy =
+                       vercel.json rewrite into discord.js?web=trophy; ?list=1 = player picker). Periods use SNAPSHOTS, not per-hand counters:
+                       st:snap:<week> (uid -> JSON of ac:n counts at the week start, Monday cron snapshotWeek in roles.js ?weekly=1) and
+                       st:qs:<quarter>; a player with none gets one on the first page view ("counting since"). New ac:n fields written only when
+                       non-zero: sdbl (doubled/split), sside (side bet on), rlsp (roulette spots per spin), duels. Pack pulls logged in sh:new:<id>
+                       (last 20, for Latest unlocks; ac:own already has earned dates). Bets from rb:vol:<week>, your net from rb:wk:<week>.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked

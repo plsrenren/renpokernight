@@ -15,7 +15,7 @@
 // The engine says what to pay in T._pay ([{ id, name, amt, feed }]); feed = { game, net, wager, stats } for the house books
 // (feedCmds: casino feed, house, rakeback, jackpot, accolades), null for a plain refund.
 // Timers: deadlines in the table (s.dl, T.deadline, T.nextAt); browsers send "tick" when one has passed (same as the poker room).
-import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, betRows as bjRows } from './_blackjack.js';
+import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, betRows as bjRows, styleStats } from './_blackjack.js';
 import { settle as uthSettle, best, CAT, MAX_ANTE, MAX_TRIPS, betRows as uthRows } from './_uth.js';
 
 export const SEATS = 5;
@@ -230,7 +230,7 @@ function finish(T, now) {
       const g = s.g; Object.assign(g, { dealer: T.dealer, board: T.board }); uthSettle(g);
       const refund = g.folded ? g.held : 0; g.held = 0;
       s.res = { net: r2(g.net), hand: g.myHand, res: g.res, money: uthRows(g) }; // money: main bet apart from Trips (the result word goes by the main bet)
-      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal } });
+      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0 } });
     }
   } else {
     const free = T.game === 'fb', hits = () => { const t = total(T.dealer); return t.t < 17 || (free && t.t === 17 && t.soft); };
@@ -242,7 +242,7 @@ function finish(T, now) {
       const g = s.g; g.dealer = T.dealer; g.deck = []; bjSettle(g); // the dealer is already played out, so settle() draws nothing
       const sweep = g.hands.length >= 3 && g.hands.every(h => h.res === 'win' || h.res === 'bj') ? 1 : 0;
       s.res = { net: r2(g.net), hands: g.hands.map(h => h.res), d22: !!g.d22, sideWin: g.sideWin || 0, money: bjRows(g) };
-      pay(T, s, g.payout, { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0), stats: { naturals: g.nat, sweep } });
+      pay(T, s, g.payout, { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0), stats: { naturals: g.nat, sweep, ...styleStats(g) } });
     }
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide

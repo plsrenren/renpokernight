@@ -20,6 +20,7 @@ import { teamWeek } from './_team.js';
 import { awardWeek, midweekPost } from './_featured.js';
 import { readJackpot } from './_jackpot.js';
 import { checkAccolades, weeklyAccolades, checkPoker } from './_accolades.js';
+import { snapshotWeek } from './_trophy.js';
 import { pokerSweep } from './_poker.js';
 
 /** true when the request carries the right secret key (and one is set on Vercel). */
@@ -59,6 +60,8 @@ export default async function handler(req, res) {
       const out = {};
       // Game of the Week: last week's Headliner (title stamped by checkAccolades below) + this week's game, in #casino
       // players vs the house: last week's result, $25 for playing, team bonus + titles if the players won (see _team.js)
+      // Trophy room: everyone's starting counts for the new week (and quarter), so /trophy can show this week vs last week
+      try { out.trophy = await snapshotWeek(); } catch (e) { console.error('trophy', e); out.trophy = { error: e.message }; }
       try { out.team = await teamWeek(); } catch (e) { console.error('team', e); out.team = { error: e.message }; }
       try { out.featured = await awardWeek(Date.now(), (await readJackpot()).pot); } catch (e) { console.error('gotw', e); out.featured = { error: e.message }; }
       try { out.accolades = { weekly: await weeklyAccolades(), everyone: await checkAccolades({ all: true }) }; } catch (e) { console.error('accolades', e); out.accolades = { error: e.message }; }

@@ -28,6 +28,7 @@ import { pokerWeb, roomSummary } from './_poker.js';
 import { liveWeb, liveSummary } from './_live.js';
 import { meWeb } from './_me.js';
 import { nextAccolade } from './_accolades.js';
+import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads } from './_featured.js';
 import { rouletteWeb } from './_roulette.js';
 
@@ -70,7 +71,7 @@ async function appId() {
 }
 const originOf = req => { const u = new URL(req.url); return `https://${req.headers.get('x-forwarded-host') || u.host}`; };
 
-const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h'];
+const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
   // ?to=shop (or any page: home, recap, hall, h2h, poker, live, collection) brings you back there instead of /casino
@@ -248,6 +249,7 @@ export async function casinoWeb(req, what, sheet) {
       if (real) me.name = real; else if (!hasIds(sh)) me.guess = true; // a guess never overwrites a stored name (see nameCmd)
     }
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
+    if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out); // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
     if (what === 'live' && req.method === 'GET') return await liveWeb(req, me, out);
@@ -266,6 +268,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'shop') return await shopWeb(req, me, sheet, out);
     if (what === 'poker') return await pokerWeb(req, me, sheet, out);
     if (what === 'live') return await liveWeb(req, me, out);
+    if (what === 'trophy') return await trophyWeb(req, me, sheet, out);
     return await gameAct(req, me);
   } catch (e) {
     console.error('casino', e);
