@@ -7,14 +7,19 @@
 // Shown on the casino lobby (Vs the house card: everyone + you), on the public /house in #casino, and settled on
 // Monday by teamWeek() (Vercel cron, roles.js ?weekly=1; rakeback is paid Wednesday by ?rakeback=1):
 //   - everyone who bet TEAM.minBet+ that week gets TEAM.playing chips, win or lose. New chips, not in the house books.
-//   - if the players finished up: TEAM.win more each (house books line 'team bonus'), the Bust the House title, and the
-//     team streak goes up; at TEAM.streak weeks in a row everyone who played that week gets the Bank Run overall bar.
+//   - team pot (Nov 30 2026, Renato's pick, replaces the flat +$25 win bonus; mockup https://claude.ai/artifact/J4hAkxurRaGvhxbnmMMF6T):
+//     starts at TEAM.pot.seedPer per player who bet TEAM.minBet+, grows TEAM.pot.rate (1%) of every bet, stops at TEAM.pot.capPer per such player.
+//     Paid only if the players finish up TEAM.pot.minWin+, split by each player's share of the bets, max TEAM.pot.maxEach each (the rest goes
+//     to the others; anything nobody can take stays with the house). House books line 'team bonus'. So playing more always grows it.
+//   - if the players finished up at all: the Bust the House title, and the team streak goes up; at TEAM.streak weeks in a row everyone
+//     who played that week gets the Bank Run overall bar.
 //   - one #casino post with the result either way.
 // Keys: tm (hash: streak, best, last = last settled week, lastNet), tm:done:<week> (settles once).
 import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const TEAM = { perks: ['rakeback', 'jackpot', 'jackpot seed'], playing: 25, win: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250 };
+export const TEAM = { perks: ['rakeback', 'jackpot', 'jackpot seed'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
+  pot: { seedPer: 10, rate: 0.01, capPer: 50, maxEach: 100, minWin: 50 } };
 const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -44,10 +49,32 @@ export function teamLines(hsRaw, owed = 0) {
   return out;
 }
 
+/** Splits the pot by bets, nobody over TEAM.pot.maxEach (their extra goes to the others). rows = [[id, bet]]. Cents, rounded down. */
+export function potShares(pot, rows, maxEach = TEAM.pot.maxEach) {
+  const out = {}; let left = pot, open = rows.filter(r => r[1] > 0);
+  while (open.length && left > 0.004) {
+    const tot = open.reduce((t, r) => t + r[1], 0), over = open.filter(r => left * r[1] / tot > maxEach);
+    if (!over.length) { for (const [id, b] of open) out[id] = left * b / tot; break; }
+    for (const [id] of over) { out[id] = maxEach; left -= maxEach; }
+    open = open.filter(r => !over.includes(r));
+  }
+  for (const id in out) out[id] = Math.floor(out[id] * 100 + 1e-6) / 100;
+  return out;
+}
+
+/** The team pot for a week from its rb:vol hash: { pot, cap, q (players in), bet (everyone's bets), shares {id: chips} }. */
+export function potFrom(volRaw) {
+  const v = pairs(volRaw), P = TEAM.pot, ids = Object.keys(v).filter(id => +v[id] >= TEAM.minBet);
+  const bet = Object.values(v).reduce((t, x) => t + (+x || 0), 0), q = ids.length, cap = P.capPer * q;
+  const pot = r2(Math.min(cap, q ? P.seedPer * q + P.rate * bet : 0));
+  return { pot, cap, q, bet: r2(bet), shares: potShares(pot, ids.map(id => [id, +v[id]])) };
+}
+
 /** The lobby card: { team, games (teamLines, for the card's More drawer), you, ends, streak, players } (you = your own net at the house games, null if you haven't played). */
 export function teamView(hsRaw, netRaw, volRaw, tmRaw, meId, now = Date.now()) {
-  const n = pairs(netRaw), v = pairs(volRaw), t = pairs(tmRaw), owed = owedFrom(netRaw, volRaw);
-  return { team: teamNet(hsRaw, owed), games: teamLines(hsRaw, owed), you: meId && (n[meId] !== undefined || v[meId] !== undefined) ? r2(+n[meId] || 0) : null,
+  const n = pairs(netRaw), v = pairs(volRaw), t = pairs(tmRaw), owed = owedFrom(netRaw, volRaw), P = potFrom(volRaw);
+  const pot = { pot: P.pot, cap: P.cap, q: P.q, minWin: TEAM.pot.minWin, minBet: TEAM.minBet, bet: meId ? r2(+v[meId] || 0) : null, share: meId && P.shares[meId] !== undefined ? P.shares[meId] : null };
+  return { team: teamNet(hsRaw, owed), games: teamLines(hsRaw, owed), pot, you: meId && (n[meId] !== undefined || v[meId] !== undefined) ? r2(+n[meId] || 0) : null,
     ends: weekStart(now) + WEEK, streak: +t.streak || 0, players: Object.keys(v).filter(id => +v[id] > 0).length, cap: TEAM.cap, capYou: TEAM.capYou };
 }
 
@@ -70,31 +97,36 @@ export async function teamWeek(now = Date.now()) {
   const team = teamNet(hs, owedFrom(net, vol)), won = team > 0.004, t = pairs(tm), nm = pairs(names), v = pairs(vol);
   const streak = won ? (+t.streak || 0) + 1 : 0, best = Math.max(+t.best || 0, streak);
   const who = Object.keys(v).filter(id => +v[id] >= TEAM.minBet);
-  const each = TEAM.playing + (won ? TEAM.win : 0);
+  const P = potFrom(vol), potPaid = team >= TEAM.pot.minWin - 0.004 && P.pot > 0;
+  const share = id => potPaid ? P.shares[id] || 0 : 0, potCost = r2(who.reduce((t, id) => t + share(id), 0));
   const cmds = [['HSET', 'tm', 'streak', streak, 'best', best, 'last', last, 'lastNet', team]];
   for (const id of who) {
+    const each = r2(TEAM.playing + share(id));
     cmds.push(['HINCRBYFLOAT', 'bj:bal', id, each],
-      ['LPUSH', 'cas:feed', JSON.stringify({ id, name: nm[id] || 'Someone', game: 'team bonus', why: won ? 'players beat the house' : 'thanks for playing', net: each, src: 'night', at: now })]);
+      ['LPUSH', 'cas:feed', JSON.stringify({ id, name: nm[id] || 'Someone', game: 'team bonus', why: share(id) ? `team pot ${money(share(id))} + ${money(TEAM.playing)} for playing` : won ? 'players beat the house' : 'thanks for playing', net: each, src: 'night', at: now })]);
     if (won) cmds.push(['HINCRBY', 'ac:n:' + id, 'bust', 1], ...(streak >= TEAM.streak ? [['HINCRBY', 'ac:n:' + id, 'bust3', 1]] : []), ['SADD', 'ac:dirty', id]);
   }
   if (who.length) cmds.push(['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
-  // the win bonus comes from the house (its own books line, not part of the score); the $25 for playing is new chips
+  // the team pot comes from the house (its own books line, not part of the score); the $25 for playing is new chips
   // Team Spirit buff (_buffs.js): +25% on /daily for the same players until next Monday's settle
   if (won && who.length) cmds.push(['SET', 'bf:team', JSON.stringify({ ids: who, until: to + WEEK, net: team }), 'PXAT', to + WEEK]);
-  if (won && who.length) { const cost = TEAM.win * who.length; cmds.push(['HINCRBYFLOAT', 'hs:wk:' + cur, 'team bonus', -cost], ['EXPIRE', 'hs:wk:' + cur, KEEP], ['HINCRBYFLOAT', 'hs:all', 'team bonus', -cost]); }
+  if (potCost > 0) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + cur, 'team bonus', -potCost], ['EXPIRE', 'hs:wk:' + cur, KEEP], ['HINCRBYFLOAT', 'hs:all', 'team bonus', -potCost]);
   await kv(...cmds);
   let posted;
-  try { posted = await postCasino({ content: teamText({ team, won, streak, n: who.length, each, from, to }), allowed_mentions: { parse: [] } }); }
+  const top = potPaid ? Math.max(0, ...who.map(share)) : 0;
+  try { posted = await postCasino({ content: teamText({ team, won, streak, n: who.length, pot: potPaid ? potCost : 0, top, from, to }), allowed_mentions: { parse: [] } }); }
   catch (e) { console.error('team post', e); posted = 'failed: ' + e.message; }
-  return { week: last, team, won, streak, paid: who.length, each, posted };
+  return { week: last, team, won, streak, paid: who.length, pot: potPaid ? potCost : 0, potWas: P.pot, posted };
 }
 
 /** The Monday #casino post. */
-export function teamText({ team, won, streak, n, each, from, to }) {
+export function teamText({ team, won, streak, n, pot = 0, top = 0, from, to }) {
   const head = won ? `🏦 **Players beat the house by ${money(team)}** · ${day(from)} to ${day(to)} 🎉` : `🏦 **The house took ${money(-team)}** · ${day(from)} to ${day(to)}. Run it back.`;
   const lines = [head];
   if (won) lines.push(`${streak >= 2 ? `🔥 ${streak} weeks in a row. ` : ''}Everyone who played gets the **Bust the House** title${streak >= TEAM.streak ? ' and the **Bank Run** bar' : ''}.`);
-  if (n) lines.push(`💰 **+${money(each)}** to all ${n} player${n === 1 ? '' : 's'} who bet ${money(TEAM.minBet)}+ (${money(TEAM.playing)} for playing${won ? ` + ${money(TEAM.win)} team bonus` : ''}).`);
+  if (pot > 0) lines.push(`🏆 **Team pot ${money(pot)}** split by bets${top ? `, biggest share ${money(top)}` : ''}.`);
+  else if (won && n) lines.push(`Players won by less than ${money(TEAM.pot.minWin)}, so the team pot stays with the house.`);
+  if (n) lines.push(`💰 **+${money(TEAM.playing)}** to all ${n} player${n === 1 ? '' : 's'} who bet ${money(TEAM.minBet)}+, for playing.`);
   lines.push('-# New week starts now · /house shows the score');
   return lines.join('\n');
 }
@@ -105,7 +137,7 @@ const sg = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
 export async function houseEmbed(now = Date.now()) {
   const wk = weekKey(now);
   const [hs, net, vol, tm] = await kv(['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm']);
-  const owed = owedFrom(net, vol), team = teamNet(hs, owed), up = team > 0, t = pairs(tm);
+  const owed = owedFrom(net, vol), team = teamNet(hs, owed), up = team > 0, t = pairs(tm), P = potFrom(vol);
   const pos = Math.round(5 - Math.max(-1, Math.min(1, team / TEAM.cap)) * 5);
   const meter = 'Players ' + '▬'.repeat(pos) + '🔘' + '▬'.repeat(10 - pos) + ' House';
   const rows = teamLines(hs, owed).map(l => (LABEL[l.k] || l.k).padEnd(10) + sg(l.players).padStart(12) + '  ' + (l.players >= 0 ? '🟢' : '🔴'));
@@ -114,7 +146,8 @@ export async function houseEmbed(now = Date.now()) {
     description: [`**${up ? `🟢 Players are up ${money(team)}` : `🔴 The house is up ${money(-team || 0)}`} this week**`, meter, goalLine(team, weekStart(now) + WEEK, now)].join('\n'),
     fields: [
       { name: `This week · ${players} player${players === 1 ? '' : 's'}`, value: rows.length ? '```\n' + rows.join('\n') + '\n```' : 'Nobody has played yet.' },
-      { name: 'Monday', value: `Bet ${money(TEAM.minBet)}+ → **${money(TEAM.playing)}**. Players win → **+${money(TEAM.win)}** each + **Bust the House** title${+t.streak ? ` · 🔥 ${t.streak} week${+t.streak === 1 ? '' : 's'} in a row` : ''}` },
+      { name: `🏆 Team pot ${money(P.pot)}`, value: `Grows 1% of every bet${P.cap ? `, up to ${money(P.cap)}` : ''}. Paid Monday if players finish up ${money(TEAM.pot.minWin)}+, split by how much each player bet (max ${money(TEAM.pot.maxEach)} each).` },
+      { name: 'Monday', value: `Bet ${money(TEAM.minBet)}+ → **${money(TEAM.playing)}**. Players win → team pot + **Bust the House** title${+t.streak ? ` · 🔥 ${t.streak} week${+t.streak === 1 ? '' : 's'} in a row` : ''}` },
     ],
     footer: { text: '+ = players won · thepoker.study/casino' } };
 }

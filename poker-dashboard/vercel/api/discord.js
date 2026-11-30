@@ -285,7 +285,7 @@ function earnEmbed() {
       { name: '🎁 /daily', value: `$${DAILY} a day, $${WEEKLY_CLAIM} on Thursdays. Poker nights boost it.` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, a cut of last week's play back, up to $${RAKE.cap}` },
-      { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. ${money(TEAM.win)} more if the players win. /house` },
+      { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },
       { name: '🎰 Jackpot', value: `Drops on a losing hand before $${JP.cap.toLocaleString('en-US')}. /jackpot` },
       { name: '🎟️ Lottery', value: `1 ticket per $${TICKET} bought in at poker night. /lottery odds` },
       { name: '🤝 /tip · 🥺 /beg', value: "Get chips from a friend, or beg when you're broke" },
