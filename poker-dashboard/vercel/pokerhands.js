@@ -137,7 +137,7 @@
   function plain(h) {
     const r = replay(h), me = h.me, name = {}; h.seats.forEach(s => { name[s.i] = s.name; });
     const p = etParts(h.at), when = new Date(h.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    const L = [`HAND #${h.n} · ${when} · ${money(h.sb)}/${money(h.bb)}${h.practice ? ' · practice vs bots' : h.test ? ' · test table' : ''}`];
+    const L = [`HAND #${h.n} · ${when} · ${money(h.sb)}/${money(h.bb)}${h.practice ? ' · practice vs bots' : h.priv ? ' · private game' : h.test ? ' · test table' : ''}`];
     if (me >= 0 && h.cards[me]) L.push(`You (${r.pos}) were dealt ${h.cards[me].map(cardText).join(' ')}`);
     const mine = name[me];
     const you = m => mine && m.startsWith(mine + ' ') ? 'You ' + m.slice(mine.length + 1).replace(/^(posts|folds|checks|calls|bets|raises|gets|shows|wins|rabbit hunts)\b/, v => VERB[v]).replace(/^is all in/, 'are all in') : m;

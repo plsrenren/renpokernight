@@ -259,6 +259,22 @@ details.fold > summary + * { margin-top: 10px; }
 .hx div > .cbtn { min-width: 78px; text-align: center; font-size: 14px; padding: 4px 10px 3px; }
 .hx div > small { margin-left: auto; }
 .tbar .xtra { color: var(--gold); }
+/* private games (Nov 30 2026): host-given stacks, casino chips untouched, ledger at the end */
+.privtag { font: 800 10px/1 var(--round); letter-spacing: .08em; background: var(--gold); color: var(--ink); padding: 4px 9px 3px 6px; clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); margin-right: 6px; vertical-align: 1px; }
+.mynet { font: 600 12px var(--mono); color: var(--soft); white-space: nowrap; } .mynet b { font-weight: 700; }
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.modes button { text-align: left; background: var(--panel2); border: 2px solid transparent; color: var(--fg); padding: 10px 12px; font: 500 12px/1.35 var(--body); }
+.modes button b { display: block; font: 400 19px/1 var(--title); letter-spacing: .05em; margin-bottom: 4px; }
+.modes button.on { border-color: var(--gold); } .modes button.on b { color: var(--gold); }
+.ledt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ledt th, .ledt td { padding: 6px 4px; text-align: right; border-bottom: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
+.ledt th { font: 400 13px var(--title); letter-spacing: .08em; color: var(--muted); }
+.ledt th:first-child, .ledt td:first-child { text-align: left; white-space: normal; }
+.ledt td { font-family: var(--mono); } .ledt td:first-child { font-family: var(--body); font-weight: 700; }
+.ledt tfoot td { border-bottom: 0; color: var(--muted); }
+.ledt .pos { color: var(--up); } .ledt .neg { color: var(--down); }
+.tbar .mynet b { color: var(--fg); } .tbar .mynet b.pos { color: var(--up); } .tbar .mynet b.neg { color: var(--down); }
+.tcard.led { border-left-color: var(--gold); } .tcard .ledwrap { overflow-x: auto; }
 .pfw { position: relative; }
 .nitmark { position: absolute; right: -8px; top: -7px; background: var(--red); color: #fff; font: 800 8.5px/1 var(--round); font-style: normal; letter-spacing: .04em; padding: 3px 4px 2px; z-index: 4; box-shadow: 0 2px 4px rgba(0,0,0,.5); pointer-events: none; }
 .plist { display: grid; gap: 6px; margin-bottom: 10px; }
@@ -423,6 +439,7 @@ const initials = n => String(n).split(/\s+/).map(w => w[0]).join('').slice(0, 2)
 const av = (id, name) => (id = realId(id), `<span class="av" style="--h:${hue(name)}">${esc(initials(name))}${id && !String(id).startsWith('bot:') && id !== 'guest' ? `<img src="/api/avatar?id=${esc(id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`);
 const DISCORD_SVG = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9-.3 13.6.1 18.1A19.8 19.8 0 0 0 6.1 21l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.5-5.2-.9-9.8-3.6-13.7zM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
 const ERRS = { cancelled: 'Sign-in was cancelled.', setup: "Discord sign-in isn't set up yet.", expired: 'That sign-in link expired. Try again.', discord: "Discord didn't answer. Try again.", stranger: "That Discord account isn't one the club knows yet. Play a hand with the bot in the server first." };
+const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // a private game's starting stack (= every rebuy), same list as pokergame.js
 const STAKES = [[1, 2], [2, 5], [5, 10]], MIN_BUYS = [20, 40, 100], MAX_BUYS = [100, 200, 500, 1000], TURNS = [15, 20, 30], BOMBS = [2, 5, 10], NITS = [2, 5, 10];
 /** what the host has switched on, shown in the table bar */
 const extras = t => t.practice ? [`Bots: ${t.cfg.level || 'mixed'}`, t.cfg.straddle && 'Straddle', t.nit && `Nit ${money(t.nit.amt)}`, t.nitNext && 'Nit next', t.bomb && 'Bomb next'].filter(Boolean).map(x => ` · <span class="xtra">${x}</span>`).join('') : [t.seats.some(s => s && !s.left && (s.bot || s.free)) && 'Test table', t.cfg.gift && `Free seat ${money(t.cfg.gift)}`, t.cfg.straddle && 'Straddle', t.nit && `Nit ${money(t.nit.amt)}`, t.nitNext && 'Nit next', t.bomb && 'Bomb next'].filter(Boolean).map(x => ` · <span class="xtra">${x}</span>`).join('');
@@ -752,19 +769,31 @@ function actHTML() {
   }
   return `<div class="actbar">${mine}${right}</div>`;
 }
+// private game ledger: buy-ins, in, out (stack so far while seated), net
+const signed = n => (n > 0 ? '+' : '') + money(n);
+function ledgerTable(rows, live) {
+  if (!rows || !rows.length) return '<p class="hint">Nobody has sat down yet.</p>';
+  const tin = rows.reduce((a, r) => a + r.in, 0), tout = rows.reduce((a, r) => a + r.out, 0), gap = Math.round((tout - tin) * 100) / 100;
+  return `<table class="ledt"><thead><tr><th>Player</th><th>Buys</th><th>In</th><th>${live ? 'Stack' : 'Out'}</th><th>Net</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.name)}${live && !r.seated ? ' <small class="hint">(left)</small>' : ''}</td><td>${r.n}</td><td>${money(r.in)}</td><td>${money(r.out)}</td><td class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td></td><td>${money(tin)}</td><td>${money(tout)}</td><td>${Math.abs(gap) < .005 ? 'balances' : live ? 'pot ' + money(-gap) : money(gap)}</td></tr></tfoot></table>`;
+}
+const ledgerCopy = L => `Private game · ${money(L.sb)}/${money(L.bb)} · ${L.hands} hands · ${money(L.stack)} stacks\n` + L.rows.map(r => `${r.name}: in ${money(r.in)}, out ${money(r.out)}, ${signed(r.net)}`).join('\n');
+const ledgerPop = t => `<div class="panel pop" id="pop"><h2 class="g" style="margin-top:0">Ledger</h2>${ledgerTable(t.led, true)}<p class="hint">In = ${money(t.cfg.priv)} for each buy-in and rebuy. Stack counts chips in a hand. Casino chips aren't touched; settle up between yourselves.</p></div>`;
 const logHTML = t => `<div class="panel pop" id="pop"><div class="hlog">${t.log.map(l => /^Hand #/.test(l) ? `<div class="h">${esc(l)}</div>` : `<div>${esc(chipText(l))}</div>`).join('')}</div></div>`;
 /** the buttons at the top right (Hand log, House rules, and Host for hosts); each drops down its panel, one at a time */
 const unitBtn = () => `<button class="unit" data-unit title="Show amounts in dollars or big blinds"><span class="${unitBB ? '' : 'on'}">$</span><span class="${unitBB ? 'on' : ''}">BB</span></button>`;
 function popBar(t) {
   const btn = (k, label, cls = 'ghost') => `<button class="cbtn sm popbtn ${cls} ${pop === k ? 'on' : ''}" data-pop="${k}" aria-expanded="${pop === k}">${label} ${pop === k ? '▴' : '▾'}</button>`;
   const host = S.me && S.me.host;
-  const panel = pop === 'log' ? logHTML(t) : pop === 'rules' ? `<div class="panel pop" id="pop">${rulesHTML(t.cfg)}</div>` : pop === 'host' && host ? hostHTML() : '';
+  const panel = pop === 'log' ? logHTML(t) : pop === 'led' && host && t.cfg.priv ? ledgerPop(t) : pop === 'rules' ? `<div class="panel pop" id="pop">${rulesHTML(t.cfg)}</div>` : pop === 'host' && host ? hostHTML() : '';
   const prac = !PRACTICE && mySeat() < 0 ? '<a class="cbtn sm ghost" href="/poker?bots=1">Practice<span class="wide"> vs bots</span></a>' : '';
-  return `<span class="popbar">${prac}${S.me ? '<button class="cbtn sm ghost" data-hh="open"><span class="wide">My </span>hands</button>' : ''}${btn('log', '<span class="wide">Hand </span>log')}${btn('rules', 'Rules')}${host ? btn('host', t.practice ? 'Table' : 'Host', 'hostbtn') : ''}</span>${panel}`;
+  return `<span class="popbar">${prac}${S.me ? '<button class="cbtn sm ghost" data-hh="open"><span class="wide">My </span>hands</button>' : ''}${btn('log', '<span class="wide">Hand </span>log')}${btn('rules', 'Rules')}${host && t.cfg.priv ? btn('led', 'Ledger') : ''}${host ? btn('host', t.practice ? 'Table' : 'Host', 'hostbtn') : ''}</span>${panel}`;
 }
 function rulesHTML(c) {
   if (PRACTICE) return `<ul class="rules"><li>Your own no-limit Hold'em table against bots, any time. Nobody else sits here.</li><li>Play money: everyone starts with ${money(c.max)}, rebuys are free, and your casino chips never move.</li>
     <li>Bots play their cards. Fish and Stations call too much, Maniacs bet everything, Rocks only play strong hands, Regs and Sharks play solid.</li><li>${c.turn} seconds to act. Time out twice and you're sat out (the bots wait for you).</li><li>Your last 300 practice hands stay in My hands on this device. They don't count for anything.</li><li>Use Table to add or remove bots, change blinds, or try a bomb pot, straddle or nit game.</li></ul>`;
+  if (c.priv) return `<ul class="rules"><li>Private game: no-limit Texas Hold'em, blinds ${money(c.sb)}/${money(c.bb)}.</li><li>Everyone sits with ${money(c.priv)}, free. Rebuy for ${money(c.priv)} any time, no limit.</li>
+    <li>Your casino chips aren't used or touched, win or lose. Hands don't count for casino titles.</li><li>${c.turn} seconds to act, then you check or fold. Time out twice in a row and you're sat out.</li>${c.straddle ? `<li>Straddle on: the player after the big blind posts ${money(2 * c.bb)} and acts last before the flop.</li>` : ''}${T().nit ? `<li>Nit game: the last player to win a pot pays everyone ${money(T().nit.amt)}.</li>` : ''}<li>When the host closes the room, everyone sees the final ledger: buy-ins, what you left with, and your net.</li></ul>`;
   return `<ul class="rules"><li>No-limit Texas Hold'em, blinds ${money(c.sb)}/${money(c.bb)}.</li><li>Buy in for ${money(c.min)} to ${money(c.max)} in casino chips. They go back when you leave.</li>
     <li>Sit down anytime; you're dealt in next hand.</li><li>${c.turn} seconds to act, then you check or fold. Time out twice in a row and you're sat out.</li><li>No rake. Pots are player vs player.</li>${c.gift ? `<li>Free seat: the house gives everyone one ${money(c.gift)} buy-in in this room. No strings: leave any time and it's all yours.</li>` : ''}${c.straddle ? `<li>Straddle on: the player after the big blind posts ${money(2 * c.bb)} and acts last before the flop.</li>` : ''}${T().seats.some(s => s && !s.left && (s.bot || s.free)) ? '<li>Test table: bots play on fake chips. Sitting down while bots are here is free. If you brought real chips, you get back what you had when the bots sat down (plus top-ups), win or lose.</li>' : ''}${T().nit ? `<li>Nit game: the last player to win a pot pays everyone ${money(T().nit.amt)}.</li>` : ''}<li>Bomb pot (host's call): everyone puts in the same amount and the cards start on the flop.</li></ul>`;
 }
@@ -806,18 +835,21 @@ function hostHTML() {
   if (!S.me || !S.me.host) return '';
   if (PRACTICE) return t.open ? practiceHTML() : practiceSetupHTML();
   const D = hostDraft;
+  const priv = S.me.staff && D.hPriv;
   if (!t.open) return `<div class="panel host"><h2 class="p">Host controls</h2>
-    <div class="hgrid"><label>Blinds<select id="hBlinds">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${(D.hBlinds || `${t.cfg.sb}/${t.cfg.bb}`) === `${a}/${b}` ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
-      <label>Min buy-in<select id="hMin">${opts(MIN_BUYS, D.hMin || t.cfg.min, money)}</select></label>
-      <label>Max buy-in<select id="hMax">${opts(MAX_BUYS, D.hMax || t.cfg.max, money)}</select></label>
+${S.me.staff ? `    <div class="modes"><button type="button" data-mode="" class="${priv ? '' : 'on'}"><b>Casino chips</b>Buy in with your own chips. What you leave with is yours.</button><button type="button" data-mode="1" class="${priv ? 'on' : ''}"><b>Private game</b>Everyone gets a stack. Casino chips never move. Ledger at the end.</button></div>
+` : ''}    <div class="hgrid"><label>Blinds<select id="hBlinds">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${(D.hBlinds || `${t.cfg.sb}/${t.cfg.bb}`) === `${a}/${b}` ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
+${priv ? `      <label>Starting stack<select id="hStack">${opts(PRIV_STACKS, D.hStack || 100, money)}</select></label>` : `      <label>Min buy-in<select id="hMin">${opts(MIN_BUYS, D.hMin || t.cfg.min, money)}</select></label>
+      <label>Max buy-in<select id="hMax">${opts(MAX_BUYS, D.hMax || t.cfg.max, money)}</select></label>`}
       <label>Turn timer<select id="hTurn">${opts(TURNS, D.hTurn || t.cfg.turn, v => v + ' sec')}</select></label></div>
     <div class="hgrid"><label>1st hand bomb<select id="hBombO"><option value="0">No</option>${BOMBS.map(x => `<option value="${x}" ${String(x) === D.hBombO ? 'selected' : ''}>${x} BB each</option>`).join('')}</select></label>
       <label>Nit game<select id="hNitO"><option value="0">Off</option>${NITS.map(x => `<option value="${x}" ${String(x) === D.hNitO ? 'selected' : ''}>${x} BB each</option>`).join('')}</select></label></div>
-${S.me.staff ? `    <div class="hgrid"><label>Free seat $ (blank = off)<input class="num" type="number" id="hGiftO" min="0" step="5" inputmode="numeric" placeholder="Off" value="${D.hGiftO || ''}"></label>
+${priv ? `    <p class="hint">Everyone sits with the starting stack for free and can rebuy for the same any time, no limit. Nothing touches casino chips.</p>
+` : ''}${S.me.staff && !priv ? `    <div class="hgrid"><label>Free seat $ (blank = off)<input class="num" type="number" id="hGiftO" min="0" step="5" inputmode="numeric" placeholder="Off" value="${D.hGiftO || ''}"></label>
       <label style="align-self:end;font-size:11px">One each, from $10 up to the max buy-in. The house pays, no strings.</label></div>
 ` : ''}    <label class="chk"><input type="checkbox" id="hStrO" ${D.hStrO ? 'checked' : ''}> Straddle (2× BB)</label>
-    <label class="chk"><input type="checkbox" id="hPost" ${D.hPost === false ? '' : 'checked'}> Post "The poker room is open" in #the-table</label>
-    <button class="cbtn up" data-host="open">Open the room</button></div>`;
+    <label class="chk"><input type="checkbox" id="hPost" ${D.hPost === false ? '' : 'checked'}> ${priv ? 'Post in #the-table when it opens, and the ledger when it closes' : 'Post "The poker room is open" in #the-table'}</label>
+    <button class="cbtn up" data-host="open">${priv ? 'Open private game' : 'Open the room'}</button></div>`;
   const people = t.seats.map((s, i) => s && !s.left ? `<div>${av(s.id, s.name)}<b>${esc(s.name)}</b><small>${s.out ? 'sitting out' : money(s.stack)}</small><button class="cbtn ${s.out ? 'up' : 'ghost'} sm" data-seatout="${i}" data-on="${s.out ? '' : '1'}">${s.out ? 'Deal in' : 'Sit out'}</button></div>` : '').join('');
   return `<div class="panel host pop" id="pop">
     <div class="hrow">${t.phase === 'paused' ? `<button class="cbtn up sm" data-host="resume">Resume game</button>` : `<button class="cbtn ghost sm" data-host="pause" ${t.pauseReq ? 'disabled' : ''}>${t.pauseReq ? 'Pausing after this hand' : 'Pause after this hand'}</button>`}
@@ -826,14 +858,14 @@ ${S.me.staff ? `    <div class="hgrid"><label>Free seat $ (blank = off)<input cl
       <div><b>Bomb pot</b>${t.bomb ? `<small>Next hand, ${money(t.bomb * t.cfg.bb)} each</small><button class="cbtn ghost sm" data-hx="bomb" data-x="0">Call off</button>`
         : `<select id="hBomb">${BOMBS.map(x => `<option value="${x}" ${x === (+hostDraft.hBomb || 5) ? 'selected' : ''}>${money(x * t.cfg.bb)} each</option>`).join('')}</select><button class="cbtn up sm" data-hx="bomb">Next hand</button>`}</div>
       <div><b>Straddle</b><small>${t.phase === 'hand' ? 'From next hand' : `${money(2 * t.cfg.bb)} after the BB`}</small><button class="cbtn ${t.cfg.straddle ? 'up' : 'ghost'} sm" data-hx="straddle" data-on="${t.cfg.straddle ? '' : '1'}">${t.cfg.straddle ? 'On' : 'Off'}</button></div>
-${S.me.staff ? `      <div><b style="flex:1;display:grid">Free seat<small style="white-space:normal">${t.cfg.gift ? `${money(t.cfg.gift)} each, ${(t.gifted || []).length} taken` : 'Off'}</small></b><input class="num" type="number" id="hGift" min="0" step="5" inputmode="numeric" placeholder="$" value="${hostDraft.hGift || t.cfg.gift || 40}" aria-label="Free seat amount"><button class="cbtn up sm" data-hx="gift">Set</button>${t.cfg.gift ? '<button class="cbtn ghost sm" data-hx="gift" data-x="0">Off</button>' : ''}</div>
+${S.me.staff && !t.cfg.priv ? `      <div><b style="flex:1;display:grid">Free seat<small style="white-space:normal">${t.cfg.gift ? `${money(t.cfg.gift)} each, ${(t.gifted || []).length} taken` : 'Off'}</small></b><input class="num" type="number" id="hGift" min="0" step="5" inputmode="numeric" placeholder="$" value="${hostDraft.hGift || t.cfg.gift || 40}" aria-label="Free seat amount"><button class="cbtn up sm" data-hx="gift">Set</button>${t.cfg.gift ? '<button class="cbtn ghost sm" data-hx="gift" data-x="0">Off</button>' : ''}</div>
 ` : ''}${t.seats.some(s => s && s.bot && !s.left) ? `      <div><b>Bots</b><small>Left from before</small><button class="cbtn ghost sm" data-hx="bot" data-on="">Remove</button></div>` : ''}
       <div><b>Nit game</b>${t.nit || t.nitNext ? `<small>${t.nit ? `${money(t.nit.amt)} each, ${t.nit.need.length} left` : `Next hand, ${money(t.nitNext.amt)} each`}</small><button class="cbtn ghost sm" data-hx="nit" data-x="0">${t.nit ? 'End' : 'Call off'}</button>`
         : `<select id="hNit">${NITS.map(x => `<option value="${x}" ${x === (+hostDraft.hNit || 5) ? 'selected' : ''}>${money(x * t.cfg.bb)} each</option>`).join('')}</select><button class="cbtn up sm" data-hx="nit">Next hand</button>`}</div>
     </div>
     <label class="hl1">Blinds<select id="hBlinds2">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${a === t.cfg.sb && b === t.cfg.bb ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
     <div class="plist">${people || '<p class="hint">Nobody is sitting down yet.</p>'}</div>
-    <p class="hint">Changes apply next hand. Closing cashes everyone out.</p></div>`;
+    <p class="hint">Changes apply next hand. ${t.cfg.priv ? 'Closing ends the game and shows everyone the final ledger.' : 'Closing cashes everyone out.'}</p></div>`;
 }
 function header() {
   const el = $('#me');
@@ -1032,7 +1064,7 @@ function draw() {
     return;
   }
   if (!S.me && t.open) { // signing in is optional: guests watch the table and the chat live
-    v.innerHTML = `<div class="tbar"><div class="info${extras(t) ? ' hasx' : ''}">${money(t.cfg.sb)}/${money(t.cfg.bb)}<span class="hno"> · Hand <b>#${t.hand || 0}</b></span>${extras(t)}<span class="live" id="live"></span>${unitBtn()}${sndBtn()}</div>
+    v.innerHTML = `<div class="tbar"><div class="info${extras(t) ? ' hasx' : ''}">${t.cfg.priv ? '<span class="privtag">PRIVATE</span>' : ''}${money(t.cfg.sb)}/${money(t.cfg.bb)}<span class="hno"> · Hand <b>#${t.hand || 0}</b></span>${extras(t)}<span class="live" id="live"></span>${unitBtn()}${sndBtn()}</div>
         <div class="tbtns">${popBar(t)}</div></div>
       <div class="game"><div>${tableHTML()}<div class="actbar guest"><div class="wait">You're watching<small><a href="/poker?bots=1">Practice vs bots</a> while you wait, no sign-in</small></div><a class="dbtn" href="/api/login?to=poker">${DISCORD_SVG}Sign in with Discord</a></div></div></div>`;
     keepLog();
@@ -1045,14 +1077,16 @@ function draw() {
     return;
   }
   if (!t.open) {
-    v.innerHTML = `<div class="lobby"><div style="display:grid;gap:16px"><div class="tcard"><h3>The room is closed</h3><p>Anyone in the Poker Club Discord can open it${S.me.host ? ' (Host controls, right here)' : ''}, and it gets posted in #the-table. You have ${money(S.me.bal)} in casino chips.</p><div><button class="cbtn ghost sm" data-hh="open">My hands</button></div></div>
+    const L = t.lastLed, ledCard = L && L.rows && L.rows.length ? `<div class="tcard led"><h3>Last private game</h3><p>${money(L.sb)}/${money(L.bb)} · ${L.hands} hand${L.hands === 1 ? '' : 's'} · ${money(L.stack)} stacks${L.host ? ` · hosted by ${esc(L.host)}` : ''} · closed ${new Date(L.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p><div class="ledwrap">${ledgerTable(L.rows, false)}</div><div><button class="cbtn ghost sm" data-copyled>Copy ledger</button></div></div>` : '';
+    v.innerHTML = `<div class="lobby"><div style="display:grid;gap:16px">${ledCard}<div class="tcard"><h3>The room is closed</h3><p>Anyone in the Poker Club Discord can open it${S.me.host ? ' (Host controls, right here)' : ''}, and it gets posted in #the-table. You have ${money(S.me.bal)} in casino chips.</p><div><button class="cbtn ghost sm" data-hh="open">My hands</button></div></div>
       <div class="tcard prac"><h3>Practice vs bots</h3><p>Start your own table against bots any time. Play money, so your chips stay put.</p><a class="cbtn up sm" href="/poker?bots=1">Start a practice table</a></div></div>
-      <div class="side">${hostHTML()}<div class="panel"><h2 class="g">How it works</h2>${rulesHTML(t.cfg)}</div></div></div>`;
+      <div class="side">${hostHTML()}<div class="panel"><h2 class="g">How it works</h2>${rulesHTML(S.me.staff && hostDraft.hPriv ? { ...t.cfg, priv: +(hostDraft.hStack || 100) } : { ...t.cfg, priv: 0 })}</div></div></div>`;
     return;
   }
   const i = mySeat(), s = i >= 0 ? t.seats[i] : null;
-  v.innerHTML = `<div class="tbar"><div class="info${extras(t) ? ' hasx' : ''}">${t.practice ? '<span class="xtra">Practice</span> · ' : ''}${money(t.cfg.sb)}/${money(t.cfg.bb)}<span class="hno"> · Hand <b>#${t.hand || 0}</b></span>${extras(t)}${t.practice ? '' : '<span class="live" id="live"></span>'}${unitBtn()}${sndBtn()}</div>
-      <div class="tbtns">${s ? `<button class="cbtn ghost sm" data-a="top" ${s.stack + (s.pend || 0) >= t.cfg.max ? 'disabled' : ''}>Top up</button>
+  const myLed = t.cfg.priv && S.me && (t.led || []).find(r => r.id === S.me.id), mynet = myLed ? `<span class="mynet"> · In ${money(myLed.in)} · <b class="${myLed.net > 0 ? 'pos' : myLed.net < 0 ? 'neg' : ''}">${signed(myLed.net)}</b></span>` : '';
+  v.innerHTML = `<div class="tbar"><div class="info${extras(t) || mynet ? ' hasx' : ''}">${t.cfg.priv ? '<span class="privtag">PRIVATE</span>' : ''}${t.practice ? '<span class="xtra">Practice</span> · ' : ''}${money(t.cfg.sb)}/${money(t.cfg.bb)}<span class="hno"> · Hand <b>#${t.hand || 0}</b></span>${extras(t)}${mynet}${t.practice ? '' : '<span class="live" id="live"></span>'}${unitBtn()}${sndBtn()}</div>
+      <div class="tbtns">${s ? `<button class="cbtn ghost sm" data-a="top" ${!t.cfg.priv && s.stack + (s.pend || 0) >= t.cfg.max ? 'disabled' : ''}>${t.cfg.priv ? 'Rebuy ' + money(t.cfg.priv) : 'Top up'}</button>
       <button class="cbtn ghost sm" data-a="${s.out ? 'back' : 'sitout'}">${s.out ? "I'm back" : 'Sit out'}</button>
       <button class="cbtn sm${t.practice ? ' nophone' : ''}" data-a="leave">${t.practice ? 'End<span class="wide"> practice</span>' : 'Leave<span class="wide"> table</span>'}</button>` : ''}
       ${popBar(t)}</div></div>
@@ -1072,6 +1106,7 @@ function toast(text, bad) { const d = document.createElement('div'); d.className
 // ---------- modals ----------
 function modal(kind, seat) {
   const t = T(), m = $('#modal'), i = mySeat(), s = i >= 0 ? t.seats[i] : null;
+  if (t.cfg.priv && (kind === 'sit' || kind === 'top')) return send(kind === 'sit' ? { a: 'sit', seat } : { a: 'top' }); // private game: free, no amount to pick
   if (kind === 'sit' || kind === 'top') {
     const room = kind === 'top' ? t.cfg.max - s.stack - (s.pend || 0) : t.cfg.max;
     const free = t.practice || (kind === 'sit' ? t.seats.some(x => x && x.bot && !x.left) : !!(s && s.free)); // practice / test table: fake chips, nothing taken
@@ -1095,8 +1130,8 @@ function modal(kind, seat) {
     const amt = s.stack + (s.pend || 0), inHand = t.phase === 'hand' && s.dealt && !s.folded;
     if (t.practice) { m.innerHTML = `<div class="modal"><div class="box"><h3>End practice?</h3><p>The table closes and the bots go home. Your ${money(amt)} here is play money${S.me.guest ? '.' : ', so nothing changes in your casino chips.'}</p>
       <div class="row"><button class="cbtn" data-confirm="leave">End practice</button><button class="cbtn ghost" data-close>Keep playing</button></div></div></div>`; return; }
-    m.innerHTML = `<div class="modal"><div class="box"><h3>Leave the table?</h3><p>${inHand ? 'You are in a hand, so leaving folds your cards. ' : ''}Your ${money(amt)} goes back to your casino chips.</p>
-      <div class="row"><button class="cbtn" data-confirm="leave">Leave and cash out</button><button class="cbtn ghost" data-close>Stay</button></div></div></div>`;
+    m.innerHTML = `<div class="modal"><div class="box"><h3>Leave the table?</h3><p>${inHand ? 'You are in a hand, so leaving folds your cards. ' : ''}${t.cfg.priv ? `Your ${money(amt)} stack goes in the ledger. Casino chips aren't touched. You can sit back down later (that counts as another buy-in).` : `Your ${money(amt)} goes back to your casino chips.`}</p>
+      <div class="row"><button class="cbtn" data-confirm="leave">${t.cfg.priv ? 'Leave table' : 'Leave and cash out'}</button><button class="cbtn ghost" data-close>Stay</button></div></div></div>`;
   }
 }
 async function send(body) {
@@ -1106,8 +1141,9 @@ async function send(body) {
     const before = S.me ? S.me.bal : 0;
     const j = await api(body);
     if (j.err) { toast(j.err, true); render(); }
-    else if (body.a === 'leave') toast(PRACTICE ? 'Practice over. Start another any time.' : `${money(j.me.bal - before)} went back to your casino chips`);
-    else if (body.a === 'sit') toast(body.gift ? "Free seat taken. You'll be dealt in next hand." : "You're in. You'll be dealt in next hand.");
+    else if (body.a === 'leave') toast(PRACTICE ? 'Practice over. Start another any time.' : j.table && j.table.cfg && j.table.cfg.priv ? 'You left. Your stack is in the ledger.' : `${money(j.me.bal - before)} went back to your casino chips`);
+    else if (body.a === 'top' && T().cfg.priv) toast(`Rebought for ${money(T().cfg.priv)}.`);
+    else if (body.a === 'sit') toast(T().cfg.priv ? `You're in with ${money(T().cfg.priv)}. Dealt in next hand.` : body.gift ? "Free seat taken. You'll be dealt in next hand." : "You're in. You'll be dealt in next hand.");
   } catch (e) { toast("Couldn't reach the table. Try again.", true); }
   busy = false;
   runPre(); // a pre-action that came due while this request was out
@@ -1169,7 +1205,7 @@ function hhDraw() {
   const big = HH.rep.reduce((a, r, k) => r.pot > a.pot ? { pot: r.pot, k } : a, { pot: 0, k: 0 });
   const opts2 = d.sessions.map((s, k) => `<option value="${s.from}" ${k === HH.sess ? 'selected' : ''}>${hhWhen(s.from, { weekday: 'short', month: 'short', day: 'numeric' })} · ${hhWhen(s.from, { hour: 'numeric', minute: '2-digit' })} · ${s.n} hand${s.n === 1 ? '' : 's'}</option>`).join('');
   const rows = hs.map((h, k) => { const r = HH.rep[k];
-    return `<button class="hh-row${k === HH.at ? ' on' : ''}" data-hhi="${k}"><span class="no">#${h.n}${h.practice ? '<br><small>bots</small>' : ''}</span><span class="mini">${(r.mine || []).map(c => card(c, 'xs')).join('')}</span><span class="ps">${r.pos}</span><span class="bd">${r.board.length ? r.board.map(c => card(c, 'xxs')).join('') : 'no flop'}</span>${hhNet(r.net)}</button>`; }).join('');
+    return `<button class="hh-row${k === HH.at ? ' on' : ''}" data-hhi="${k}"><span class="no">#${h.n}${h.practice ? '<br><small>bots</small>' : h.priv ? '<br><small>private</small>' : ''}</span><span class="mini">${(r.mine || []).map(c => card(c, 'xs')).join('')}</span><span class="ps">${r.pos}</span><span class="bd">${r.board.length ? r.board.map(c => card(c, 'xxs')).join('') : 'no flop'}</span>${hhNet(r.net)}</button>`; }).join('');
   el.innerHTML = `<div class="hh" data-hhbg><div class="hh-box">${top(`<select id="hhSess" aria-label="Session">${opts2}</select>`)}
     <div class="hh-sum"><b>${hs.length} hand${hs.length === 1 ? '' : 's'}</b><span>${hhWhen(hs[0].at, { hour: 'numeric', minute: '2-digit' })} to ${hhWhen(hs[hs.length - 1].at, { hour: 'numeric', minute: '2-digit' })}</span><span>Result ${hhNet(Math.round(net * 100) / 100)}</span><span>Biggest pot ${chip(big.pot)} (#${hs[big.k].n})</span>
       <span class="hh-dl"><button class="cbtn gold sm" data-hh="dl" data-kind="stars" title="PokerStars-style hand history: PokerTracker 4, Hold'em Manager 3, GTO Wizard, Hand2Note">Download for trackers</button><button class="cbtn ghost sm" data-hh="dl" data-kind="plain">Download easy read</button></span></div>
@@ -1235,17 +1271,19 @@ document.addEventListener('click', e => {
   if (a === 'back') return send({ a: 'sitout', on: false });
   if (b.dataset.seatout !== undefined) return send({ a: 'seatout', seat: +b.dataset.seatout, on: !!b.dataset.on });
   if (b.dataset.plvl) { hostDraft.pLvl = b.dataset.plvl; return render(); }
+  if (b.dataset.mode !== undefined) { hostDraft.hPriv = !!b.dataset.mode; return render(); }
+  if (b.hasAttribute('data-copyled')) { const L = T().lastLed; if (L) navigator.clipboard.writeText(ledgerCopy(L)).then(() => toast('Ledger copied.'), () => toast("Couldn't copy. Select the table instead.", true)); return; }
   if (b.hasAttribute('data-popen')) { const [sb, bb] = $('#pBlinds').value.split('/').map(Number); return send({ a: 'open', cfg: { sb, bb, stack: +$('#pStack').value, bots: +$('#pBots').value, turn: +$('#pTurn').value, level: hostDraft.pLvl || 'mixed' } }); }
   if (b.dataset.botrm !== undefined) return send({ a: 'bot', on: false, seat: +b.dataset.botrm });
   const hx = b.dataset.hx;
   if (hx === 'straddle' || hx === 'bot') return send({ a: hx, on: !!b.dataset.on });
   if (hx) return send({ a: hx, x: b.dataset.x !== undefined ? +b.dataset.x : +$(hx === 'bomb' ? '#hBomb' : hx === 'gift' ? '#hGift' : '#hNit').value });
   const h = b.dataset.host;
-  if (h === 'open') { const [sb, bb] = $('#hBlinds').value.split('/').map(Number); return send({ a: 'open', post: $('#hPost').checked, cfg: { sb, bb, min: +$('#hMin').value, max: +$('#hMax').value, turn: +$('#hTurn').value, straddle: $('#hStrO').checked, bomb: +$('#hBombO').value, nit: +$('#hNitO').value, gift: $('#hGiftO') ? +$('#hGiftO').value || 0 : 0 } }); }
+  if (h === 'open') { const [sb, bb] = $('#hBlinds').value.split('/').map(Number), pv = $('#hStack'); return send({ a: 'open', post: $('#hPost').checked, cfg: { sb, bb, priv: pv ? +pv.value : 0, min: pv ? 0 : +$('#hMin').value, max: pv ? 0 : +$('#hMax').value, turn: +$('#hTurn').value, straddle: $('#hStrO').checked, bomb: +$('#hBombO').value, nit: +$('#hNitO').value, gift: $('#hGiftO') ? +$('#hGiftO').value || 0 : 0 } }); }
   if (h) return send({ a: h });
 });
 document.addEventListener('change', e => { if (e.target.id === 'hhSess') return hhOpen(+e.target.value); });
-document.addEventListener('change', e => { const id = e.target.id; if (['hBlinds', 'hMin', 'hMax', 'hTurn', 'hBomb', 'hNit', 'hBombO', 'hNitO', 'hGiftO', 'hGift', 'pBots', 'pBlinds', 'pStack', 'pTurn'].includes(id)) hostDraft[id] = e.target.value; if (id === 'pStack') render(); if (id === 'pLevel2') send({ a: 'level', x: e.target.value }); if (id === 'hPost' || id === 'hStrO') hostDraft[id] = e.target.checked; if (e.target.id === 'hBlinds2') { const [sb, bb] = e.target.value.split('/').map(Number); send({ a: 'blinds', sb, bb }); } });
+document.addEventListener('change', e => { const id = e.target.id; if (['hBlinds', 'hMin', 'hMax', 'hStack', 'hTurn', 'hBomb', 'hNit', 'hBombO', 'hNitO', 'hGiftO', 'hGift', 'pBots', 'pBlinds', 'pStack', 'pTurn'].includes(id)) hostDraft[id] = e.target.value; if (id === 'pStack') render(); if (id === 'pLevel2') send({ a: 'level', x: e.target.value }); if (id === 'hPost' || id === 'hStrO') hostDraft[id] = e.target.checked; if (e.target.id === 'hBlinds2') { const [sb, bb] = e.target.value.split('/').map(Number); send({ a: 'blinds', sb, bb }); } });
 document.addEventListener('input', e => { if (e.target.id === 'hGift' || e.target.id === 'hGiftO') hostDraft[e.target.id] = e.target.value; });
 document.addEventListener('submit', e => { if (e.target.id === 'sayF') { e.preventDefault(); const i = $('#sayIn'); say(i.value); i.value = ''; } });
 // a hidden tab doesn't poll (saves Redis commands, Nov 25 2026); coming back fetches the table at once

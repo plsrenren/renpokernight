@@ -996,7 +996,7 @@ function lobby() {
   const pk = O.poker, lv = O.live;
   const nowc = `${gotwBanner()}<div class="nowg">${jackpot()}
     <a class="nowc" href="/poker" style="--c:var(--pink)"><span class="k">Poker room${pk ? ' <i>OPEN</i>' : ''}</span><b>${pk ? `${pk.seats.length} of ${pk.of} seated` : 'Closed'}</b>${pk && pk.seats.length ? faces(pk.seats) : ''}
-      <span class="s">${pk ? `${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group. Anyone in the Discord can open it, and practice vs bots is always on."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
+      <span class="s">${pk ? `${pk.priv ? `Private game · ${money(pk.priv)} stacks · ` : ''}${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group. Anyone in the Discord can open it, and practice vs bots is always on."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
     <a class="nowc" href="/live" style="--c:var(--up)"><span class="k">Live table${lv ? ' <i>OPEN</i>' : ''}</span><b>${lv ? esc(lv.game) : 'None open'}</b>${lv && lv.seats.length ? faces(lv.seats) : ''}
       <span class="s">${lv ? `${money(lv.min)} to ${money(lv.max)} · ${lv.of - lv.seats.length} seat${lv.of - lv.seats.length === 1 ? '' : 's'} open${lv.host ? ` · host ${esc(lv.host)}` : ''}` : 'Blackjack, Free Bet or UTH with the group: everyone plays at once against one dealer.'}</span><span class="go">${lv ? 'Take a seat →' : 'Open a table →'}</span></a></div>`;
   // your own table: who's been playing each game in the last 10 minutes comes from the feed

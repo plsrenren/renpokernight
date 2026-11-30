@@ -22,6 +22,9 @@
 // money, so only staff can set them: a member's Open room form has no free seat field and the server drops cfg.gift from it.
 // Free seats (host's gift): only people in the Discord server (checked with the bot, a yes is kept a day in pk:mem:<id>). The house's cost
 // goes in the house books as 'free seat' (hs:all / hs:wk) and the casino feed gets a "free seat" line.
+// Private games (Nov 30 2026, Renato): staff only (cfg.priv = starting stack). Sitting and rebuys are free and skip takeChips, leaving pays
+// nothing, no feed/house books/titles (Keyboard Warrior included); server members only. At close the engine's T._ledger is posted in
+// #the-table when the host left "Post" ticked. The real money is settled by the group, never on the site.
 // Hand histories: every finished hand (_pokergame.js T.rec) is saved once as pk:h:<hand id> (90 days), and each real player dealt in gets it
 // in their own list pk:hp:<id> (sorted set, score = time). Reading gives you back only your own cards plus the ones shown to the table.
 import { createHmac, randomBytes } from 'node:crypto';
@@ -42,7 +45,7 @@ export function roomSummary(raw, now = Date.now()) {
   if (!T || !T.open || T.practice) return null;
   const seated = (T.seats || []).filter(s => s && !s.left && !s.bot);
   if ((T.at && now - T.at > 3 * 3600e3) || (!seated.length && T.emptyAt && now - T.emptyAt > 30 * 60e3)) return null;
-  return { seats: seated.map(s => ({ id: s.id, name: s.name })), of: E.SEATS, sb: T.cfg.sb, bb: T.cfg.bb, host: T.host ? T.host.name : null };
+  return { seats: seated.map(s => ({ id: s.id, name: s.name })), of: E.SEATS, sb: T.cfg.sb, bb: T.cfg.bb, host: T.host ? T.host.name : null, priv: T.cfg.priv || 0 };
 }
 
 async function load(ref = ROOM) {
@@ -61,10 +64,12 @@ async function change(fn, t = Date.now(), ref = ROOM) {
     T.at = t; T.v = was + 1;
     const out = T._out || []; delete T._out;
     const hands = T._hands || []; delete T._hands;
+    const led = T._ledger; delete T._ledger;
     const [ok] = await kv(['EVAL', CAS, 2, ref.ver, ref.key, String(was), String(T.v), JSON.stringify(T)]);
     if (+ok === 1) {
       if (out.length) await payOut(out).catch(e => console.error('poker payout', e, JSON.stringify(out)));
       if (hands.length) await saveHands(hands).catch(e => console.error('poker hands', e));
+      if (led && led.post) await postLedger(led).catch(e => console.error('poker ledger post', e));
       await publish(T, t);
       return { T, out };
     }
@@ -84,6 +89,16 @@ async function payOut(list) {
   await kv(...cmds);
 }
 
+/** the closed private game's ledger as one #the-table post: numbers only (no who-pays-who, Renato passed on settle-up) */
+export function ledgerText(led) {
+  const clean = n => String(n || '').replace(/[*_~`|>\\]/g, '');
+  const sign = n => (n > 0 ? '+' : n < 0 ? '-' : '') + $(Math.abs(n));
+  const w = Math.min(14, Math.max(4, ...led.rows.map(r => clean(r.name).length)));
+  const lines = led.rows.map(r => `${clean(r.name).slice(0, 14).padEnd(w)}  in ${$(r.in).padStart(9)}  out ${$(r.out).padStart(9)}  ${sign(r.net).padStart(10)}`);
+  return `🔒 **Private game closed.** ${$(led.sb)}/${$(led.bb)} · ${led.hands} hand${led.hands === 1 ? '' : 's'} · ${$(led.stack)} stacks\n\`\`\`\n${lines.join('\n')}\n\`\`\``;
+}
+const postLedger = led => postChannel({ content: ledgerText(led).slice(0, 1990), allowed_mentions: { parse: [] } }, 'table');
+
 // ---------- hand histories ----------
 const HAND_DAYS = 90, HAND_MS = HAND_DAYS * 86400e3, SESSION_GAP = 2 * 3600e3, SESSION_MAX = 800;
 export async function saveHands(list) {
@@ -93,7 +108,7 @@ export async function saveHands(list) {
     if (!people.length) continue; // bots only: nobody to give it to
     cmds.push(['SET', 'pk:h:' + h.hid, JSON.stringify(h), 'EX', ex]);
     for (const s of people) cmds.push(['ZADD', 'pk:hp:' + s.id, h.at, h.hid], ['EXPIRE', 'pk:hp:' + s.id, ex]);
-    if (!h.test && !h.practice) for (const [id, got] of Object.entries(roomStats(h))) {
+    if (!h.test && !h.practice && !h.priv) for (const [id, got] of Object.entries(roomStats(h))) {
       for (const [k, n] of Object.entries(got)) cmds.push(['HINCRBY', 'ac:n:' + id, k, n]);
       cmds.push(['SADD', 'ac:dirty', id]); // the next request checks their titles (_accolades.js)
     }
@@ -241,7 +256,7 @@ export async function pokerWeb(req, me, _sheet, out) {
   const done = async (r, extra = {}) => r.err ? out({ err: r.err, ...(r.T ? await view(r.T, me, t) : {}) }) : out(await view(r.T, me, t, extra));
 
   // Keyboard Warrior: the first time someone sits at the hosted table (stamped by checkAccolades from ac:n joined)
-  const joined = async r => { if (!r.err && b.a === 'sit' && r.T && !E.testTable(r.T)) await kv(['HSETNX', 'ac:n:' + me.id, 'joined', String(t)], ['SADD', 'ac:dirty', me.id]).catch(e => console.error('poker joined', e)); };
+  const joined = async r => { if (!r.err && b.a === 'sit' && r.T && !E.testTable(r.T) && !r.T.cfg.priv) await kv(['HSETNX', 'ac:n:' + me.id, 'joined', String(t)], ['SADD', 'ac:dirty', me.id]).catch(e => console.error('poker joined', e)); };
   switch (b.a) {
     // a practice game against the bots (played in the browser) counts toward the Beta Tester title (5 games): the page sends this once per practice
     // table opening, after 10 hands. Server members only; at most one count every 15 minutes, so reloading or spamming can't run it up.
@@ -267,9 +282,16 @@ export async function pokerWeb(req, me, _sheet, out) {
       return done(r);
     } // fall through: a normal buy-in
     case 'top': {
+      const pre0 = await load();
+      if (pre0.open && pre0.cfg.priv) { // a private game: sitting and rebuys are free, casino chips never move
+        if (b.a === 'sit' && !(await isMember(me.id))) return done({ T: pre0, err: 'Private games are for people in the Poker Club Discord.' });
+        const r = await change((T, now) => !T.cfg.priv ? 'The room changed. Try again.' : b.a === 'sit' ? E.sit(T, who, int(b.seat), 0, now) : E.topUp(T, who, 0, now), t);
+        if (!r.err && b.a === 'sit') await kv(nameCmd(me)).catch(() => {});
+        return done(r);
+      }
       const amt = int(b.amt);
       if (!(amt >= 1)) return out({ err: 'Pick an amount.' });
-      const pre = await load(); // quick checks before taking chips (the real ones run again inside the change)
+      const pre = pre0; // quick checks before taking chips (the real ones run again inside the change)
       if (b.a === 'sit' && (!pre.open || amt < pre.cfg.min || amt > pre.cfg.max)) return done({ T: pre, err: pre.open ? `Buy in for ${$(pre.cfg.min)} to ${$(pre.cfg.max)}.` : 'The room is closed.' });
       // free while bots sit (a test table): sitting costs nothing, leaving pays nothing; a free seat also tops up free
       const mine = pre.seats.find(s => s && !s.left && s.id === me.id);
@@ -280,7 +302,7 @@ export async function pokerWeb(req, me, _sheet, out) {
       }
       const paid = await takeChips(me.id, amt);
       if (paid.short) return done({ T: pre, err: `You only have ${$(paid.had || 0)} in chips.` });
-      const r = await change((T, now) => { if (b.a === 'sit') return E.sit(T, who, int(b.seat), amt, now); const i = E.seatOf(T, me.id); return i >= 0 && T.seats[i].free ? 'Try again.' : E.topUp(T, who, amt, now); }, t);
+      const r = await change((T, now) => { if (T.cfg.priv) return 'The room changed. Try again.'; if (b.a === 'sit') return E.sit(T, who, int(b.seat), amt, now); const i = E.seatOf(T, me.id); return i >= 0 && T.seats[i].free ? 'Try again.' : E.topUp(T, who, amt, now); }, t);
       if (r.err) { const [back] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt]); return done(r, { bal: +back }); }
       await kv(nameCmd(me)).catch(() => {});
       await joined(r);
@@ -296,11 +318,16 @@ export async function pokerWeb(req, me, _sheet, out) {
     case 'open': {
       const cfg = { ...(b.cfg || {}) }, staff = await isHost(me.id);
       if (!staff) delete cfg.gift; // free seats are house money: staff only
+      if (cfg.priv && !staff) return out({ err: 'Only Renato and the pitbosses can open a private game.' }, 403);
+      if (cfg.priv) { delete cfg.gift; cfg.post = b.post !== false; }
       const r = await change((T, now) => E.openRoom(T, cfg, now) || void (T.host = { ...who, staff }), t);
       if (!r.err && b.post !== false) {
         const c = r.T.cfg, origin = `https://${req.headers.get('x-forwarded-host') || new URL(req.url).host}`;
+        if (c.priv) await postChannel({ content: `🔒 **${String(me.name || 'Someone').replace(/[*_~\`|>\\]/g, '')} opened a private game.** No-limit Hold'em, blinds ${$(c.sb)}/${$(c.bb)}. Everyone starts with ${$(c.priv)} and can rebuy any time. Casino chips aren't used.\n${origin}/poker`, allowed_mentions: { parse: [] } }, 'table').catch(e => console.error('poker open post', e));
+        else {
         const x = [c.gift && `\n🎟️ **Free seat tonight:** your first ${$(c.gift)} buy-in is on the house, yours to keep.`, c.straddle && 'Straddle on.', r.T.nitNext && `Nit game: last to win a pot pays everyone ${$(r.T.nitNext.amt)}.`, r.T.bomb && `First hand is a ${$(r.T.bomb * c.bb)} bomb pot.`].filter(Boolean).join(' ');
         await postChannel({ content: `🃏 **${String(me.name || 'Someone').replace(/[*_~`|>\\]/g, '')} opened the poker room.** No-limit Hold'em, blinds ${$(c.sb)}/${$(c.bb)}, buy in ${$(c.min)} to ${$(c.max)} with your casino chips.${x ? ' ' + x : ''}\n${origin}/poker`, allowed_mentions: { parse: [] } }, 'table').catch(e => console.error('poker open post', e));
+        }
       }
       return done(r);
     }

@@ -18,6 +18,11 @@
 //   leaving pays the whole stack like any other seat. One per person per room opening (T.gifted = ids who took one); never at a test table.
 //   s.gift = what the house put in (shows a FREE tag). The caller checks server membership and skips takeChips.
 //   A free seat keeps the table a test table even after the bots leave, so nobody's real chips can end up with it. Every extra kicks in at the start of a hand, never mid-hand.
+// Private games (Nov 30 2026, Renato: staff only): cfg.priv = the starting stack ($, 0 = a normal room). Everyone sits with exactly that,
+//   free; a rebuy (topUp) adds the same amount again, any time, no asking, no limit. Casino chips never move: cashOut pays nothing and
+//   T._out stays empty. T.led = { id: { name, n (buy-ins), in, out } } is the ledger; closeRoom hands it to _poker.js as T._ledger (posted
+//   in #the-table if the host asked) and keeps it on the closed table as T.lastLed so the page can show the final numbers. Hands are
+//   tagged rec.priv: My hands keeps them, poker room titles don't count them. The group settles the real money themselves, off the site.
 // Practice tables (T.practice, T.owner): anyone signed in can start their own table against 1-7 bots, open room or not (openPractice).
 //   Play money only: everyone's chips are fake, rebuys are free, nothing is ever paid out, no feed lines, rewards or accolades.
 //   Only the owner is a real player, and hands only get dealt while they're in (no bots-only hands burning Redis commands).
@@ -40,7 +45,8 @@ export const TURNS = [15, 20, 30];
 export const BOMBS = [2, 5, 10];   // bomb pot, x the big blind
 export const NITS = [2, 5, 10];    // nit game payment to each player, x the big blind
 export const DEFAULT_CFG = { sb: 1, bb: 2, min: 40, max: 200, turn: 20, straddle: false, gift: 0 };
-export const GIFT_MIN = 10;        // a host's free seat: any whole amount from $10 up to the max buy-in
+export const GIFT_MIN = 10;
+export const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // a private game's starting stack (= every rebuy)        // a host's free seat: any whole amount from $10 up to the max buy-in
 const LOG_KEEP = 40, SIT_OUT_AFTER = 2; // timeouts in a row before you're sat out
 
 export const fresh = () => ({ v: 0, open: false, cfg: { ...DEFAULT_CFG }, gifted: [], seats: Array(SEATS).fill(null), hand: 0, hid: '', button: -1,
@@ -109,12 +115,21 @@ const blank = () => ({ cards: [], bet: 0, total: 0, folded: false, allIn: false,
 /** chips owed back to players after a change: [{ id, name, amt, net }] is pushed onto T._out (paid by _poker.js after saving) */
 function cashOut(T, s, why) {
   let amt = Math.round((s.stack + (s.pend || 0)) * 100) / 100;
+  if (s.priv) { const l = ledOf(T, s); l.out = Math.round((l.out + amt) * 100) / 100; log(T, `${s.name} ${why} with ${$(amt)}`); s.stack = 0; s.pend = 0; return 0; }
   if (s.bot) { log(T, `${s.name} ${why}`); s.stack = 0; s.pend = 0; return 0; }
   if (s.test) { log(T, `${s.name} ${why} with ${$(amt)} (test table: ${$(s.back)} back)`); amt = s.back; (T._out ||= []).push({ id: s.id, name: s.name, amt, net: Math.round((amt - s.buyins) * 100) / 100, test: true }); s.stack = 0; s.pend = 0; return amt; }
   (T._out ||= []).push({ id: s.id, name: s.name, amt, net: Math.round((amt - s.buyins) * 100) / 100 });
   log(T, `${s.name} ${why} with ${$(amt)}`);
   s.stack = 0; s.pend = 0;
   return amt;
+}
+
+const ledOf = (T, s) => ((T.led ||= {})[s.id] ||= { name: s.name, n: 0, in: 0, out: 0 });
+/** the private game's ledger as rows (players still sitting count their stack as out so far), biggest net first */
+export function ledgerRows(T) {
+  const sit = {}; T.seats.forEach(s => { if (s && s.priv && !s.left) sit[s.id] = Math.round((s.stack + (s.pend || 0) + (T.phase === 'hand' ? s.total : 0)) * 100) / 100; });
+  return Object.entries(T.led || {}).map(([id, l]) => { const out = Math.round((l.out + (sit[id] || 0)) * 100) / 100; return { id, name: l.name, n: l.n, in: l.in, out, net: Math.round((out - l.in) * 100) / 100, seated: id in sit }; })
+    .sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
 }
 
 // ---------- hands ----------
@@ -143,7 +158,7 @@ export function startHand(T, now) {
   const sb = heads ? T.button : nextSeat(T, T.button, ok), bb = nextSeat(T, sb, ok);
   log(T, `Hand #${T.hand}`);
   for (let r = 0; r < 2; r++) for (let k = 0; k < SEATS; k++) { const s = T.seats[(sb + k) % SEATS]; if (ok(s)) s.cards.push(T.deck.pop()); }
-  T.rec = { n: T.hand, hid: T.hid, at: now, sb: T.cfg.sb, bb: T.cfg.bb, btn: T.button, test: testTable(T), ...(T.practice ? { practice: true } : {}), cards: {}, ev: [],
+  T.rec = { n: T.hand, hid: T.hid, at: now, sb: T.cfg.sb, bb: T.cfg.bb, btn: T.button, test: testTable(T), ...(T.practice ? { practice: true } : {}), ...(T.cfg.priv ? { priv: true } : {}), cards: {}, ev: [],
     seats: T.seats.map((s, i) => inHand(s) ? { i, id: s.id, name: s.name, stack: s.stack, ...(s.bot ? { bot: true } : {}) } : null).filter(Boolean) };
   T.seats.forEach((s, i) => { if (inHand(s)) T.rec.cards[i] = s.cards.slice(); });
   T.bombHand = T.bomb > 0;
@@ -398,24 +413,33 @@ export function sit(T, me, idx, amt, now, free = false, gift = false) {
   if (!T.open) return 'The room is closed.';
   if (seatOf(T, me.id) >= 0) return "You're already sitting down.";
   if (!(idx >= 0 && idx < SEATS) || T.seats[idx]) return 'That seat is taken.';
-  if (gift) {
+  if (T.cfg.priv) { amt = T.cfg.priv; free = false; gift = false; }
+  else if (gift) {
     const why = giftBlock(T, me.id); if (why) return why;
     amt = T.cfg.gift;
   } else if (amt < T.cfg.min || amt > T.cfg.max) return `Buy in for ${$(T.cfg.min)} to ${$(T.cfg.max)}.`;
   T.seats[idx] = { id: me.id, name: me.name, stack: amt, pend: 0, buyins: amt, out: false, timeouts: 0, ...blank() };
   T.emptyAt = 0;
   if (T.nit && !T.nit.need.includes(me.id)) T.nit.need.push(me.id);
-  if (free && !T.seats.some(s => s && s.bot && !s.left)) { T.seats[idx] = null; return 'The test players just left. Try again.'; }
+  if (T.cfg.priv) { T.seats[idx].priv = true; const l = ledOf(T, T.seats[idx]); l.name = me.name; l.n++; l.in += amt; }
+  else if (free && !T.seats.some(s => s && s.bot && !s.left)) { T.seats[idx] = null; return 'The test players just left. Try again.'; }
   if (free) Object.assign(T.seats[idx], { test: true, free: true, back: 0 });
   else if (testTable(T)) Object.assign(T.seats[idx], { test: true, back: amt });
   if (gift) { T.seats[idx].gift = amt; (T.gifted ||= []).push(me.id); }
-  log(T, `${me.name} sits down with ${$(amt)}${free ? ' (free test seat)' : gift ? ' (free seat from the house)' : ''}`);
+  log(T, `${me.name} sits down with ${$(amt)}${T.cfg.priv ? '' : free ? ' (free test seat)' : gift ? ' (free seat from the house)' : ''}`);
   if (T.phase === 'idle' && canStart(T)) T.nextAt = now + 3000, T.phase = 'done';
 }
 /** Adds chips (already taken). Mid-hand they wait for the next hand. */
 export function topUp(T, me, amt, t) {
   const i = seatOf(T, me.id); if (i < 0) return "You're not at the table.";
   const s = T.seats[i];
+  if (s.priv) { // private game rebuy: the starting stack again, any time, no limit
+    amt = T.cfg.priv; const l = ledOf(T, s); l.n++; l.in += amt; s.buyins += amt;
+    if (inHand(s) && !s.folded && T.phase === 'hand') { s.pend = (s.pend || 0) + amt; log(T, `${s.name} rebuys ${$(amt)} for next hand`); }
+    else { s.stack += amt; if (s.out && s.timeouts < SIT_OUT_AFTER) s.out = false; log(T, `${s.name} rebuys ${$(amt)}`); }
+    if (T.phase === 'idle' && canStart(T)) T.nextAt = t + 3000, T.phase = 'done';
+    return;
+  }
   if (amt < 1 || s.stack + (s.pend || 0) + amt > T.cfg.max) return `You can top up to ${$(T.cfg.max)} in front of you.`;
   s.buyins += amt; if (s.test && !s.free) s.back += amt;
   if (inHand(s) && !s.folded && T.phase === 'hand') { s.pend = (s.pend || 0) + amt; log(T, `${s.name} adds ${$(amt)} for next hand`); }
@@ -449,10 +473,12 @@ export function openRoom(T, cfg, t) {
   Object.assign(T, fresh(), { v: T.v, open: true, cfg: { sb: st[0], bb: st[1], min, max, turn: TURNS.includes(+cfg.turn) ? +cfg.turn : DEFAULT_CFG.turn, straddle: false }, log: keep, at: t, emptyAt: t });
   T.cfg.straddle = !!cfg.straddle;
   T.cfg.gift = giftAmt(cfg.gift, max);
+  if (PRIV_STACKS.includes(+cfg.priv)) { T.cfg.priv = +cfg.priv; T.cfg.min = T.cfg.max = +cfg.priv; T.cfg.gift = 0; T.cfg.post = cfg.post !== false; T.led = {}; } else delete T.led;
   if (BOMBS.includes(+cfg.bomb)) T.bomb = +cfg.bomb;
   if (NITS.includes(+cfg.nit)) T.nitNext = { amt: +cfg.nit * st[1] };
   const on = [T.cfg.gift && `free seats ${$(T.cfg.gift)}`, T.cfg.straddle && 'straddle on', T.nitNext && `nit game ${$(T.nitNext.amt)}`, T.bomb && `first hand a ${$(T.bomb * st[1])} bomb pot`].filter(Boolean);
-  log(T, `The host opened the room: ${$(st[0])}/${$(st[1])}, buy-in ${$(min)} to ${$(max)}${on.length ? ', ' + on.join(', ') : ''}`);
+  log(T, T.cfg.priv ? `The host opened a private game: ${$(st[0])}/${$(st[1])}, everyone starts with ${$(T.cfg.priv)}, free rebuys${on.length ? ', ' + on.join(', ') : ''}`
+    : `The host opened the room: ${$(st[0])}/${$(st[1])}, buy-in ${$(min)} to ${$(max)}${on.length ? ', ' + on.join(', ') : ''}`);
 }
 export function setBlinds(T, sb, bb) {
   const st = STAKES.find(([a, b]) => a === +sb && b === +bb); if (!st) return 'Pick blinds from the list.';
@@ -586,6 +612,7 @@ export function giftBlock(T, id) {
 const giftAmt = (x, max) => { x = Math.floor(+x); return Number.isFinite(x) && x >= GIFT_MIN ? Math.min(x, max) : 0; };
 /** Host: free seat amount (0 = off). Changing it only affects people who sit down after this. */
 export function setGift(T, x) {
+  if (T.cfg.priv) return 'No free seats in a private game: everyone sits free already.';
   const amt = giftAmt(x, T.cfg.max);
   if (+x && !amt) return `A free seat is at least ${$(GIFT_MIN)}.`;
   if (amt === (T.cfg.gift || 0)) return false;
@@ -615,8 +642,12 @@ export function closeRoom(T, t) {
   flushRec(T);
   T.seats.forEach(s => { if (s && !s.left) cashOut(T, s, 'cashes out'); });
   const keep = T.log, out = T._out, hands = T._hands;
+  const led = T.cfg.priv && T.open ? { at: t, sb: T.cfg.sb, bb: T.cfg.bb, stack: T.cfg.priv, hands: T.hand, post: T.cfg.post !== false, host: T.host ? T.host.name : '', rows: ledgerRows(T) } : null;
+  const last = led ? (({ post, ...x }) => x)(led) : T.lastLed && t - T.lastLed.at < 12 * 3600e3 ? T.lastLed : null;
   Object.assign(T, fresh(), { v: T.v, log: keep, at: t });
-  T._out = out; if (hands) T._hands = hands;
+  T._out = out; if (hands) T._hands = hands; delete T.led; delete T.lastLed;
+  if (last) T.lastLed = last; // the final ledger stays on the closed table for 12 hours
+  if (led && led.rows.length) T._ledger = led;
   log(T, 'The room is closed');
 }
 
@@ -626,7 +657,8 @@ export function publicView(T, t = Date.now()) {
     v: T.v, now: t, open: T.open, practice: !!T.practice, cfg: T.cfg, hand: T.hand, hid: T.hid, button: T.button, board: T.board, pot: T.pot, curBet: T.curBet, minRaise: T.minRaise,
     toAct: T.toAct, street: T.street, phase: T.phase, runout: !!T.runout, bomb: T.bomb || 0, bombHand: !!T.bombHand, nit: T.nit || null, nitNext: T.nitNext || null, gifted: T.gifted || [], deadline: T.deadline, nextAt: T.nextAt, pauseReq: T.pauseReq, closeReq: T.closeReq, res: T.res, log: T.log.slice(-30),
     rit: T.rit ? { need: T.rit.need, yes: T.rit.yes } : null, board2: T.board2 || null, canRabbit: !!T.rabbit && !T.rabbitBy, rabbit: T.rabbitBy ? T.rabbit : null, rabbitBy: T.rabbitBy || '',
-    seats: T.seats.map(s => s && { id: s.id, name: s.name, bot: !!s.bot, style: s.bot ? s.style || '' : undefined, test: !!s.test, free: !!s.free, gift: s.gift || 0, stack: s.stack, pend: s.pend || 0, bet: s.bet, last: s.last, folded: s.folded, allIn: s.allIn, out: s.out, left: !!s.left,
+    led: T.cfg.priv ? ledgerRows(T) : null, lastLed: !T.open && T.lastLed && t - T.lastLed.at < 12 * 3600e3 ? T.lastLed : null,
+    seats: T.seats.map(s => s && { id: s.id, name: s.name, bot: !!s.bot, style: s.bot ? s.style || '' : undefined, test: !!s.test, free: !!s.free, gift: s.gift || 0, priv: !!s.priv, stack: s.stack, pend: s.pend || 0, bet: s.bet, last: s.last, folded: s.folded, allIn: s.allIn, out: s.out, left: !!s.left,
       dealt: inHand(s), cards: s.show ? s.cards : undefined }),
   };
 }
