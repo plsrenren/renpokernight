@@ -42,7 +42,7 @@ poker-dashboard/
                        next unlock as "a secret <slot>"). Periods This week / Last week / quarter. API api/_trophy.js (GET/POST /api/trophy =
                        vercel.json rewrite into discord.js?web=trophy; ?list=1 = player picker). Periods use SNAPSHOTS, not per-hand counters:
                        st:snap:<week> (uid -> JSON of ac:n counts at the week start, Monday cron snapshotWeek in roles.js ?weekly=1) and
-                       st:qs:<quarter>; a player with none gets one on the first page view ("counting since"). New ac:n fields written only when
+                       st:qs:<quarter>; the first page view of a week with no snapshot at all snapshots EVERYONE (Renato: all start together), a player still missing gets one on their view ("counting since"). New ac:n fields written only when
                        non-zero: sdbl (doubled/split), sside (side bet on), rlsp (roulette spots per spin), duels. Pack pulls logged in sh:new:<id>
                        (last 20, for Latest unlocks; ac:own already has earned dates). Bets from rb:vol:<week>, your net from rb:wk:<week>.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player

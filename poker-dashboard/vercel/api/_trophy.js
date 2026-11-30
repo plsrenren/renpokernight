@@ -37,13 +37,14 @@ function diff(b, a) {
   return { hands, total: HOUSE.reduce((t, g) => t + hands[g], 0), duels: d('duels'), daily: d('daily'), naturals: d('naturals'), sdbl: d('sdbl'), sside: d('sside'), rlsp: d('rlsp') };
 }
 
-/** Monday cron (roles.js ?weekly=1): this week's starting counts for everyone with chips, + the quarter's on its first week. */
-export async function snapshotWeek(now = Date.now()) {
+/** Monday cron (roles.js ?weekly=1): this week's starting counts for everyone with chips, + the quarter's on its first week.
+ *  Also run by the first page view of a week that has no snapshot yet (Renato: everyone starts counting together), then at = now. */
+export async function snapshotWeek(now = Date.now(), at = null) {
   const ws = weekStart(now), wk = weekKey(now), q = quarterOf(ws);
   const [ids] = await kv(['HKEYS', 'bj:bal']);
   if (!ids || !ids.length) return { players: 0 };
   const rows = await kv(...ids.map(id => ['HGETALL', 'ac:n:' + id]));
-  const cmds = ids.flatMap((id, k) => { const s = JSON.stringify(snapOf(pairs(rows[k]), ws)); return [['HSETNX', 'st:snap:' + wk, id, s], ['HSETNX', 'st:qs:' + q, id, s]]; });
+  const cmds = ids.flatMap((id, k) => { const s = JSON.stringify(snapOf(pairs(rows[k]), at || ws)); return [['HSETNX', 'st:snap:' + wk, id, s], ['HSETNX', 'st:qs:' + q, id, s]]; });
   await kv(...cmds, ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP], ['EXPIRE', 'st:qs:' + q, QS_KEEP]);
   return { players: ids.length, week: wk };
 }
@@ -60,10 +61,12 @@ export async function trophyView(uid, viewer, sh, now = Date.now()) {
   const base = [['HGETALL', 'ac:n:' + uid], ['HGETALL', 'du:rec'], ['HGET', 'bj:name', uid], ['HGET', 'sh:show', uid], ['LRANGE', 'sh:new:' + uid, 0, 19],
     ['HGETALL', 'ac:own:' + uid], ['HGET', 'st:snap:' + wk, uid], ['HGET', 'st:snap:' + lwk, uid], ['HGET', 'st:qs:' + q, uid],
     ['ZCOUNT', 'pk:hp:' + uid, ws, '+inf'], ['ZCOUNT', 'pk:hp:' + uid, ws - WEEK, ws - 1], ['ZCOUNT', 'pk:hp:' + uid, qFrom, '+inf'],
-    ['HGET', 'rb:vol:' + lwk, uid], ...weeks.map(w => ['HGET', 'rb:vol:' + w, uid])];
+    ['HGET', 'rb:vol:' + lwk, uid], ['EXISTS', 'st:snap:' + wk], ...weeks.map(w => ['HGET', 'rb:vol:' + w, uid])];
   const mine = self ? [['HGET', 'rb:wk:' + lwk, uid], ['HGET', 'rb:paid:' + lwk, uid], ...weeks.map(w => ['HGET', 'rb:wk:' + w, uid]), ...buffReads(uid)] : [];
   const [res, L, O] = await Promise.all([kv(...base, ...mine), loadout(uid), ownersAll(sh).catch(() => null)]);
-  const [nRaw, duRaw, bjName, showRaw, newsRaw, ownRaw, sW, sL, sQ, pkW, pkL, pkQ, volL, ...rest] = res;
+  const [nRaw, duRaw, bjName, showRaw, newsRaw, ownRaw, sW, sL, sQ, pkW, pkL, pkQ, volL, weekSnapped, ...rest] = res;
+  // nobody has a snapshot this week yet (first view after launch, or the cron missed): start everyone's count together now
+  if (!+weekSnapped) await snapshotWeek(now, now).catch(e => console.error('trophy snapshot all', e));
   const volWeeks = rest.slice(0, weeks.length).map(v => +v || 0), my = rest.slice(weeks.length);
   const n = pairs(nRaw), numN = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, +v || 0]));
   const ids = (sh && sh.ids) || {}, sheetName = Object.keys(ids).find(k => ids[k] === uid) || null;
