@@ -41,7 +41,7 @@ import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
-import { WEEKLY_CLAIM, DAILY, DAILY_RESET_UTC, RAKE, kvUrl, kvToken, kvMarks, money } from './_blackjack.js';
+import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kvUrl, kvToken, kvMarks, money } from './_blackjack.js';
 import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
@@ -282,7 +282,7 @@ function earnEmbed() {
   const night = (REWARD_LIST[0] || { items: [] }).items.map(x => `${x.what} **${x.amt}**`).join(' · ');
   return { color: 0xf1c75b, title: '💰 How to earn chips', url: `${SITE}/casino`,
     fields: [
-      { name: '🎁 /daily', value: `$${DAILY} a day, $${WEEKLY_CLAIM} on Thursdays. Poker nights boost it.` },
+      { name: '🎁 /daily', value: `$${DAILY} a day, $${WEEKLY_CLAIM} on Thursdays. Poker nights boost it. Missed days wait for you (up to ${BANK_MAX}).` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, a cut of last week's play back, up to $${RAKE.cap}` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },

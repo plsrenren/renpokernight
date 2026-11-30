@@ -44,6 +44,17 @@ export const DAILY_RESET_UTC = 16;
 export const lastReset = (now = Date.now()) => { const d = new Date(now), r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), DAILY_RESET_UTC); return r > now ? r - DAY : r; };
 /** ms until the next claim (0 = can claim now). */
 const dailyWait = (last, now = Date.now()) => !last || +last < lastReset(now) ? 0 : lastReset(now) + DAY - now;
+/** Stacking (Nov 30 2026, Renato's pick, mockup https://claude.ai/artifact/8uVxudMt91i8a785YehcHF): days you skip wait for you, up to
+ *  BANK_MAX of them on top of today's claim (so 3 claims at most). Each banked day pays a flat DAILY: buffs and payday only boost today's
+ *  claim, so nobody saves days for a big buff. Only days from BANK_FROM (the launch reset) count. Worked out from bj:last, no new keys. */
+export const BANK_MAX = 2, BANK_FROM = Date.UTC(2026, 11, 1, DAILY_RESET_UTC);
+/** The start times (ms) of the days skipped since the last claim that a claim now also pays (oldest first, at most BANK_MAX). */
+export const bankedDays = (last, now = Date.now()) => {
+  if (!last) return [];
+  const today = lastReset(now), out = [];
+  for (let r = today - DAY; r >= lastReset(+last) + DAY && r >= BANK_FROM && out.length < BANK_MAX; r -= DAY) out.unshift(r);
+  return out;
+};
 
 export const BLACKJACK_COMMANDS = [
   { name: 'daily', description: 'Claim free chips: $100 on payday (Thursday), $50 the other days (resets 16:00 UTC)', type: 1 },
@@ -220,12 +231,14 @@ export async function claimDaily(me, { names = false } = {}) {
   const wait = dailyWait(last, now);
   if (wait) { const later = activeBuffs(bfRaw, rsRaw, me.id, now + wait); return { wait, amt: boosted(claimAmt(last, now + wait), later), buffs: later, others }; }
   const buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
-  if (!got) return { wait: 0, busy: true, amt: boosted(claimAmt(last, now), buffs) };
-  const base = claimAmt(last, now), amt = boosted(base, buffs);
+  const bank = bankedDays(last, now), bankAmt = bank.length * DAILY;
+  if (!got) return { wait: 0, busy: true, amt: boosted(claimAmt(last, now), buffs) + bankAmt };
+  const base = claimAmt(last, now), today = boosted(base, buffs), amt = Math.round((today + bankAmt) * 100) / 100;
   const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
+    ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
   const at = lastReset(now) + DAY, later = activeBuffs(bfRaw, rsRaw, me.id, at);
-  return { amt, base, buffs, bal: +bal, weekly: base === WEEKLY_CLAIM, next: boosted(claimAmt(now, at), later), others };
+  return { amt, today, base, buffs, bank, bankAmt, bal: +bal, weekly: base === WEEKLY_CLAIM, next: boosted(claimAmt(now, at), later), others };
 }
 /** What a claim at `at` pays: WEEKLY_CLAIM if it's the first since the last payday (Thursday) reset (or ever), else DAILY. */
 export const claimAmt = (last, at = Date.now()) => !last || +last < paydayStart(at) ? WEEKLY_CLAIM : DAILY;
@@ -234,7 +247,8 @@ export const buffLeft = (b, now = Date.now()) => { if (b.k === 'rsvp') return 'u
 /** When the next daily is ready (ms from now, 0 = ready) and how much it gives. bf/rs/id = the buffReads() answers, to count buffs in. */
 export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = null) => {
   const wait = dailyWait(last, now), base = claimAmt(last, now + wait), buffs = activeBuffs(bf, rs, id, now + wait);
-  return { wait, amt: boosted(base, buffs), base, buffs: buffView(activeBuffs(bf, rs, id, now)) };
+  const bank = wait ? 0 : bankedDays(last, now).length, today = boosted(base, buffs);
+  return { wait, amt: Math.round((today + bank * DAILY) * 100) / 100, today, base, bank, bankMax: BANK_MAX, buffs: buffView(activeBuffs(bf, rs, id, now)) };
 };
 export async function dailyStatus(id) {
   const [last, bf, rs] = await kv(['HGET', 'bj:last', id], ...buffReads(id));
@@ -277,6 +291,16 @@ export const WEEKLY_LINES = [
   '🗓️ Weekly paycheck: $X. {P} has already planned how you\'ll lose it.',
   '🎉 Payday before the weekend. {P} is already making plans for your $X.',
   '💸 Direct deposit hit: $X. {P} is suddenly being very nice to you.'];
+/** Extra line when a claim also pays banked (skipped) days. $N = '2 days' / '1 day'. */
+export const BACKPAY_LINES = [
+  '📂 HR found your missing timesheets. Back pay for $N.',
+  '🧾 Payroll finally caught up. Back pay for $N.',
+  '📬 Your old paychecks were stuck in the mail. $N of back pay.',
+  '🤦 Your boss "forgot" to pay you. Back pay for $N.',
+  '🏖️ Paid time off, apparently. $N of back pay.',
+  '🧾 Accounting says you\'re owed $N. Nobody knows how.',
+  '👀 {P} noticed you were gone. Payroll noticed too: $N of back pay.',
+  '📂 {P} found your timesheets under the break room couch. $N of back pay.'];
 /** Extra line when the balance after the claim is under DAILY_BROKE / over DAILY_RICH. */
 export const DAILY_BROKE = 100, DAILY_RICH = 5000;
 export const BROKE_LINES = ['🩹 This should stop the bleeding. For now.', '🕳️ Climbing out of the hole one shift at a time.', '📉 Your bankroll called. It said thanks.',
@@ -315,12 +339,16 @@ async function daily(i, s) {
   const line = lineFor(r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others).replace('$X', `**${money(base)}**`);
   // buffs: one line each, then the total (nothing at all when there are none)
   const pc = n => `+${Math.round(n * 100)}%`;
-  const buffs = r.buffs.length ? '\n\n' + r.buffs.map(b => `${b.icon} **${b.name}** ${pc(b.pct)} · ${buffLeft(b)}`).join('\n') + `\nBuffs **${pc(r.buffs.pct)}**: ~~${money(base)}~~ → **${money(amt)}**` : '';
+  const buffs = r.buffs.length ? '\n\n' + r.buffs.map(b => `${b.icon} **${b.name}** ${pc(b.pct)} · ${buffLeft(b)}`).join('\n') + `\nBuffs **${pc(r.buffs.pct)}**: ~~${money(base)}~~ → **${money(r.today)}**` : '';
+  const nb = r.bank.length, nd = `${nb} day${nb === 1 ? '' : 's'}`;
+  const dayName = t => new Date(t).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const back = nb ? `\n${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)}` : '';
+  const backRow = nb ? `\n\n🗂️ **Back pay** ${r.bank.map(dayName).join(' + ')} · ${nb > 1 ? `${nb} × ${money(DAILY)} = ` : ''}**${money(r.bankAmt)}**` : '';
   const extra = +bal < DAILY_BROKE ? lineFor(BROKE_LINES, r.others) : +bal > DAILY_RICH ? lineFor(RICH_LINES, r.others) : '';
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0x8ee0b0,
-    title: r.weekly ? `💼 ${me.name} got the payday paycheck: ${money(amt)}` : `💼 ${me.name} got paid ${money(amt)}`,
-    description: `${line}${extra ? '\n' + extra : ''}${buffs}\n\n**+${money(amt)}** in chips · Balance **${money(+bal)}**`,
-    footer: { text: `Next +${money(r.next)} after ${DAILY_RESET_UTC}:00 UTC` } }] } });
+    title: (r.weekly ? `💼 ${me.name} got the payday paycheck: ${money(amt)}` : `💼 ${me.name} got paid ${money(amt)}`) + (nb ? ` for ${nb + 1} days` : ''),
+    description: `${line}${back}${extra ? '\n' + extra : ''}${buffs}${backRow}\n\n**+${money(amt)}** in chips · Balance **${money(+bal)}**`,
+    footer: { text: `Next +${money(r.next)} after ${DAILY_RESET_UTC}:00 UTC · Miss a day and it waits (up to ${BANK_MAX + 1})` } }] } });
 }
 
 // ---------- /chips ----------
