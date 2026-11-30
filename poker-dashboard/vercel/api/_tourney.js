@@ -210,6 +210,18 @@ export async function tally(i, s) {
   return { type: 7, data: { embeds: [inviteEmbed(infoFrom(m, st), lists, st.image)], attachments: st.keep, components: [], allowed_mentions: { parse: [] } } };
 }
 
+/** Edit body for an invite card. A card with a meme uploads the picture again with the edit: pointing the new embed at
+ *  the file already on the message (attachment:// + attachments [{id}]) left the picture hanging below the card. */
+async function withMeme(payload, m) {
+  const a = (m.attachments || [])[0];
+  const pic = a && await fetch(a.url).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  if (!pic) return JSON.stringify(a ? { ...payload, attachments: [{ id: a.id }] } : payload);
+  const body = new FormData();
+  body.append('payload_json', JSON.stringify({ ...payload, attachments: [{ id: 0, filename: a.filename }] })); // old copy is dropped
+  body.append('files[0]', new Blob([pic], { type: a.content_type || 'image/png' }), a.filename);
+  return body;
+}
+
 /** Rewrites the newest invite's card with the current reactions. Cheap to call often: one Redis command when no invite
  *  is out (tv:last expires at the end of game day), and nothing more when the list hasn't changed.
  *  getNames: async () => { discordId: sheetName }. Returns a short word on what happened. */
@@ -230,9 +242,10 @@ export async function refreshInvite(getNames = async () => ({})) {
   // RSVP chips for anyone new on the list, paid now with the buff (one #casino note per check); loaded here to avoid an import loop
   try { const { payRsvpNow } = await import('./_rewards.js'); await payRsvpNow(last.m, got.lists[0], infoFrom(m, stateOf(m, last)).date); } catch (e) { console.error('rsvp chips', e); }
   const st = stateOf(m, last);
+  const payload = { embeds: [inviteEmbed(infoFrom(m, st), [list], st.image)], components: [], allowed_mentions: { parse: [] } };
+  const body = await withMeme(payload, m);
   const r = await fetch(`${API}/channels/${last.c}/messages/${last.m}`, { method: 'PATCH',
-    headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ embeds: [inviteEmbed(infoFrom(m, st), [list], st.image)], attachments: st.keep, components: [], allowed_mentions: { parse: [] } }) });
+    headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) }, body });
   if (!r.ok) return 'edit failed ' + r.status;
   await kv(['SET', SEEN, key, 'EX', KEEP]);
   return 'updated';
