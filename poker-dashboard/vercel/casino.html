@@ -398,6 +398,11 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 /* Vs the house (api/_team.js): everyone this week + you, split bars that slide toward whoever's winning */
 .vsh { background: var(--panel); padding: 14px 16px; display: grid; gap: 12px; }
 .vsh.has-more { padding-bottom: 0; }
+.tpot { display: grid; gap: 5px; background: var(--panel2); padding: 9px 11px 8px; border-left: 4px solid var(--gold); }
+.tpot .tl1 { display: flex; justify-content: space-between; gap: 8px; font: 400 16px var(--title); letter-spacing: .08em; }
+.tpot .tl1 b { font: 400 22px/1 var(--title); letter-spacing: .02em; color: var(--gold); }
+.tpot .meter { height: 6px; background: var(--page); } .tpot .meter i { display: block; height: 100%; background: var(--gold); transition: width .7s ease; }
+.tpot .goal { font-size: 12.5px; color: var(--soft); }
 /* More drawer (Nov 30 2026, Renato's pick A + tally, mockup https://claude.ai/artifact/ANN1j1Jt1L8CwrmboqqHRx): per-game bars, then a running tally
    table games + rakeback + jackpot = Everyone. Open/closed remembered (cas.vsOpen); lines only animate when you open it, not on the 60s refresh. */
 .vsh .more { margin: 0 -16px; display: flex; justify-content: center; align-items: center; gap: 6px; width: calc(100% + 32px); background: var(--panel2); padding: 7px 0 5px; font: 400 15px/1 var(--title); letter-spacing: .14em; color: var(--gold); }
@@ -904,9 +909,20 @@ function vsCard() {
   const goal = V.team > 0 ? `Hold the lead · ${left}` : `${money(Math.max(0.01, -V.team))} to get it back · ${left}`;
   const more = Array.isArray(V.games);
   return `<div class="vsh${more ? ' has-more' : ''}${more && vsOpen ? ' open' : ''}"><div class="hd"><span>Vs the house</span>${V.streak ? `<small class="stk">🔥 ${V.streak} week${V.streak === 1 ? '' : 's'} in a row</small>` : '<small>this week</small>'}</div>
-    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}
+    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${vsPot(V)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}
     ${more ? `<div class="drawer"><div><div class="dx">${vsMore(V)}</div></div></div>
     <button type="button" class="more" data-vsmore aria-expanded="${vsOpen}">${vsOpen ? 'Less' : 'More'} ${VS_CHEV}</button>` : ''}</div>`;
+}
+// team pot (Nov 30 2026, api/_team.js potFrom): grows 1% of every bet, paid Monday if players finish up $50+, split by bets
+function vsPot(V) {
+  const P = V.pot; if (!P) return '';
+  const fill = P.cap ? Math.min(100, P.pot / P.cap * 100) : 0;
+  const line = !P.q ? `Starts when someone bets ${money(P.minBet)} this week`
+    : !S.me ? `Paid Monday if players finish up ${money(P.minWin)}+, split by bets`
+    : P.share !== null ? `Your share now ${money(P.share)} · paid if players finish up ${money(P.minWin)}+`
+    : `Bet ${money(Math.max(0.01, P.minBet - (P.bet || 0)))} more this week to get a share`;
+  return `<div class="tpot"><div class="tl1"><span>Team pot</span><b>${money(P.pot)}</b></div><div class="meter" role="img" aria-label="Team pot ${money(P.pot)} of ${money(P.cap)}"><i style="width:${fill}%"></i></div>
+    <div class="goal">${line}${P.cap && P.pot >= P.cap ? ' · full' : ''}</div></div>`;
 }
 // the More drawer: one bar per house game (players' side), then the running tally that adds up to Everyone
 const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette' };
