@@ -10,7 +10,7 @@
 // Keys: bg:last (hash id -> last house beg), bg:n:<reset> (hash id -> house begs that day), bg:p:<reset> (hash from:to -> begs),
 // bg:a:<ask id> (an ask, JSON, a day), bg:open:<id> (their open ask id, 10 min), bg:lock:<id> (double taps), bg:done:<ask id>.
 import { randomBytes, randomInt } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, lastReset, weekKey, nameCmd } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, lastReset, weekKey, nameCmd, otherNames } from './_blackjack.js';
 
 export const BEG = { cooldown: 3600e3, perDay: 3, under: 250, def: 10, max: 100, answer: 600e3, pairPerDay: 3 };
 const DAY = 86400e3, KEEP_WEEKS = 120 * 86400;
@@ -20,7 +20,7 @@ export const BEG_COMMAND = { name: 'beg', description: 'Beg the house for spare 
   { type: 3, name: 'note', description: 'Optional sob story, like "rent is due"', max_length: 120, required: false }] };
 
 // ---------- lines ----------
-// $X = the amount. {P} = one random casino player, {P1} {P2} {P3} = three different ones (shown as @mentions, nobody is pinged).
+// $X = the amount. {P} = one random casino player, {P1} {P2} {P3} = three different ones (shown as bold names, see otherNames).
 export const CRUMBS = [
   "🥫 The dealer sighs and slides you $X. Don't spend it all in one hand.",
   '🪙 You found $X under the blackjack table. Finders keepers.',
@@ -78,14 +78,14 @@ export function roll(r = randomInt(0, 100)) {
   if (r < 99) return { kind: 'whale', amt: 50 };
   return { kind: 'pickpocket', amt: -between(1, 5) };
 }
-/** fills {P}/{P1..3} with random other players' mentions; null when there aren't enough players for that line */
+/** fills {P}/{P1..3} with random other players' names (bold); null when there aren't enough players for that line */
 export function fill(line, others) {
   const need = /\{P3\}/.test(line) ? 3 : /\{P\}/.test(line) ? 1 : 0;
   if (others.length < need) return null;
   const pool = [...others], got = [];
   for (let k = 0; k < need; k++) got.push(pool.splice(randomInt(0, pool.length), 1)[0]);
-  return need === 3 ? line.replace('{P1}', `<@${got[0]}>`).replace('{P2}', `<@${got[1]}>`).replace('{P3}', `<@${got[2]}>`)
-    : need === 1 ? line.replace('{P}', `<@${got[0]}>`) : line;
+  return need === 3 ? line.replace('{P1}', `**${got[0]}**`).replace('{P2}', `**${got[1]}**`).replace('{P3}', `**${got[2]}**`)
+    : need === 1 ? line.replace('{P}', `**${got[0]}**`) : line;
 }
 const bookCmds = (game, houseWon) => { const wk = weekKey();
   return [['HINCRBYFLOAT', 'hs:wk:' + wk, game, houseWon], ['EXPIRE', 'hs:wk:' + wk, KEEP_WEEKS], ['HINCRBYFLOAT', 'hs:all', game, houseWon]]; };
@@ -95,11 +95,11 @@ const rel = ms => `<t:${Math.ceil(ms / 1000)}:R>`;
 // counts for the /beg accolades (ACC in ../loot.js, checked by _accolades.js): HINCRBY ac:n:<id> field n, and flag them for a check
 const stat = (id, f, n = 1) => [['HINCRBYFLOAT', 'ac:n:' + id, f, n], ['SADD', 'ac:dirty', id]];
 
-export async function begHouse(me, now = Date.now()) {
+export async function begHouse(me, s, now = Date.now()) {
   if (!(await lock(me.id))) return quiet('Hang on, your last beg is still going through.');
   try {
     const day = lastReset(now), nKey = 'bg:n:' + day;
-    const [bal, last, n, names] = await kv(['HGET', 'bj:bal', me.id], ['HGET', 'bg:last', me.id], ['HGET', nKey, me.id], ['HKEYS', 'bj:name']);
+    const [bal, last, n, names] = await kv(['HGET', 'bj:bal', me.id], ['HGET', 'bg:last', me.id], ['HGET', nKey, me.id], ['HGETALL', 'bj:name']);
     const b = +bal || 0;
     if (b >= BEG.under) return quiet(`🧐 You have **${money(b)}**. The house doesn't hand out chips to people in a nicer coat than the dealer. (Begging works under ${money(BEG.under)}.)`);
     if ((+n || 0) >= BEG.perDay) return quiet(`⏳ You've begged ${BEG.perDay} times today. The house opens its heart again ${rel(day + DAY)}.`);
@@ -107,7 +107,7 @@ export async function begHouse(me, now = Date.now()) {
     if (wait > 0) return quiet(`⏳ The dealer still remembers your face. Try again ${rel(now + wait)}. (${BEG.perDay} begs a day, resets with /daily.)`);
     let r = roll();
     if (r.kind === 'pickpocket' && b < -r.amt) r = { kind: 'nothing', amt: 0 }; // nothing to steal
-    const others = (names || []).filter(id => id && id !== me.id);
+    const others = [...new Set(otherNames(names, me.id, s))];
     let line = null;
     if (r.kind === 'nothing') { for (let k = 0; k < 10 && !line; k++) line = fill(pick(NOTHING), others); }
     else line = pick(r.kind === 'crumbs' ? CRUMBS : r.kind === 'regular' ? REGULAR : r.kind === 'whale' ? WHALE : PICKPOCKET).replace('$X', `**${money(Math.abs(r.amt))}**`);
@@ -227,7 +227,7 @@ export async function begCommand(i, opts, s) {
   try {
     const me = whoIs(i, s);
     const id = opts.who && opts.who.value;
-    if (!id) return await begHouse(me);
+    if (!id) return await begHouse(me, s);
     const r = (i.data.resolved || {}), u = (r.users || {})[id] || {}, m = (r.members || {})[id] || {};
     const sheet = s && s.ids ? Object.keys(s.ids).find(n => s.ids[n] === id) : null;
     const to = { id, bot: !!u.bot, name: sheet || m.nick || u.global_name || u.username || 'Someone' };
