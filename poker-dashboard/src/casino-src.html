@@ -333,6 +333,9 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .club .cday .t b { display: block; font: 400 20px/1 var(--title); letter-spacing: .05em; color: var(--fg); }
 .club .cday .cd { font: 400 26px/1 var(--title); letter-spacing: .03em; white-space: nowrap; }
 .club .cbf { margin: -8px 16px 14px; display: flex; flex-wrap: wrap; gap: 5px; }
+.club .cday .cpips { display: flex; gap: 4px; margin-top: 6px; max-width: 120px; }
+.club .cday .cpips i { flex: 1; height: 6px; background: rgba(255,255,255,.12); }
+.club .cday .cpips i.on { background: var(--gold); }
 .club .cday .t s { color: var(--soft); opacity: .7; }
 .club .ckv { padding: 0 16px 10px; }
 .club .ckv > * { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); text-decoration: none; background: none; width: 100%; text-align: left; font-family: var(--body); }
@@ -397,6 +400,48 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .lbmore { display: block; margin-top: 10px; background: none; border: 0; padding: 0; font: 400 15px var(--title); letter-spacing: .08em; color: var(--gold); cursor: pointer; }
 /* Vs the house (api/_team.js): everyone this week + you, split bars that slide toward whoever's winning */
 .vsh { background: var(--panel); padding: 14px 16px; display: grid; gap: 12px; }
+.vsh.has-more { padding-bottom: 0; }
+.tpot { display: grid; gap: 5px; background: var(--panel2); padding: 9px 11px 8px; border-left: 4px solid var(--gold); }
+.tpot .tl1 { display: flex; justify-content: space-between; gap: 8px; font: 400 16px var(--title); letter-spacing: .08em; }
+.tpot .tl1 b { font: 400 22px/1 var(--title); letter-spacing: .02em; color: var(--gold); }
+.tpot .meter { height: 6px; background: var(--page); } .tpot .meter i { display: block; height: 100%; background: var(--gold); transition: width .7s ease; }
+.tpot .goal { font-size: 12.5px; color: var(--soft); }
+/* More drawer (Nov 30 2026, Renato's pick A + tally, mockup https://claude.ai/artifact/ANN1j1Jt1L8CwrmboqqHRx): per-game bars, then a running tally
+   table games + rakeback + jackpot = Everyone. Open/closed remembered (cas.vsOpen); lines only animate when you open it, not on the 60s refresh. */
+.vsh .more { margin: 0 -16px; display: flex; justify-content: center; align-items: center; gap: 6px; width: calc(100% + 32px); background: var(--panel2); padding: 7px 0 5px; font: 400 15px/1 var(--title); letter-spacing: .14em; color: var(--gold); }
+.vsh .more:hover { background: #332c62; }
+.vsh .more svg { width: 12px; height: 12px; transition: transform .3s ease; }
+.vsh.open .more svg { transform: rotate(180deg); }
+.vsh .drawer { display: grid; grid-template-rows: 0fr; margin: 0 -16px; }
+.vsh.anim .drawer { transition: grid-template-rows .35s ease; }
+.vsh .drawer > div { overflow: hidden; }
+.vsh.open .drawer { grid-template-rows: 1fr; }
+.vsh .dx { padding: 4px 16px 16px; display: grid; gap: 14px; border-top: 1px solid var(--line); }
+.vsh .sh { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); margin: 10px 0 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.vsh .sh small { font: 500 11px var(--mono); letter-spacing: 0; color: var(--muted); }
+.vsh .vnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.vsh .legend { display: flex; justify-content: space-between; font: 500 10.5px var(--mono); color: var(--muted); margin-bottom: 6px; }
+.vsh .gl { display: grid; gap: 7px; }
+.vsh .gr { display: grid; grid-template-columns: 100px minmax(0,1fr) 70px; gap: 8px; align-items: center; }
+.vsh .gr .n { font: 400 15px/1 var(--title); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vsh .gr .m { font: 600 12px var(--mono); text-align: right; white-space: nowrap; }
+.vsh .gr .ftag { font-size: 9px; padding: 2px 6px 1px 3px; margin-left: 3px; vertical-align: 2px; }
+.vsh .mid { position: relative; height: 10px; background: var(--panel2); }
+.vsh .mid::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.vsh .mid i { position: absolute; top: 0; bottom: 0; }
+.vsh .mid i.p { left: 50%; background: var(--up); } .vsh .mid i.h { right: 50%; background: var(--down); }
+.vsh .tape { background: var(--page); padding: 6px 12px 8px; border-top: 3px dashed var(--panel2); border-bottom: 3px dashed var(--panel2); font-variant-numeric: tabular-nums; }
+.vsh .tr { display: grid; grid-template-columns: 14px minmax(0,1fr) auto; column-gap: 8px; align-items: baseline; padding: 6px 0 2px; }
+.vsh .tr .op { font: 600 15px var(--mono); color: var(--gold); }
+.vsh .tr .tn { font-size: 13px; min-width: 0; } .vsh .tr .tn small { display: block; font-size: 11px; color: var(--muted); }
+.vsh .tr b { font: 600 13px var(--mono); text-align: right; }
+.vsh .tr .rt { grid-column: 2 / 4; text-align: right; font: 500 11px var(--mono); color: var(--muted); border-bottom: 1px dotted var(--line); padding-bottom: 4px; min-height: 4px; }
+.vsh .tr .rt span { color: var(--gold); }
+.vsh .tr.tt { border-top: 2px solid var(--soft); margin-top: 4px; padding-top: 8px; }
+.vsh .tr.tt .tn { font: 400 18px/1 var(--title); letter-spacing: .08em; } .vsh .tr.tt b { font-size: 15px; }
+.vsh.anim.open .tr { animation: vtin .35s ease both; animation-delay: calc(.12s + var(--i) * .18s); }
+@keyframes vtin { from { opacity: .15; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vsh .more svg, .vsh.anim .drawer { transition: none; } .vsh.anim.open .tr { animation: none; } }
 .vsh .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .vsh .hd span { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); }
 .vsh .hd small { font: 500 11px var(--mono); color: var(--soft); }
@@ -865,23 +910,70 @@ function vsCard() {
   const ms = Math.max(0, V.ends - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
   const left = d > 0 ? `${d}d ${h}h left` : `${h}h ${Math.floor(ms / 6e4) % 60}m left`;
   const goal = V.team > 0 ? `Hold the lead · ${left}` : `${money(Math.max(0.01, -V.team))} to get it back · ${left}`;
-  return `<div class="vsh"><div class="hd"><span>Vs the house</span>${V.streak ? `<small class="stk">🔥 ${V.streak} week${V.streak === 1 ? '' : 's'} in a row</small>` : '<small>this week</small>'}</div>
-    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}</div>`;
+  const more = Array.isArray(V.games);
+  return `<div class="vsh${more ? ' has-more' : ''}${more && vsOpen ? ' open' : ''}"><div class="hd"><span>Vs the house</span>${V.streak ? `<small class="stk">🔥 ${V.streak} week${V.streak === 1 ? '' : 's'} in a row</small>` : '<small>this week</small>'}</div>
+    ${tug('Everyone', 'PLAYERS', V.team, V.cap || 1000, goal, 1)}${vsPot(V)}${S.me && V.you !== null ? tug('You', 'YOU', V.you, V.capYou || 250, '') : ''}
+    ${more ? `<div class="drawer"><div><div class="dx">${vsMore(V)}</div></div></div>
+    <button type="button" class="more" data-vsmore aria-expanded="${vsOpen}">${vsOpen ? 'Less' : 'More'} ${VS_CHEV}</button>` : ''}</div>`;
 }
+// team pot (Nov 30 2026, api/_team.js potFrom): grows 1% of every bet, paid Monday if players finish up $50+, split by bets
+function vsPot(V) {
+  const P = V.pot; if (!P) return '';
+  const fill = P.cap ? Math.min(100, P.pot / P.cap * 100) : 0;
+  const line = !P.q ? `Starts when someone bets ${money(P.minBet)} this week`
+    : !S.me ? `Paid Monday if players finish up ${money(P.minWin)}+, split by bets`
+    : P.share !== null ? `Your share now ${money(P.share)} · paid if players finish up ${money(P.minWin)}+`
+    : `Bet ${money(Math.max(0.01, P.minBet - (P.bet || 0)))} more this week to get a share`;
+  return `<div class="tpot"><div class="tl1"><span>Team pot</span><b>${money(P.pot)}</b></div><div class="meter" role="img" aria-label="Team pot ${money(P.pot)} of ${money(P.cap)}"><i style="width:${fill}%"></i></div>
+    <div class="goal">${line}${P.cap && P.pot >= P.cap ? ' · full' : ''}</div></div>`;
+}
+// the More drawer: one bar per house game (players' side), then the running tally that adds up to Everyone
+const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette' };
+const VS_CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+let vsOpen = pref('vsOpen', false);
+const sgnMoney = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
+function vsMore(V) {
+  const games = V.games.filter(x => VS_GAMES[x.k]).sort((a, b) => Math.abs(b.players) - Math.abs(a.players));
+  const get = k => (V.games.find(x => x.k === k) || {}), rake = get('rakeback'), jp = +get('jackpot').players || 0;
+  const gsum = Math.round(games.reduce((t, x) => t + x.players, 0) * 100) / 100, cap = Math.max(1, ...games.map(x => Math.abs(x.players)));
+  const f = F(), tone = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+  const bars = games.length ? `<div class="legend"><span>◀ house up</span><span>players up ▶</span></div><div class="gl">${games.map(x => `<div class="gr"><span class="n">${VS_GAMES[x.k]}${f && f.short === VS_GAMES[x.k] ? `<span class="ftag" style="--gc:${f.css}">GOTW</span>` : ''}</span>
+      <span class="mid"><i class="${x.players >= 0 ? 'p' : 'h'}" style="width:${Math.abs(x.players) / cap * 50}%"></i></span><span class="m ${tone(x.players)}">${sgnMoney(x.players)}</span></div>`).join('')}</div>`
+    : '<div class="vnote">No hands at the house games yet this week.</div>';
+  const steps = [['Table games', 'all the games above', gsum], ['Rakeback', rake.owed === false ? 'paid' : 'owed so far, paid Wednesday', +rake.players || 0], ['Jackpot', 'into the pot this week', jp]];
+  let run = 0;
+  const rows = steps.map(([n, why, v], i) => { run += v; return `<div class="tr" style="--i:${i}"><span class="op">${i ? '+' : ''}</span><span class="tn">${n}<small>${why}</small></span><b class="${tone(v)}">${sgnMoney(v)}</b>
+      <span class="rt">${i && i < steps.length - 1 ? `<span>↳</span> ${money(run)}` : ''}</span></div>`; }).join('');
+  return `<div><div class="sh">By game <small>players' side</small></div>${bars}</div>
+    <div><div class="sh">How it adds up</div><div class="tape">${rows}<div class="tr tt" style="--i:3"><span class="op">=</span><span class="tn">Everyone</span><b class="${tone(V.team)}">${sgnMoney(V.team)}</b></div></div></div>
+    <div class="vnote">${V.players ? `${V.players} player${V.players === 1 ? '' : 's'} this week. ` : ''}Poker free seats and /beg don't count.</div>`;
+}
+// one listener for the whole page: the card is redrawn by render() and by the 60s refresh
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-vsmore]'); if (!b) return;
+  const card = b.closest('.vsh'); vsOpen = !vsOpen; setPref('vsOpen', vsOpen);
+  card.classList.add('anim'); card.classList.toggle('open', vsOpen);
+  b.setAttribute('aria-expanded', vsOpen); b.innerHTML = `${vsOpen ? 'Less' : 'More'} ${VS_CHEV}`;
+});
 function lobby() {
   if (!S.me) return `<section class="hero"><div><h2>Same chips as Discord</h2>
       <p>Play with your Discord chips. Wins show up on Discord too.</p></div>
       <div><a class="dbtn" href="/api/login">${DISCORD_SVG}Sign in with Discord</a><div class="fine">We only get your Discord name, pfp and ID.</div></div></section>
     ${jackpot()}${lottery()}<div class="cols">${board()}${feed()}</div>`;
   const me = S.me, d = me.daily, b = plateOf(me.id), L = S.lottery, O = S.open || {};
-  const msg = T.got ? `<div class="note ok">+${money(T.got)} added${T.weekly ? ' (payday bonus)' : ''}${T.gotBuff ? ` (buffs +${T.gotBuff}%)` : ''}. Good luck.</div>` : '';
+  const msg = T.got ? `<div class="note ok">+${money(T.got)} added${T.weekly ? ' (payday bonus)' : ''}${T.gotBuff ? ` (buffs +${T.gotBuff}%)` : ''}${T.gotBank ? ` (incl. ${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay)` : ''}. Good luck.</div>` : '';
   // you
   // buffs from poker nights (api/_buffs.js) make the day job pay more: total + struck-out base, then one chip each (nothing when none)
   const bf = d.buffs && d.buffs.list && d.buffs.list.length ? d.buffs : null;
   const bfLeft = x => x.k === 'rsvp' ? 'until game night' : (n => n <= 1 ? 'last day' : n + ' days left')(Math.ceil((x.until - Date.now()) / 864e5));
   const bfChips = bf ? `<div class="cbf">${bf.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${Math.round(x.pct * 100)}%</small></span>`).join('')}</div>` : '';
-  const bfLine = bf && d.base && d.base !== d.amt ? `Buffs +${Math.round(bf.pct * 100)}%: <s>${money(d.base)}</s> → ${money(d.amt)}` : '';
-  const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${bfLine || 'Your pay is ready. Same as /daily.'}</span><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Collect ${money(d.amt)}</button></div>`
+  const today = d.today !== undefined ? d.today : d.amt;
+  const bfLine = bf && d.base && d.base !== today ? `Buffs +${Math.round(bf.pct * 100)}%: <s>${money(d.base)}</s> → ${money(today)}` : '';
+  // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; pips = days of pay waiting (today + banked)
+  const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
+  const pips = bank ? `<span class="cpips" aria-label="${bank + 1} of ${max} days waiting">${Array.from({ length: max }, (_, i) => `<i${i <= bank ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+  const bankLine = bank ? `${bank + 1} days of pay waiting${bank + 1 >= max ? ' (max)' : ''}` : '';
+  const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${[bankLine, bfLine].filter(Boolean).join(' · ') || 'Your pay is ready. Same as /daily.'}${pips}</span><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Collect ${money(d.amt)}</button></div>`
     : `<div class="cday"><span class="t"><b>Day job</b>next pay +${money(d.amt)} · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + bfChips;
   const mineL = L && L.holders.find(x => x.name === me.name && x.in !== false), lotTot = L ? L.total || 0 : 0;
   const rows = [`<div><span>Rakeback so far</span><b>${money(me.rake || 0)}</b></div>`];
@@ -1263,7 +1355,7 @@ function wire() {
   document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
-    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; load(); });
+    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; T.gotBank = j.bank || 0; load(); });
     if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20) }, j => { T.bj = j.hand; });
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });
