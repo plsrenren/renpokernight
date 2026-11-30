@@ -46,7 +46,12 @@ export const BOMBS = [2, 5, 10];   // bomb pot, x the big blind
 export const NITS = [2, 5, 10];    // nit game payment to each player, x the big blind
 export const DEFAULT_CFG = { sb: 1, bb: 2, min: 40, max: 200, turn: 20, straddle: false, gift: 0 };
 export const GIFT_MIN = 10;
-export const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // a private game's starting stack (= every rebuy)        // a host's free seat: any whole amount from $10 up to the max buy-in
+export const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // quick picks for a private game's starting stack (= every rebuy)
+export const PRIV_MIN = 10, PRIV_MAX = 10000;             // a private game's stack can be any whole amount in this range (Renato, Nov 30 2026)
+export const PRIV_BLINDS = [[1, 2], [2, 4], [2, 5], [5, 10], [10, 20], [25, 50]]; // quick picks; private games take any whole-dollar blinds
+/** a private game's blinds: whole dollars, small blind 1-500, big blind from the small blind up to 1,000 (chips move in whole dollars) */
+export const privBlinds = (sb, bb) => { sb = +sb; bb = +bb; return Number.isInteger(sb) && Number.isInteger(bb) && sb >= 1 && sb <= 500 && bb >= sb && bb <= 1000 ? [sb, bb] : null; };
+export const privStack = x => { x = +x; return Number.isInteger(x) && x >= PRIV_MIN && x <= PRIV_MAX ? x : 0; };        // a host's free seat: any whole amount from $10 up to the max buy-in
 const LOG_KEEP = 40, SIT_OUT_AFTER = 2; // timeouts in a row before you're sat out
 
 export const fresh = () => ({ v: 0, open: false, cfg: { ...DEFAULT_CFG }, gifted: [], seats: Array(SEATS).fill(null), hand: 0, hid: '', button: -1,
@@ -467,13 +472,14 @@ export function sitOut(T, i, on, t, byHost = '') {
 // host
 export function openRoom(T, cfg, t) {
   if (T.open) return 'The room is already open.';
-  const st = STAKES.find(([a, b]) => a === +cfg.sb && b === +cfg.bb) || STAKES[0];
+  const pv = privStack(cfg.priv);
+  const st = (pv && privBlinds(cfg.sb, cfg.bb)) || STAKES.find(([a, b]) => a === +cfg.sb && b === +cfg.bb) || STAKES[0];
   const min = MIN_BUYS.includes(+cfg.min) ? +cfg.min : DEFAULT_CFG.min, max = Math.max(min, MAX_BUYS.includes(+cfg.max) ? +cfg.max : DEFAULT_CFG.max);
   const keep = T.log;
   Object.assign(T, fresh(), { v: T.v, open: true, cfg: { sb: st[0], bb: st[1], min, max, turn: TURNS.includes(+cfg.turn) ? +cfg.turn : DEFAULT_CFG.turn, straddle: false }, log: keep, at: t, emptyAt: t });
   T.cfg.straddle = !!cfg.straddle;
   T.cfg.gift = giftAmt(cfg.gift, max);
-  if (PRIV_STACKS.includes(+cfg.priv)) { T.cfg.priv = +cfg.priv; T.cfg.min = T.cfg.max = +cfg.priv; T.cfg.gift = 0; T.cfg.post = cfg.post !== false; T.led = {}; } else delete T.led;
+  if (pv) { T.cfg.priv = pv; T.cfg.min = T.cfg.max = pv; T.cfg.gift = 0; T.cfg.post = cfg.post !== false; T.led = {}; } else delete T.led;
   if (BOMBS.includes(+cfg.bomb)) T.bomb = +cfg.bomb;
   if (NITS.includes(+cfg.nit)) T.nitNext = { amt: +cfg.nit * st[1] };
   const on = [T.cfg.gift && `free seats ${$(T.cfg.gift)}`, T.cfg.straddle && 'straddle on', T.nitNext && `nit game ${$(T.nitNext.amt)}`, T.bomb && `first hand a ${$(T.bomb * st[1])} bomb pot`].filter(Boolean);
@@ -481,7 +487,9 @@ export function openRoom(T, cfg, t) {
     : `The host opened the room: ${$(st[0])}/${$(st[1])}, buy-in ${$(min)} to ${$(max)}${on.length ? ', ' + on.join(', ') : ''}`);
 }
 export function setBlinds(T, sb, bb) {
-  const st = STAKES.find(([a, b]) => a === +sb && b === +bb); if (!st) return 'Pick blinds from the list.';
+  const st = T.cfg.priv ? privBlinds(sb, bb) : STAKES.find(([a, b]) => a === +sb && b === +bb);
+  if (!st) return T.cfg.priv ? 'Blinds are whole dollars: small blind $1 to $500, big blind at least the small blind (up to $1,000).' : 'Pick blinds from the list.';
+  if (st[0] === T.cfg.sb && st[1] === T.cfg.bb) return false;
   T.cfg.sb = st[0]; T.cfg.bb = st[1]; if (T.phase !== 'hand') T.minRaise = st[1];
   log(T, `The host set the blinds to ${$(st[0])}/${$(st[1])} from the next hand`);
 }
@@ -611,6 +619,14 @@ export function giftBlock(T, id) {
 }
 const giftAmt = (x, max) => { x = Math.floor(+x); return Number.isFinite(x) && x >= GIFT_MIN ? Math.min(x, max) : 0; };
 /** Host: free seat amount (0 = off). Changing it only affects people who sit down after this. */
+/** Host, private game: a new starting stack for everyone who sits down or rebuys from now on (stacks already on the table stay). */
+export function setPrivStack(T, x) {
+  if (!T.cfg.priv) return 'This is not a private game.';
+  const amt = privStack(x); if (!amt) return `Pick a stack from ${$(PRIV_MIN)} to ${$(PRIV_MAX)} (whole dollars).`;
+  if (amt === T.cfg.priv) return false;
+  T.cfg.priv = T.cfg.min = T.cfg.max = amt;
+  log(T, `The host set the stack to ${$(amt)}: new seats and rebuys get ${$(amt)} from now on`);
+}
 export function setGift(T, x) {
   if (T.cfg.priv) return 'No free seats in a private game: everyone sits free already.';
   const amt = giftAmt(x, T.cfg.max);

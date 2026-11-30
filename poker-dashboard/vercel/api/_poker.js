@@ -5,7 +5,7 @@
 //   GET  /api/poker?token=1    → Ably token request; guests (not signed in) get listen-only, so watching needs no sign-in
 //   GET  /api/poker?hands=1    → your hand history (signed in): your sessions of the last 90 days + the hands of one (&from=&to= ms, default the latest)
 //   POST /api/poker {a: …}     → token (Ably sign-in for live updates) | sit {seat, amt, gift (take the host's free seat)} | top {amt} | leave | sitout {on}
-//                                | act {do: fold|check|call|raise, to} | tick | host: open {cfg} | close | pause | resume | blinds {sb, bb} | seatout {seat, on} | bomb {x} | straddle {on} | nit {x} | gift {x} (free seat $, 0 = off) | bot {on: ''} (clears bots left over from before practice tables)
+//                                | act {do: fold|check|call|raise, to} | tick | host: open {cfg} | close | pause | resume | blinds {sb, bb} | seatout {seat, on} | bomb {x} | straddle {on} | nit {x} | gift {x} (free seat $, 0 = off) | pstack {x} (private game: new starting stack) | bot {on: ''} (clears bots left over from before practice tables)
 //                                | practice (counts one bot game toward the Beta Tester title; see the case below)
 //   Practice tables against bots never come here while playing: they run entirely in the browser (poker.html LOCAL + /pokergame.js), so only real
 //   games use Redis. The one exception is the bot-game counter: one 'practice' post per practice table opening (after 10 hands, signed-in members).
@@ -250,7 +250,7 @@ export async function pokerWeb(req, me, _sheet, out) {
   }
   let b; try { b = await req.json(); } catch (e) { return out({ err: 'Bad request.' }, 400); }
   const who = { id: me.id, name: me.name };
-  const host = ['open', 'close', 'pause', 'resume', 'blinds', 'seatout', 'bomb', 'straddle', 'nit', 'gift', 'bot'].includes(b.a);
+  const host = ['open', 'close', 'pause', 'resume', 'blinds', 'seatout', 'bomb', 'straddle', 'nit', 'gift', 'bot', 'pstack'].includes(b.a);
   if (b.a === 'gift' && !(await isHost(me.id))) return out({ err: 'Only Renato and the pitbosses can set free seats.' }, 403);
   if (host && !(await canHost(await load(), me.id))) return out({ err: b.a === 'open' ? 'Opening the room is for people in the Poker Club Discord. Join the server, then try again.' : 'Only the host can do that.' }, 403);
   const done = async (r, extra = {}) => r.err ? out({ err: r.err, ...(r.T ? await view(r.T, me, t) : {}) }) : out(await view(r.T, me, t, extra));
@@ -340,6 +340,7 @@ export async function pokerWeb(req, me, _sheet, out) {
     case 'straddle': return done(await change(T => E.setStraddle(T, !!b.on), t));
     case 'nit': return done(await change(T => E.setNit(T, int(b.x)), t));
     case 'gift': return done(await change(T => E.setGift(T, int(b.x)), t));
+    case 'pstack': return done(await change(T => E.setPrivStack(T, int(b.x)), t));
     case 'bot': return b.on ? out({ err: 'Bots play at practice tables now: anyone can start one from the poker page.' }) : done(await change((T, now) => E.removeBots(T, now), t));
   }
   return out({ err: 'Unknown action.' }, 400);
