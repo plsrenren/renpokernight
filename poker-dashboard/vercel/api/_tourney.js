@@ -69,7 +69,8 @@ function stateOf(m, saved = {}) {
   const min = saved.min || +((d.match(/of (\d+) needed/) || d.match(/Need \*\*(\d+)\*\*/) || [])[1] || 0);
   const kind = saved.kind || (/Cash/.test(e.title || '') ? 'c' : 't');
   const a = (m.attachments || [])[0];
-  return { min, kind, image: a ? `attachment://${a.filename}` : null };
+  // keep: an edit must name the file it keeps, or Discord can drop the embed's link to it and show the picture below the card
+  return { min, kind, image: a ? `attachment://${a.filename}` : null, keep: a ? [{ id: a.id }] : undefined };
 }
 
 // Who may post an invite: Renato (hostId / his Members ID), server admins, and anyone with the server's "pitboss" role
@@ -114,8 +115,11 @@ export function startTourney(i, opts, s, waitUntil) {
 
 async function finishTourney(i, info, att) {
   const hook = `${API}/webhooks/${i.application_id}/${i.token}/messages/@original`;
-  const isImg = att && /^image\//.test(att.content_type || '') && att.size < 10e6;
-  const file = isImg ? 'meme.' + ((att.filename || '').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'png') : '';
+  // only types an embed can show; the name's extension comes from the real type (a .jfif/.heic or no-extension name
+  // made Discord treat it as a plain file and show it under the card instead of in it)
+  const ext = att && { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[(att.content_type || '').split(';')[0].trim().toLowerCase()];
+  const isImg = !!ext && att.size < 10e6;
+  const file = isImg ? 'meme.' + ext : '';
   const payload = { content: `@everyone ${KIND[info.kind].ask} React below 👇`, allowed_mentions: { parse: ['everyone'] },
     embeds: [inviteEmbed(info, null, file ? `attachment://${file}` : null)], components: [] };
   let body, headers = { 'Content-Type': 'application/json' };
@@ -203,7 +207,7 @@ export async function tally(i, s) {
   if (got.error) return { type: 4, data: { flags: 64, content: got.status === 403 ? "I can't read reactions here. The bot needs to be in the server with Read Message History in this channel." : `Couldn't read the reactions (Discord said ${got.status}). Try again in a moment.` } };
   const lists = got.lists.map(l => l.map(u => u.name));
   const st = stateOf(m, state);
-  return { type: 7, data: { embeds: [inviteEmbed(infoFrom(m, st), lists, st.image)], components: [], allowed_mentions: { parse: [] } } };
+  return { type: 7, data: { embeds: [inviteEmbed(infoFrom(m, st), lists, st.image)], attachments: st.keep, components: [], allowed_mentions: { parse: [] } } };
 }
 
 /** Rewrites the newest invite's card with the current reactions. Cheap to call often: one Redis command when no invite
@@ -225,9 +229,10 @@ export async function refreshInvite(getNames = async () => ({})) {
   if (!m) return 'invite not found';
   // RSVP chips for anyone new on the list, paid now with the buff (one #casino note per check); loaded here to avoid an import loop
   try { const { payRsvpNow } = await import('./_rewards.js'); await payRsvpNow(last.m, got.lists[0], infoFrom(m, stateOf(m, last)).date); } catch (e) { console.error('rsvp chips', e); }
+  const st = stateOf(m, last);
   const r = await fetch(`${API}/channels/${last.c}/messages/${last.m}`, { method: 'PATCH',
     headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ embeds: [inviteEmbed(infoFrom(m, stateOf(m, last)), [list], stateOf(m, last).image)], components: [], allowed_mentions: { parse: [] } }) });
+    body: JSON.stringify({ embeds: [inviteEmbed(infoFrom(m, st), [list], st.image)], attachments: st.keep, components: [], allowed_mentions: { parse: [] } }) });
   if (!r.ok) return 'edit failed ' + r.status;
   await kv(['SET', SEEN, key, 'EX', KEEP]);
   return 'updated';
