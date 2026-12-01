@@ -18,7 +18,7 @@
 import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const TEAM = { perks: ['rakeback', 'jackpot', 'jackpot seed'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
+export const TEAM = { perks: ['rakeback', 'jackpot', 'jackpot seed', 'punch card'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
   pot: { seedPer: 10, rate: 0.01, capPer: 50, maxEach: 100, minWin: 50 } };
 const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
@@ -46,6 +46,7 @@ export function teamLines(hsRaw, owed = 0) {
   if (rake) out.push({ k: 'rakeback', players: r2(rake), owed: !(+h.rakeback) });
   const jp = -(+h.jackpot || 0) - (+h['jackpot seed'] || 0);
   if (jp) out.push({ k: 'jackpot', players: r2(jp) });
+  if (+h['punch card']) out.push({ k: 'punch card', players: r2(-h['punch card']) });
   return out;
 }
 

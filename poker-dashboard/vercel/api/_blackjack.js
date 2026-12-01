@@ -82,6 +82,9 @@ export const kvMarks = { n: 0 };
 // jpSink.run([], ...) and every jackpot EVAL (see jackpotCmds in _jackpot.js) that paid out lands in that list as
 // { id, name, game, win }, so the page can play the win without any extra Redis reads. Discord requests have no list: nothing happens.
 export const jpSink = new AsyncLocalStorage();
+// Punch card punches seen by kv() (Dec 2026, see PUNCH in _featured.js): Discord replies (discord.js) and site game requests (_casino.js)
+// run inside punchSink.run([], ...) and every Game of the Week count EVAL that punched a hole lands here as { id, n, prize }.
+export const punchSink = new AsyncLocalStorage();
 export async function kv(...cmds) {
   if (cmds.some(c => c && c.includes('ac:dirty') && (c[0] === 'SADD' || c[0] === 'EVAL'))) kvMarks.n++;
   const r = await fetch(kvUrl().replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { Authorization: `Bearer ${kvToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
@@ -90,6 +93,9 @@ export async function kv(...cmds) {
   const sink = jpSink.getStore();
   // jackpot EVAL: KEYS start at [3] ('jp', 'bj:bal', ...), ARGV at [11]: id, ..., [17] name, [18] game. It returns the amount won or '0'.
   if (sink) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); });
+  // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize. Returns the punch number or 0.
+  const ps = punchSink.getStore();
+  if (ps) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0) ps.push({ id: c[11], n: +out[i].result, prize: +c[15] }); });
   return out.map(x => { if (x.error) throw new Error(x.error); return x.result; });
 }
 
@@ -165,7 +171,7 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 // stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds).
 export const feedCmds = (me, game, net, wager = 0, stats = {}) => [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net)] : []), ...statCmds(me.id, game, net, stats)];
+  ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, stats)];
 
 // ---------- counts for the casino accolades (see _accolades.js and ACC in loot.js) ----------
 // Nobody sees these numbers; they only unlock titles and borders. One hash per player, ac:n:<id>:
