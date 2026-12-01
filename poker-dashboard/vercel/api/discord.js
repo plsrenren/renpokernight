@@ -36,7 +36,7 @@ import { UTH_COMMAND, uthCommand, uthButton } from './_uth.js';
 import { ROULETTE_COMMAND, rouletteCommand, rouletteInteraction } from './_roulette.js';
 import { BACCARAT_COMMAND, baccaratCommand, baccaratButton } from './_baccarat.js';
 import { casinoWeb } from './_casino.js';
-import { featuredTag } from './_featured.js';
+import { featuredTag, punchNote } from './_featured.js';
 import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
@@ -141,9 +141,10 @@ export async function POST(req) {
   if (i.type === 1) return json({ type: 1 }); // Discord's ping when you save the endpoint URL
   const pic = (i.type === 3 && i.data && PIC_BUTTONS.test(String(i.data.custom_id))) || (i.type === 2 && i.data && PIC_COMMANDS.includes(i.data.name));
   if (!pic) { const out = await answer(i); accoladesLater(); return out; }
-  // Game of the Week tables get a small footer tag + any punch card hole this hand punched (see _featured.js)
+  // Game of the Week tables get a small footer tag; a hand that punched the punch card gets a private follow-up (see _featured.js)
   warmPictures().catch(e => console.error('picture code', e)); // loads while the game talks to chip storage
-  const punches = [], raw = punchSink.run(punches, () => answer(i)).then(r => featuredTag(r, i, punches));
+  const punches = [], raw = punchSink.run(punches, () => answer(i)).then(r => featuredTag(r, i));
+  waitUntil(raw.then(() => punches.length && punchNote(i, punches)).catch(e => console.error('punch note', e)));
   const out = await inTime(i, raw, raw.then(r => withPicture(r, startedAt)));
   accoladesLater();
   return out;

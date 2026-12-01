@@ -12,8 +12,8 @@
 //     running; gwrun/gwbest kept by awardWeek, gw:run = who has a run going), Comped (gwjack, bumped by the jackpot Lua on a featured hand).
 //   - Punch card (Dec 2026, Renato's pick "mystery punches", mockup https://claude.ai/artifact/9Na4SeGankZDn5EYHZPHpH): every PUNCH.every
 //     featured hands with a PUNCH.minBet+ bet punches a hole, PUNCH.max a week. Each hole pays a random prize (PUNCH.prizes) on the spot,
-//     inside the same count EVAL (books line 'punch card', a Game of the Week perk in players vs the house). Site punches wait in the lobby
-//     row as silver holes to tap (scratch); Discord punches show the prize behind a spoiler and arrive in the lobby already scratched.
+//     inside the same count EVAL (books line 'punch card', a Game of the Week perk in players vs the house). Every punch is scratched the
+//     moment it's earned: site = note under the table; Discord = a private follow-up only the player sees, prize behind a spoiler.
 //     gw:p:<week> (id -> punch hands), gw:pc:<week> (id -> "8s,3": prizes in order, s = scratched).
 // Live table hands count too: they go through feedCmds like every other house hand.
 // Redis: gw:<week> (id -> net on the featured game), gw:n:<week> (id -> hands), gw:pk:<week> (id -> peak net), 30 days; gw:done:<week> (award paid once).
@@ -162,7 +162,21 @@ export async function midweekPost(now = Date.now()) {
 // Discord replies on the featured game get a "⭐ Game of the Week" footer (no jackpot talk in game replies, by request).
 const BY_CMD = { blackjack: 'blackjack', freebet: 'free bet', uth: 'UTH', baccarat: 'baccarat', roulette: 'roulette', ba: 'baccarat', ro: 'roulette' };
 /** Wraps an interaction reply: adds the footer tag when the reply is a table on this week's game. Anything odd = unchanged. */
-export async function featuredTag(res, i, punches = []) {
+/** Punches this tap made for the person who tapped: a private (ephemeral) follow-up only they see, prize behind a spoiler
+ *  (Renato, Dec 1 2026). Sent after the reply itself, so it retries a few times while Discord registers that reply. */
+export async function punchNote(i, punches = []) {
+  const uid = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id);
+  const mine = punches.filter(p => p.id === uid);
+  if (!mine.length || !i.token || !i.application_id) return;
+  const content = mine.map(p => `🎟️ **Punch ${p.n} of ${PUNCH.max}!** ${p.n * PUNCH.every} Game of the Week hands. Prize: ||+${money(p.prize)}|| (already in your chips)`).join('\n');
+  const url = `https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}`;
+  for (let k = 0; k < 4; k++) {
+    await new Promise(ok => setTimeout(ok, k ? 1500 * k : 1200));
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, flags: 64, allowed_mentions: { parse: [] } }) }).catch(() => null);
+    if (r && r.ok) return;
+  }
+}
+export async function featuredTag(res, i) {
   try {
     if (!res || !(res.headers.get('content-type') || '').includes('application/json')) return res;
     const j = JSON.parse(await res.clone().text()), d = j && j.data, e = d && d.embeds && d.embeds[0];
@@ -172,11 +186,7 @@ export async function featuredTag(res, i, punches = []) {
     if (key === 'bj') { const t = `${e.title || ''} ${(e.footer && e.footer.text) || ''}`; game = /Madness|Double as often/.test(t) ? 'madness' : /Free Bet|Free doubles/.test(t) ? 'free bet' : 'blackjack'; }
     if (!game || game !== featuredGame()) return res;
     const was = (e.footer && e.footer.text) || '';
-    // a punch this hand made (yours only): prize behind a spoiler, it shows already scratched in the lobby
-    const uid = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id);
-    const mine = punches.filter(p => p.id === uid);
-    if (mine.length) e.fields = [...(e.fields || []), { name: '🎟️ Punch card', value: mine.map(p => `Punch ${p.n} of ${PUNCH.max}: **+${money(p.prize)}** added to your chips`).join('\n') }].slice(0, 25);
-    if (was.startsWith('⭐')) return mine.length ? new Response(JSON.stringify(j), { status: res.status, headers: { 'Content-Type': 'application/json' } }) : res;
+    if (was.startsWith('⭐')) return res;
     e.footer = { ...(e.footer || {}), text: ('⭐ Game of the Week' + (was ? ' · ' + was : '')).slice(0, 2000) };
     return new Response(JSON.stringify(j), { status: res.status, headers: { 'Content-Type': 'application/json' } });
   } catch (err) { return res; }
