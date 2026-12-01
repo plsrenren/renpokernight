@@ -38,6 +38,7 @@ const RENATO = '147939795400654848', API = 'https://discord.com/api/v10';
 const CAS = "local v=redis.call('GET',KEYS[1]) or '0' if v~=ARGV[1] then return 0 end redis.call('SET',KEYS[2],ARGV[3]) redis.call('SET',KEYS[1],ARGV[2]) return 1";
 const $ = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount (Renato, Nov 25 2026)
 const int = v => { const n = Math.floor(+v); return Number.isFinite(n) ? n : NaN; };
+const num = v => { const n = +v; return Number.isFinite(n) ? n : NaN; }; // amounts that may carry cents (private games); the engine rounds
 
 /** For the casino lobby's "open now" card, from the raw pk:t the lobby already read. A room nobody has touched for 3h, or empty for 30 min, counts as closed (the next visit closes it). */
 export function roomSummary(raw, now = Date.now()) {
@@ -310,7 +311,7 @@ export async function pokerWeb(req, me, _sheet, out) {
     }
     case 'leave': return done(await change((T, now) => E.leave(T, who, now), t));
     case 'sitout': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.sitOut(T, i, !!b.on, now); }, t));
-    case 'act': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.act(T, i, String(b.do), int(b.to), now); }, t));
+    case 'act': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.act(T, i, String(b.do), num(b.to), now); }, t));
     case 'show': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.showCards(T, i, now); }, t));
     case 'rit': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.ritVote(T, i, !!b.yes, now); }, t));
     case 'rabbit': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.rabbitHunt(T, i, now); }, t));
@@ -334,7 +335,7 @@ export async function pokerWeb(req, me, _sheet, out) {
     case 'close': return done(await change((T, now) => E.requestClose(T, now), t));
     case 'pause': return done(await change((T, now) => E.pause(T, now), t));
     case 'resume': return done(await change((T, now) => E.resume(T, now), t));
-    case 'blinds': return done(await change(T => E.setBlinds(T, int(b.sb), int(b.bb)), t));
+    case 'blinds': return done(await change(T => E.setBlinds(T, num(b.sb), num(b.bb)), t));
     case 'seatout': return done(await change((T, now) => E.sitOut(T, int(b.seat), !!b.on, now, 'host'), t));
     case 'bomb': return done(await change(T => E.setBomb(T, int(b.x)), t));
     case 'straddle': return done(await change(T => E.setStraddle(T, !!b.on), t));
