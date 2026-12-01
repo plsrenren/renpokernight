@@ -1175,7 +1175,8 @@ const F = () => S && S.featured;
 const fEnds = f => new Date(f.ends).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const fLeft = f => { const ms = f.ends - Date.now(), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24; return ms <= 0 ? 'switching now' : d > 0 ? `${d}d ${h}h left` : `${h}h ${Math.floor(ms / 6e4) % 60}m left`; };
 const fTag = r => F() && F().route === r ? `<span class="ftag" style="--gc:${F().css}">FEATURED</span>` : '';
-// punch card (api/_featured.js PUNCH): holes = [{ prize, seen }]; silver = punched on the site, not scratched yet (tap = POST scratch)
+// punch card (api/_featured.js PUNCH): holes = [{ prize, seen }]; every punch comes scratched now (prize shown the moment it's earned);
+// silver tap-to-scratch holes only show for the few site punches stored unscratched before Dec 1 2026
 const pkAmt = v => '$' + (Math.round(v * 100) % 100 ? v.toFixed(2) : String(Math.round(v)));
 function punchRow(f) {
   const P = f.punch; if (!P) return '';
@@ -1193,8 +1194,8 @@ function punchRow(f) {
 // a hand that punched (game answers carry { punch: [{ n, prize }] }, chips already in the balance): add the holes, note it under the table
 function punchTake(list) {
   const P = F() && F().punch; if (!P || !list) return;
-  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: false }; P.hands = Math.max(P.hands, p.n * P.every); }
-  T.punchNote = list[list.length - 1].n;
+  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.hands = Math.max(P.hands, p.n * P.every); }
+  T.punchNote = list[list.length - 1]; K.SND && K.SND.win && K.SND.win();
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('[data-punch]'); if (!b || b.dataset.busy) return;
@@ -1226,7 +1227,7 @@ function gotwBanner() {
 }
 const gotwLine = () => { const f = F(); if (!f || f.route !== route()) return '';
   const me = f.me, P = f.punch;
-  const pk = P ? (T.punchNote ? ` <b>Punch ${T.punchNote}!</b>` : ' Punch card') + `<span class="mini">${Array.from({ length: P.max }, (_, i) => `<i class="${P.holes[i] ? 'on' : ''}"></i>`).join('')}</span>${T.punchNote ? 'Scratch it in the lobby.' : ''}` : '';
+  const pk = P ? (T.punchNote ? ` <b>Punch ${T.punchNote.n}! +${money(T.punchNote.prize)}</b>` : ' Punch card') + `<span class="mini">${Array.from({ length: P.max }, (_, i) => `<i class="${P.holes[i] ? 'on' : ''}"></i>`).join('')}</span>${T.punchNote ? 'Added to your chips.' : ''}` : '';
   return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (twice as likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}${pk}</div>`; };
 
 // ---------- roulette: the shared #casino table (api/_roulette.js) ----------

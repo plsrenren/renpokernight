@@ -58,12 +58,12 @@ const COUNT = "local t=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local 
   + "local o=redis.call('HGET',KEYS[5],ARGV[1]) local v=ARGV[5]..ARGV[6] redis.call('HSET',KEYS[5],ARGV[1],o and (o..','..v) or v) redis.call('EXPIRE',KEYS[5],ARGV[3]) "
   + "return c/e";
 /** Headliner race + punch card counters for one finished house hand ([] unless it was the featured game). Appended by feedCmds.
- *  src 'site' = punches wait in the lobby to be scratched; anything else (Discord) arrives already scratched. */
+ *  Every punch arrives already scratched, the moment it's earned (Renato, Dec 2026); src is kept for callers. */
 export function featuredCmds(id, game, net, wager = 0, src = 'discord') {
   if (!id || game !== featuredGame()) return [];
   const wk = weekKey();
   return [['EVAL', COUNT, 8, 'gw:' + wk, 'gw:n:' + wk, 'gw:pk:' + wk, 'gw:p:' + wk, 'gw:pc:' + wk, 'bj:bal', 'hs:wk:' + wk, 'hs:all',
-    id, Math.round((+net || 0) * 100) / 100, KEEP, Math.round((+wager || 0) * 100) / 100, punchPrize(), src === 'site' ? '' : 's', PUNCH.every, PUNCH.max, PUNCH.minBet]];
+    id, Math.round((+net || 0) * 100) / 100, KEEP, Math.round((+wager || 0) * 100) / 100, punchPrize(), 's', PUNCH.every, PUNCH.max, PUNCH.minBet]];
 }
 /** Lobby reads for your punch card this week. */
 export const punchReads = (id, now = Date.now()) => [['HGET', 'gw:p:' + weekKey(now), id], ['HGET', 'gw:pc:' + weekKey(now), id]];
@@ -175,7 +175,7 @@ export async function featuredTag(res, i, punches = []) {
     // a punch this hand made (yours only): prize behind a spoiler, it shows already scratched in the lobby
     const uid = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id);
     const mine = punches.filter(p => p.id === uid);
-    if (mine.length) e.fields = [...(e.fields || []), { name: '🎟️ Punch card', value: mine.map(p => `Punch ${p.n} of ${PUNCH.max}: ||+${money(p.prize)}||`).join('\n') }].slice(0, 25);
+    if (mine.length) e.fields = [...(e.fields || []), { name: '🎟️ Punch card', value: mine.map(p => `Punch ${p.n} of ${PUNCH.max}: **+${money(p.prize)}** added to your chips`).join('\n') }].slice(0, 25);
     if (was.startsWith('⭐')) return mine.length ? new Response(JSON.stringify(j), { status: res.status, headers: { 'Content-Type': 'application/json' } }) : res;
     e.footer = { ...(e.footer || {}), text: ('⭐ Game of the Week' + (was ? ' · ' + was : '')).slice(0, 2000) };
     return new Response(JSON.stringify(j), { status: res.status, headers: { 'Content-Type': 'application/json' } });
