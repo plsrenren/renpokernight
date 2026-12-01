@@ -5,7 +5,7 @@
 //   GET  /api/poker?token=1    → Ably token request; guests (not signed in) get listen-only, so watching needs no sign-in
 //   GET  /api/poker?hands=1    → your hand history (signed in): your sessions of the last 90 days + the hands of one (&from=&to= ms, default the latest)
 //   POST /api/poker {a: …}     → token (Ably sign-in for live updates) | sit {seat, amt, gift (take the host's free seat)} | top {amt} | leave | sitout {on}
-//                                | act {do: fold|check|call|raise, to} | tick | host: open {cfg} | close | pause | resume | blinds {sb, bb} | seatout {seat, on} | bomb {x} | straddle {on} | nit {x} | gift {x} (free seat $, 0 = off) | bot {on: ''} (clears bots left over from before practice tables)
+//                                | act {do: fold|check|call|raise, to} | tick | host: open {cfg} | close | pause | resume | blinds {sb, bb} | seatout {seat, on} | bomb {x} | straddle {on} | nit {x} | gift {x} (free seat $, 0 = off) | pstack {x} (private game: new starting stack) | bot {on: ''} (clears bots left over from before practice tables)
 //                                | practice (counts one bot game toward the Beta Tester title; see the case below)
 //   Practice tables against bots never come here while playing: they run entirely in the browser (poker.html LOCAL + /pokergame.js), so only real
 //   games use Redis. The one exception is the bot-game counter: one 'practice' post per practice table opening (after 10 hands, signed-in members).
@@ -38,6 +38,7 @@ const RENATO = '147939795400654848', API = 'https://discord.com/api/v10';
 const CAS = "local v=redis.call('GET',KEYS[1]) or '0' if v~=ARGV[1] then return 0 end redis.call('SET',KEYS[2],ARGV[3]) redis.call('SET',KEYS[1],ARGV[2]) return 1";
 const $ = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount (Renato, Nov 25 2026)
 const int = v => { const n = Math.floor(+v); return Number.isFinite(n) ? n : NaN; };
+const num = v => { const n = +v; return Number.isFinite(n) ? n : NaN; }; // amounts that may carry cents (private games); the engine rounds
 
 /** For the casino lobby's "open now" card, from the raw pk:t the lobby already read. A room nobody has touched for 3h, or empty for 30 min, counts as closed (the next visit closes it). */
 export function roomSummary(raw, now = Date.now()) {
@@ -250,7 +251,7 @@ export async function pokerWeb(req, me, _sheet, out) {
   }
   let b; try { b = await req.json(); } catch (e) { return out({ err: 'Bad request.' }, 400); }
   const who = { id: me.id, name: me.name };
-  const host = ['open', 'close', 'pause', 'resume', 'blinds', 'seatout', 'bomb', 'straddle', 'nit', 'gift', 'bot'].includes(b.a);
+  const host = ['open', 'close', 'pause', 'resume', 'blinds', 'seatout', 'bomb', 'straddle', 'nit', 'gift', 'bot', 'pstack'].includes(b.a);
   if (b.a === 'gift' && !(await isHost(me.id))) return out({ err: 'Only Renato and the pitbosses can set free seats.' }, 403);
   if (host && !(await canHost(await load(), me.id))) return out({ err: b.a === 'open' ? 'Opening the room is for people in the Poker Club Discord. Join the server, then try again.' : 'Only the host can do that.' }, 403);
   const done = async (r, extra = {}) => r.err ? out({ err: r.err, ...(r.T ? await view(r.T, me, t) : {}) }) : out(await view(r.T, me, t, extra));
@@ -310,7 +311,7 @@ export async function pokerWeb(req, me, _sheet, out) {
     }
     case 'leave': return done(await change((T, now) => E.leave(T, who, now), t));
     case 'sitout': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.sitOut(T, i, !!b.on, now); }, t));
-    case 'act': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.act(T, i, String(b.do), int(b.to), now); }, t));
+    case 'act': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.act(T, i, String(b.do), num(b.to), now); }, t));
     case 'show': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.showCards(T, i, now); }, t));
     case 'rit': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.ritVote(T, i, !!b.yes, now); }, t));
     case 'rabbit': return done(await change((T, now) => { const i = E.seatOf(T, me.id); return i < 0 ? "You're not at the table." : E.rabbitHunt(T, i, now); }, t));
@@ -334,12 +335,13 @@ export async function pokerWeb(req, me, _sheet, out) {
     case 'close': return done(await change((T, now) => E.requestClose(T, now), t));
     case 'pause': return done(await change((T, now) => E.pause(T, now), t));
     case 'resume': return done(await change((T, now) => E.resume(T, now), t));
-    case 'blinds': return done(await change(T => E.setBlinds(T, int(b.sb), int(b.bb)), t));
+    case 'blinds': return done(await change(T => E.setBlinds(T, num(b.sb), num(b.bb)), t));
     case 'seatout': return done(await change((T, now) => E.sitOut(T, int(b.seat), !!b.on, now, 'host'), t));
     case 'bomb': return done(await change(T => E.setBomb(T, int(b.x)), t));
     case 'straddle': return done(await change(T => E.setStraddle(T, !!b.on), t));
     case 'nit': return done(await change(T => E.setNit(T, int(b.x)), t));
     case 'gift': return done(await change(T => E.setGift(T, int(b.x)), t));
+    case 'pstack': return done(await change(T => E.setPrivStack(T, int(b.x)), t));
     case 'bot': return b.on ? out({ err: 'Bots play at practice tables now: anyone can start one from the poker page.' }) : done(await change((T, now) => E.removeBots(T, now), t));
   }
   return out({ err: 'Unknown action.' }, 400);

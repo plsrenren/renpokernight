@@ -46,7 +46,14 @@ export const BOMBS = [2, 5, 10];   // bomb pot, x the big blind
 export const NITS = [2, 5, 10];    // nit game payment to each player, x the big blind
 export const DEFAULT_CFG = { sb: 1, bb: 2, min: 40, max: 200, turn: 20, straddle: false, gift: 0 };
 export const GIFT_MIN = 10;
-export const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // a private game's starting stack (= every rebuy)        // a host's free seat: any whole amount from $10 up to the max buy-in
+export const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // quick picks for a private game's starting stack (= every rebuy)
+export const PRIV_MIN = 10, PRIV_MAX = 10000;             // a private game's stack can be any whole amount in this range (Renato, Nov 30 2026)
+export const PRIV_BLINDS = [[0.25, 0.5], [0.5, 1], [1, 2], [2, 5], [5, 10], [25, 50]]; // quick picks; private games take any blinds in cents (Renato: usually $0.25/$0.50)
+/** a private game's blinds: whole dollars, small blind 1-500, big blind from the small blind up to 1,000 (chips move in whole dollars) */
+const isCents = x => Number.isFinite(x) && Math.abs(x * 100 - Math.round(x * 100)) < 1e-6;
+export const cents = x => Math.round(x * 100) / 100; // every amount stays on whole cents (private games can play $0.25/$0.50)
+export const privBlinds = (sb, bb) => { sb = +sb; bb = +bb; return isCents(sb) && isCents(bb) && sb >= 0.01 && sb <= 500 && bb >= sb && bb <= 1000 ? [cents(sb), cents(bb)] : null; };
+export const privStack = x => { x = +x; return Number.isInteger(x) && x >= PRIV_MIN && x <= PRIV_MAX ? x : 0; };        // a host's free seat: any whole amount from $10 up to the max buy-in
 const LOG_KEEP = 40, SIT_OUT_AFTER = 2; // timeouts in a row before you're sat out
 
 export const fresh = () => ({ v: 0, open: false, cfg: { ...DEFAULT_CFG }, gifted: [], seats: Array(SEATS).fill(null), hand: 0, hid: '', button: -1,
@@ -110,7 +117,7 @@ const rec = (T, ...ev) => { if (T.rec) T.rec.ev.push(ev); };
 /** the hand that just finished goes out to be saved (a hand cut off half way is dropped) */
 function flushRec(T) { if (T.rec && T.phase !== 'hand' && T.rec.ev.some(e => e[0] === 'win')) (T._hands ||= []).push(T.rec); T.rec = null; }
 function log(T, text) { T.log.push(text); if (T.log.length > LOG_KEEP) T.log.splice(0, T.log.length - LOG_KEEP); }
-function move(s, a) { a = Math.max(0, Math.min(a, s.stack)); s.stack -= a; s.bet += a; s.total += a; if (s.stack === 0) s.allIn = true; return a; }
+function move(s, a) { a = cents(Math.max(0, Math.min(a, s.stack))); s.stack = cents(s.stack - a); s.bet = cents(s.bet + a); s.total = cents(s.total + a); if (s.stack === 0) s.allIn = true; return a; }
 const blank = () => ({ cards: [], bet: 0, total: 0, folded: false, allIn: false, acted: false, last: '', show: false });
 /** chips owed back to players after a change: [{ id, name, amt, net }] is pushed onto T._out (paid by _poker.js after saving) */
 function cashOut(T, s, why) {
@@ -143,7 +150,7 @@ export function startHand(T, now) {
   T.seats.forEach(s => {
     if (!s) return;
     if (s.bot && s.stack <= 0) { s.stack = T.cfg.max; s.out = false; log(T, `${s.name} rebuys`); }
-    if (s.pend) { s.stack += s.pend; log(T, `${s.name} topped up ${$(s.pend)}`); s.pend = 0; }
+    if (s.pend) { s.stack = cents(s.stack + s.pend); log(T, `${s.name} topped up ${$(s.pend)}`); s.pend = 0; }
     Object.assign(s, blank());
   });
   const ok = (s) => s && !s.out && s.stack > 0;
@@ -191,7 +198,7 @@ export function act(T, i, kind, to, now, auto = false) {
   const s = T.seats[i], toCall = T.curBet - s.bet;
   if (kind === 'check' && toCall > 0) { if (!auto) return 'You need to call or fold.'; kind = 'fold'; }
   if (kind === 'raise') {
-    to = Math.floor(+to);
+    to = T.cfg.priv ? cents(+to) : Math.floor(+to); // private games bet in cents, the casino room in whole dollars
     const maxTo = s.bet + s.stack, minTo = Math.min(maxTo, T.curBet === 0 ? T.cfg.bb : T.curBet + T.minRaise);
     if (!Number.isFinite(to)) return 'Pick an amount.';
     if (maxTo <= T.curBet) kind = 'call';
@@ -207,7 +214,7 @@ export function act(T, i, kind, to, now, auto = false) {
   else if (kind === 'check') { s.last = 'Check'; log(T, `${s.name} checks${tag}`); rec(T, 'act', i, 'x'); }
   else if (kind === 'call') { const a = move(s, toCall); rec(T, 'act', i, 'c', a, s.allIn ? 1 : 0); s.last = s.allIn ? 'All in' : `Call ${$(a)}`; log(T, `${s.name} calls ${$(a)}${s.allIn ? ' and is all in' : ''}`); }
   else {
-    const by = to - T.curBet, wasBet = T.curBet === 0;
+    const by = cents(to - T.curBet), wasBet = T.curBet === 0;
     move(s, to - s.bet);
     if (by >= T.minRaise) { T.minRaise = by; T.seats.forEach((q, j) => { if (j !== i && canAct(q)) q.acted = false; }); }
     else T.seats.forEach((q, j) => { if (j !== i && canAct(q) && q.bet < to) q.acted = false; }); // short all-in: only re-opens for people who still owe chips
@@ -220,7 +227,7 @@ export function act(T, i, kind, to, now, auto = false) {
   if (auto && !s.out) { s.timeouts = (s.timeouts || 0) + 1; if (s.timeouts >= SIT_OUT_AFTER) { s.out = true; log(T, `${s.name} is sat out after ${SIT_OUT_AFTER} timeouts`); } }
   nextTurn(T, i, now);
 }
-function collect(T) { T.seats.forEach(s => { if (!s) return; T.pot += s.bet; s.bet = 0; s.acted = false; if (inHand(s) && !s.folded) s.last = s.allIn ? 'All in' : ''; }); T.curBet = 0; T.minRaise = T.cfg.bb; }
+function collect(T) { T.seats.forEach(s => { if (!s) return; T.pot = cents(T.pot + s.bet); s.bet = 0; s.acted = false; if (inHand(s) && !s.folded) s.last = s.allIn ? 'All in' : ''; }); T.curBet = 0; T.minRaise = T.cfg.bb; }
 function deal(T) {
   T.deck.pop();
   if (T.street === 'pre') { T.board.push(T.deck.pop(), T.deck.pop(), T.deck.pop()); T.street = 'flop'; log(T, `Flop: ${T.board.map(cardText).join(' ')}`); rec(T, 'board', T.board.slice()); }
@@ -281,8 +288,8 @@ function nitCheck(T) {
   T.nit = null;
   const nit = seated.find(s => s.id === N.need[0]), others = seated.filter(s => s !== nit);
   if (!nit || !others.length) { log(T, 'The nit game is over'); return; }
-  const each = Math.min(N.amt, Math.floor(nit.stack / others.length));
-  others.forEach(s => s.stack += each); nit.stack -= each * others.length;
+  const each = Math.min(N.amt, Math.floor(Math.round(nit.stack * 100) / others.length) / 100);
+  others.forEach(s => s.stack = cents(s.stack + each)); nit.stack = cents(nit.stack - each * others.length);
   log(T, `${nit.name} is the last nit and pays everyone ${$(each)}`); rec(T, 'note', `${nit.name} is the last nit and pays everyone ${$(each)}`);
   T.res.sub = `${nit.name} is the nit: pays ${$(each)} each`;
 }
@@ -298,7 +305,7 @@ function winUncontested(T, now) {
   if (unc > 0) rec(T, 'ret', wi, unc);
   rec(T, 'win', wi, amt - unc, '');
   T.seats.forEach(s => { if (s) s.bet = 0; }); T.pot = 0;
-  w.stack += amt; w.last = 'Wins';
+  w.stack = cents(w.stack + amt); w.last = 'Wins';
   T.res = { banner: `${w.name} takes ${$(amt)}`, sub: 'Everyone else folded', hl: [], win: [T.seats.indexOf(w)], fold: true };
   log(T, `${w.name} takes ${$(amt)}`);
   // rabbit hunt: the board that would have come, dealt the normal way (burn + card) from what's left; only shown if someone asks
@@ -331,11 +338,12 @@ function showdown(T, now, board2 = null) {
   levels.forEach((L, li) => {
     let amt = 0; T.seats.forEach(s => { if (s) amt += Math.max(0, Math.min(s.total, L) - prev); });
     if (li === levels.length - 1) T.seats.forEach(s => { if (s && s.total > L) amt += s.total - L; });
+    amt = cents(amt);
     const elig = live.filter(s => s.total >= L), top = Math.max(...elig.map(s => s.best.v));
     const w = elig.filter(s => s.best.v === top).sort((a, b) => (dist(a) || SEATS) - (dist(b) || SEATS)); // odd chip: first left of the button
-    const share = Math.floor(amt / w.length);
-    w.forEach(s => s.stack += share); w[0].stack += amt - share * w.length;
-    if (amt > 0) pots.push({ amt, w, refund: elig.length === 1 && levels.length > 1 && li === levels.length - 1, got: w.map((s, k) => share + (k === 0 ? amt - share * w.length : 0)) });
+    const share = Math.floor(Math.round(amt * 100) / w.length) / 100, odd = cents(amt - share * w.length); // odd cent(s) to the first winner
+    w.forEach((s, k) => s.stack = cents(s.stack + share + (k === 0 ? odd : 0)));
+    if (amt > 0) pots.push({ amt, w, refund: elig.length === 1 && levels.length > 1 && li === levels.length - 1, got: w.map((s, k) => cents(share + (k === 0 ? odd : 0))) });
     prev = L;
   });
   T.pot = 0;
@@ -366,13 +374,15 @@ function showdown2(T, now, board2) {
   levels.forEach((L, li) => {
     let amt = 0; T.seats.forEach(s => { if (s) amt += Math.max(0, Math.min(s.total, L) - prev); });
     if (li === levels.length - 1) T.seats.forEach(s => { if (s && s.total > L) amt += s.total - L; });
+    amt = cents(amt);
     const elig = live.filter(s => s.total >= L);
-    if (elig.length === 1) { elig[0].stack += amt; if (amt > 0) { log(T, `${elig[0].name} gets ${$(amt)} back (uncalled)`); rec(T, 'ret', T.seats.indexOf(elig[0]), amt); } prev = L; return; }
-    [Math.ceil(amt / 2), Math.floor(amt / 2)].forEach((half, r) => {
+    if (elig.length === 1) { elig[0].stack = cents(elig[0].stack + amt); if (amt > 0) { log(T, `${elig[0].name} gets ${$(amt)} back (uncalled)`); rec(T, 'ret', T.seats.indexOf(elig[0]), amt); } prev = L; return; }
+    const ac = Math.round(amt * 100);
+    [Math.ceil(ac / 2) / 100, Math.floor(ac / 2) / 100].forEach((half, r) => {
       const top = Math.max(...elig.map(s => s.bests[r].v));
       const w = elig.filter(s => s.bests[r].v === top).sort((a, b) => (dist(a) || SEATS) - (dist(b) || SEATS));
-      const share = Math.floor(half / w.length);
-      const got = w.map((s, k) => { const g = share + (k === 0 ? half - share * w.length : 0); s.stack += g; won.set(s, (won.get(s) || 0) + g); return g; });
+      const share = Math.floor(Math.round(half * 100) / w.length) / 100;
+      const got = w.map((s, k) => { const g = cents(share + (k === 0 ? half - share * w.length : 0)); s.stack = cents(s.stack + g); won.set(s, cents((won.get(s) || 0) + g)); return g; });
       if (half > 0) runs[r].push({ amt: half, w, got });
     });
     prev = L;
@@ -467,13 +477,14 @@ export function sitOut(T, i, on, t, byHost = '') {
 // host
 export function openRoom(T, cfg, t) {
   if (T.open) return 'The room is already open.';
-  const st = STAKES.find(([a, b]) => a === +cfg.sb && b === +cfg.bb) || STAKES[0];
+  const pv = privStack(cfg.priv);
+  const st = (pv && privBlinds(cfg.sb, cfg.bb)) || STAKES.find(([a, b]) => a === +cfg.sb && b === +cfg.bb) || STAKES[0];
   const min = MIN_BUYS.includes(+cfg.min) ? +cfg.min : DEFAULT_CFG.min, max = Math.max(min, MAX_BUYS.includes(+cfg.max) ? +cfg.max : DEFAULT_CFG.max);
   const keep = T.log;
   Object.assign(T, fresh(), { v: T.v, open: true, cfg: { sb: st[0], bb: st[1], min, max, turn: TURNS.includes(+cfg.turn) ? +cfg.turn : DEFAULT_CFG.turn, straddle: false }, log: keep, at: t, emptyAt: t });
   T.cfg.straddle = !!cfg.straddle;
   T.cfg.gift = giftAmt(cfg.gift, max);
-  if (PRIV_STACKS.includes(+cfg.priv)) { T.cfg.priv = +cfg.priv; T.cfg.min = T.cfg.max = +cfg.priv; T.cfg.gift = 0; T.cfg.post = cfg.post !== false; T.led = {}; } else delete T.led;
+  if (pv) { T.cfg.priv = pv; T.cfg.min = T.cfg.max = pv; T.cfg.gift = 0; T.cfg.post = cfg.post !== false; T.led = {}; } else delete T.led;
   if (BOMBS.includes(+cfg.bomb)) T.bomb = +cfg.bomb;
   if (NITS.includes(+cfg.nit)) T.nitNext = { amt: +cfg.nit * st[1] };
   const on = [T.cfg.gift && `free seats ${$(T.cfg.gift)}`, T.cfg.straddle && 'straddle on', T.nitNext && `nit game ${$(T.nitNext.amt)}`, T.bomb && `first hand a ${$(T.bomb * st[1])} bomb pot`].filter(Boolean);
@@ -481,7 +492,9 @@ export function openRoom(T, cfg, t) {
     : `The host opened the room: ${$(st[0])}/${$(st[1])}, buy-in ${$(min)} to ${$(max)}${on.length ? ', ' + on.join(', ') : ''}`);
 }
 export function setBlinds(T, sb, bb) {
-  const st = STAKES.find(([a, b]) => a === +sb && b === +bb); if (!st) return 'Pick blinds from the list.';
+  const st = T.cfg.priv ? privBlinds(sb, bb) : STAKES.find(([a, b]) => a === +sb && b === +bb);
+  if (!st) return T.cfg.priv ? 'Blinds go to the cent: small blind $0.01 to $500, big blind at least the small blind (up to $1,000).' : 'Pick blinds from the list.';
+  if (st[0] === T.cfg.sb && st[1] === T.cfg.bb) return false;
   T.cfg.sb = st[0]; T.cfg.bb = st[1]; if (T.phase !== 'hand') T.minRaise = st[1];
   log(T, `The host set the blinds to ${$(st[0])}/${$(st[1])} from the next hand`);
 }
@@ -611,6 +624,14 @@ export function giftBlock(T, id) {
 }
 const giftAmt = (x, max) => { x = Math.floor(+x); return Number.isFinite(x) && x >= GIFT_MIN ? Math.min(x, max) : 0; };
 /** Host: free seat amount (0 = off). Changing it only affects people who sit down after this. */
+/** Host, private game: a new starting stack for everyone who sits down or rebuys from now on (stacks already on the table stay). */
+export function setPrivStack(T, x) {
+  if (!T.cfg.priv) return 'This is not a private game.';
+  const amt = privStack(x); if (!amt) return `Pick a stack from ${$(PRIV_MIN)} to ${$(PRIV_MAX)} (whole dollars).`;
+  if (amt === T.cfg.priv) return false;
+  T.cfg.priv = T.cfg.min = T.cfg.max = amt;
+  log(T, `The host set the stack to ${$(amt)}: new seats and rebuys get ${$(amt)} from now on`);
+}
 export function setGift(T, x) {
   if (T.cfg.priv) return 'No free seats in a private game: everyone sits free already.';
   const amt = giftAmt(x, T.cfg.max);
@@ -624,7 +645,7 @@ export function setNit(T, x) {
   if (!x) { if (T.nit || T.nitNext) { T.nit = null; T.nitNext = null; log(T, 'The host ended the nit game'); } return; }
   if (!NITS.includes(x)) return 'Pick a nit game amount from the list.';
   if (T.nit) return 'A nit game is already running.';
-  T.nitNext = { amt: x * T.cfg.bb }; // starts with the next hand, so the hand being played doesn't count
+  T.nitNext = { amt: cents(x * T.cfg.bb) }; // starts with the next hand, so the hand being played doesn't count
   log(T, `The host set a nit game (${$(x * T.cfg.bb)}) to start next hand`);
 }
 export function pause(T, t) {

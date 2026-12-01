@@ -274,6 +274,12 @@ details.fold > summary + * { margin-top: 10px; }
 .ledt tfoot td { border-bottom: 0; color: var(--muted); }
 .ledt .pos { color: var(--up); } .ledt .neg { color: var(--down); }
 .tbar .mynet b { color: var(--fg); } .tbar .mynet b.pos { color: var(--up); } .tbar .mynet b.neg { color: var(--down); }
+.qp { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.qp button { background: var(--panel2); color: var(--fg); font: 600 12px var(--mono); padding: 5px 9px; border: 1px solid transparent; }
+.qp button.on { border-color: var(--gold); color: var(--gold); }
+.pvset .lab { font: 500 12px var(--mono); color: var(--muted); }
+.pvset .bbn { font: 500 11px var(--mono); color: var(--muted); margin: -4px 0 10px; }
+.hx input.num.sm2 { width: 64px; margin: 0; } .hx .sl { color: var(--muted); } .hx + .plist { margin-top: 10px; }
 .tcard.led { border-left-color: var(--gold); } .tcard .ledwrap { overflow-x: auto; }
 .pfw { position: relative; }
 .nitmark { position: absolute; right: -8px; top: -7px; background: var(--red); color: #fff; font: 800 8.5px/1 var(--round); font-style: normal; letter-spacing: .04em; padding: 3px 4px 2px; z-index: 4; box-shadow: 0 2px 4px rgba(0,0,0,.5); pointer-events: none; }
@@ -439,7 +445,8 @@ const initials = n => String(n).split(/\s+/).map(w => w[0]).join('').slice(0, 2)
 const av = (id, name) => (id = realId(id), `<span class="av" style="--h:${hue(name)}">${esc(initials(name))}${id && !String(id).startsWith('bot:') && id !== 'guest' ? `<img src="/api/avatar?id=${esc(id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`);
 const DISCORD_SVG = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9-.3 13.6.1 18.1A19.8 19.8 0 0 0 6.1 21l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.5-5.2-.9-9.8-3.6-13.7zM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
 const ERRS = { cancelled: 'Sign-in was cancelled.', setup: "Discord sign-in isn't set up yet.", expired: 'That sign-in link expired. Try again.', discord: "Discord didn't answer. Try again.", stranger: "That Discord account isn't one the club knows yet. Play a hand with the bot in the server first." };
-const PRIV_STACKS = [25, 50, 100, 200, 500, 1000]; // a private game's starting stack (= every rebuy), same list as pokergame.js
+// private games: blinds in cents (e.g. $0.25/$0.50) and a whole-dollar stack (pokergame.js privBlinds/privStack); these are just the quick picks
+const PRIV_STACKS = [25, 50, 100, 200, 500, 1000], PRIV_BLINDS = [[0.25, 0.5], [0.5, 1], [1, 2], [2, 5], [5, 10], [25, 50]];
 const STAKES = [[1, 2], [2, 5], [5, 10]], MIN_BUYS = [20, 40, 100], MAX_BUYS = [100, 200, 500, 1000], TURNS = [15, 20, 30], BOMBS = [2, 5, 10], NITS = [2, 5, 10];
 /** what the host has switched on, shown in the table bar */
 const extras = t => t.practice ? [`Bots: ${t.cfg.level || 'mixed'}`, t.cfg.straddle && 'Straddle', t.nit && `Nit ${money(t.nit.amt)}`, t.nitNext && 'Nit next', t.bomb && 'Bomb next'].filter(Boolean).map(x => ` · <span class="xtra">${x}</span>`).join('') : [t.seats.some(s => s && !s.left && (s.bot || s.free)) && 'Test table', t.cfg.gift && `Free seat ${money(t.cfg.gift)}`, t.cfg.straddle && 'Straddle', t.nit && `Nit ${money(t.nit.amt)}`, t.nitNext && 'Nit next', t.bomb && 'Bomb next'].filter(Boolean).map(x => ` · <span class="xtra">${x}</span>`).join('');
@@ -737,10 +744,11 @@ function actHTML() {
     const others = t.seats.some((q, j) => j !== i && q && q.dealt && !q.folded && !q.allIn);
     const canRaise = maxTo > t.curBet && others;
     const pot = t.pot + t.seats.reduce((a, q) => a + (q ? q.bet : 0), 0);
-    const pre = f => Math.min(maxTo, Math.max(minTo, Math.round(t.curBet + f * (pot + toCall))));
+    const rnd = t.cfg.priv ? x => Math.round(x * 100) / 100 : Math.round; // private games bet in cents
+    const pre = f => Math.min(maxTo, Math.max(minTo, rnd(t.curBet + f * (pot + toCall))));
     right = `<div class="ctrls">
       ${canRaise ? `<div class="presets">${t.street === 'pre' && t.curBet <= t.cfg.bb ? `<button data-to="${Math.min(maxTo, 3 * t.cfg.bb)}">3 BB</button><button data-to="${Math.min(maxTo, 4 * t.cfg.bb)}">4 BB</button>` : `<button data-to="${pre(.5)}">½ pot</button><button data-to="${pre(.75)}">¾ pot</button>`}<button data-to="${pre(1)}">Pot</button><button data-to="${maxTo}">All in</button></div>
-      <div class="slide"><input type="range" id="raise" min="${minTo}" max="${maxTo}" step="1" value="${minTo}" aria-label="Raise amount"><output id="raiseOut">${chip(minTo)}</output></div>` : ''}
+      <div class="slide"><input type="range" id="raise" min="${minTo}" max="${maxTo}" step="${t.cfg.priv ? 0.01 : 1}" value="${minTo}" aria-label="Raise amount"><output id="raiseOut">${chip(minTo)}</output></div>` : ''}
       <div class="btns"><button class="cbtn ghost" data-act="fold">Fold</button>
         <button class="cbtn up" data-act="${toCall > 0 ? 'call' : 'check'}">${toCall > 0 ? (toCall >= s.stack ? 'Call all in' : 'Call ' + chip(toCall)) : 'Check'}</button>
         <button class="cbtn" data-act="raise" id="raiseBtn" ${canRaise ? '' : 'disabled'}>${minTo >= maxTo ? 'All in' : (t.curBet === 0 ? 'Bet ' : 'Raise ') + chip(minTo)}</button></div>
@@ -826,9 +834,20 @@ function practiceHTML() {
       <div><b>Nit game</b>${t.nit || t.nitNext ? `<small>${t.nit ? `${money(t.nit.amt)} each, ${t.nit.need.length} left` : `Next hand, ${money(t.nitNext.amt)} each`}</small><button class="cbtn ghost sm" data-hx="nit" data-x="0">${t.nit ? 'End' : 'Call off'}</button>`
         : `<select id="hNit">${NITS.map(x => `<option value="${x}" ${x === (+hostDraft.hNit || 5) ? 'selected' : ''}>${money(x * t.cfg.bb)} each</option>`).join('')}</select><button class="cbtn up sm" data-hx="nit">Next hand</button>`}</div>
     </div>
-    <label class="hl1">Blinds<select id="hBlinds2">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${a === t.cfg.sb && b === t.cfg.bb ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
+    ${t.cfg.priv ? `<div class="hx">
+      <div><b>Blinds</b><input class="num sm2" type="number" id="hSB2" min="0.01" step="0.01" inputmode="decimal" value="${esc(hostDraft.hSB2 || t.cfg.sb)}" aria-label="Small blind"><span class="sl">/</span><input class="num sm2" type="number" id="hBB2" min="0.01" step="0.01" inputmode="decimal" value="${esc(hostDraft.hBB2 || t.cfg.bb)}" aria-label="Big blind"><button class="cbtn up sm" data-pset="blinds">Set</button></div>
+      <div><b style="flex:1;display:grid">Stack<small style="white-space:normal">New seats + rebuys</small></b><input class="num" type="number" id="hStack2" min="10" max="10000" step="1" inputmode="numeric" value="${esc(hostDraft.hStack2 || t.cfg.priv)}" aria-label="Starting stack"><button class="cbtn up sm" data-pset="stack">Set</button></div></div>` : `<label class="hl1">Blinds<select id="hBlinds2">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${a === t.cfg.sb && b === t.cfg.bb ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>`}
     <div class="plist">${bots || '<p class="hint">No bots left. Add one to keep playing.</p>'}</div>
     <p class="hint">Changes apply next hand. Play money${S.me.guest ? ' only.' : ': nothing here touches your casino chips.'}</p></div>`;
+}
+/** private game: blinds + stack, typed (blinds in cents, stack in whole dollars) with quick picks */
+function privSetHTML(D) {
+  const sb = D.hSB || 0.25, bb = D.hBB || 0.5, st = D.hStack || 100, n = Math.floor(+st / Math.max(0.01, +bb));
+  return `    <div class="pvset"><div class="lab">Blinds</div><div class="qp">${PRIV_BLINDS.map(([a, b]) => `<button type="button" data-pqb="${a}/${b}" class="${+sb === a && +bb === b ? 'on' : ''}">${money(a).replace('.00', '')}/${money(b).replace('.00', '')}</button>`).join('')}</div>
+      <div class="hgrid"><label>Small blind $<input class="num" type="number" id="hSB" min="0.01" max="500" step="0.01" inputmode="decimal" value="${esc(sb)}"></label><label>Big blind $<input class="num" type="number" id="hBB" min="0.01" max="1000" step="0.01" inputmode="decimal" value="${esc(bb)}"></label></div>
+      <div class="lab">Starting stack</div><div class="qp">${PRIV_STACKS.map(v => `<button type="button" data-pqs="${v}" class="${+st === v ? 'on' : ''}">${money(v).replace('.00', '')}</button>`).join('')}</div>
+      <div class="hgrid"><label>Stack $ (10 to 10,000)<input class="num" type="number" id="hStack" min="10" max="10000" step="1" inputmode="numeric" value="${esc(st)}"></label><label style="align-self:end;font-size:11px">${n > 0 ? `= ${n} big blinds. Every rebuy is the same.` : ''}</label></div></div>
+`;
 }
 function hostHTML() {
   const t = T();
@@ -838,8 +857,8 @@ function hostHTML() {
   const priv = S.me.staff && D.hPriv;
   if (!t.open) return `<div class="panel host"><h2 class="p">Host controls</h2>
 ${S.me.staff ? `    <div class="modes"><button type="button" data-mode="" class="${priv ? '' : 'on'}"><b>Casino chips</b>Buy in with your own chips. What you leave with is yours.</button><button type="button" data-mode="1" class="${priv ? 'on' : ''}"><b>Private game</b>Everyone gets a stack. Casino chips never move. Ledger at the end.</button></div>
-` : ''}    <div class="hgrid"><label>Blinds<select id="hBlinds">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${(D.hBlinds || `${t.cfg.sb}/${t.cfg.bb}`) === `${a}/${b}` ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
-${priv ? `      <label>Starting stack<select id="hStack">${opts(PRIV_STACKS, D.hStack || 100, money)}</select></label>` : `      <label>Min buy-in<select id="hMin">${opts(MIN_BUYS, D.hMin || t.cfg.min, money)}</select></label>
+` : ''}${priv ? privSetHTML(D) : ''}    <div class="hgrid">${priv ? '' : `<label>Blinds<select id="hBlinds">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${(D.hBlinds || `${t.cfg.sb}/${t.cfg.bb}`) === `${a}/${b}` ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>`}
+${priv ? '' : `      <label>Min buy-in<select id="hMin">${opts(MIN_BUYS, D.hMin || t.cfg.min, money)}</select></label>
       <label>Max buy-in<select id="hMax">${opts(MAX_BUYS, D.hMax || t.cfg.max, money)}</select></label>`}
       <label>Turn timer<select id="hTurn">${opts(TURNS, D.hTurn || t.cfg.turn, v => v + ' sec')}</select></label></div>
     <div class="hgrid"><label>1st hand bomb<select id="hBombO"><option value="0">No</option>${BOMBS.map(x => `<option value="${x}" ${String(x) === D.hBombO ? 'selected' : ''}>${x} BB each</option>`).join('')}</select></label>
@@ -863,7 +882,9 @@ ${S.me.staff && !t.cfg.priv ? `      <div><b style="flex:1;display:grid">Free se
       <div><b>Nit game</b>${t.nit || t.nitNext ? `<small>${t.nit ? `${money(t.nit.amt)} each, ${t.nit.need.length} left` : `Next hand, ${money(t.nitNext.amt)} each`}</small><button class="cbtn ghost sm" data-hx="nit" data-x="0">${t.nit ? 'End' : 'Call off'}</button>`
         : `<select id="hNit">${NITS.map(x => `<option value="${x}" ${x === (+hostDraft.hNit || 5) ? 'selected' : ''}>${money(x * t.cfg.bb)} each</option>`).join('')}</select><button class="cbtn up sm" data-hx="nit">Next hand</button>`}</div>
     </div>
-    <label class="hl1">Blinds<select id="hBlinds2">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${a === t.cfg.sb && b === t.cfg.bb ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>
+    ${t.cfg.priv ? `<div class="hx">
+      <div><b>Blinds</b><input class="num sm2" type="number" id="hSB2" min="0.01" step="0.01" inputmode="decimal" value="${esc(hostDraft.hSB2 || t.cfg.sb)}" aria-label="Small blind"><span class="sl">/</span><input class="num sm2" type="number" id="hBB2" min="0.01" step="0.01" inputmode="decimal" value="${esc(hostDraft.hBB2 || t.cfg.bb)}" aria-label="Big blind"><button class="cbtn up sm" data-pset="blinds">Set</button></div>
+      <div><b style="flex:1;display:grid">Stack<small style="white-space:normal">New seats + rebuys</small></b><input class="num" type="number" id="hStack2" min="10" max="10000" step="1" inputmode="numeric" value="${esc(hostDraft.hStack2 || t.cfg.priv)}" aria-label="Starting stack"><button class="cbtn up sm" data-pset="stack">Set</button></div></div>` : `<label class="hl1">Blinds<select id="hBlinds2">${STAKES.map(([a, b]) => `<option value="${a}/${b}" ${a === t.cfg.sb && b === t.cfg.bb ? 'selected' : ''}>${money(a)}/${money(b)}</option>`).join('')}</select></label>`}
     <div class="plist">${people || '<p class="hint">Nobody is sitting down yet.</p>'}</div>
     <p class="hint">Changes apply next hand. ${t.cfg.priv ? 'Closing ends the game and shows everyone the final ledger.' : 'Closing cashes everyone out.'}</p></div>`;
 }
@@ -989,7 +1010,7 @@ function fxAfter(t) {
         if (el < 650) { const c = document.createElement('div'); c.className = 'potfly'; c.innerHTML = '<span class="pchip"></span><span class="pchip"></span><span class="pchip"></span>'; c.style.left = src.x + 'px'; c.style.top = src.y + 'px'; felt.appendChild(c);
           play(c, [{ transform: 'translate(-50%,-50%) scale(1.2)', opacity: 1 }, { transform: `translate(calc(-50% + ${p.x - src.x}px), calc(-50% + ${p.y - src.y}px)) scale(.8)`, opacity: .9 }], 600, winFx.start, { easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).finished.then(() => c.remove()).catch(() => {}); }
         const sk = st.querySelector('.sk'), from = winFx.from[s.id], to = s.stack; if (!sk || from === undefined || from === to) return;
-        const tick = () => { const q = Math.min(1, Math.max(0, (nowMs() - winFx.start - 600) / 650)); if (!sk.isConnected) return; sk.textContent = chip(Math.round(from + (to - from) * q)); if (q < 1) requestAnimationFrame(tick); };
+        const tick = () => { const q = Math.min(1, Math.max(0, (nowMs() - winFx.start - 600) / 650)); if (!sk.isConnected) return; sk.textContent = chip(Math.round((from + (to - from) * q) * 100) / 100); if (q < 1) requestAnimationFrame(tick); };
         tick(); });
     }
   }
@@ -1007,7 +1028,7 @@ const snap = t => ({ hid: t.hid, board: t.board.slice(), res: !!t.res, pot: t.po
 function render() {
   clearTimeout(fxT);
   const raw = S && S.table; disp = raw && raw.open ? holdView(raw) : null;
-  const ae = document.activeElement, keepId = ae && (ae.id === 'hGift' || ae.id === 'hGiftO') ? ae.id : ''; // typing an amount survives table updates
+  const ae = document.activeElement, keepId = ae && ['hGift', 'hGiftO', 'hSB', 'hBB', 'hStack', 'hSB2', 'hBB2', 'hStack2'].includes(ae.id) ? ae.id : ''; // typing an amount survives table updates
   draw(); if (disp) markDim(disp); fitTable();
   if (keepId) { const el = $('#' + keepId); if (el) { el.focus(); try { const v = el.value; el.value = ''; el.value = v; } catch (e) {} } }
   if (disp) { sounds(disp); fxAfter(disp); } else { prevView = null; sndPrev = null; }
@@ -1080,7 +1101,7 @@ function draw() {
     const L = t.lastLed, ledCard = L && L.rows && L.rows.length ? `<div class="tcard led"><h3>Last private game</h3><p>${money(L.sb)}/${money(L.bb)} · ${L.hands} hand${L.hands === 1 ? '' : 's'} · ${money(L.stack)} stacks${L.host ? ` · hosted by ${esc(L.host)}` : ''} · closed ${new Date(L.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p><div class="ledwrap">${ledgerTable(L.rows, false)}</div><div><button class="cbtn ghost sm" data-copyled>Copy ledger</button></div></div>` : '';
     v.innerHTML = `<div class="lobby"><div style="display:grid;gap:16px">${ledCard}<div class="tcard"><h3>The room is closed</h3><p>Anyone in the Poker Club Discord can open it${S.me.host ? ' (Host controls, right here)' : ''}, and it gets posted in #the-table. You have ${money(S.me.bal)} in casino chips.</p><div><button class="cbtn ghost sm" data-hh="open">My hands</button></div></div>
       <div class="tcard prac"><h3>Practice vs bots</h3><p>Start your own table against bots any time. Play money, so your chips stay put.</p><a class="cbtn up sm" href="/poker?bots=1">Start a practice table</a></div></div>
-      <div class="side">${hostHTML()}<div class="panel"><h2 class="g">How it works</h2>${rulesHTML(S.me.staff && hostDraft.hPriv ? { ...t.cfg, priv: +(hostDraft.hStack || 100) } : { ...t.cfg, priv: 0 })}</div></div></div>`;
+      <div class="side">${hostHTML()}<div class="panel"><h2 class="g">How it works</h2>${rulesHTML(S.me.staff && hostDraft.hPriv ? { ...t.cfg, sb: +(hostDraft.hSB || 0.25), bb: +(hostDraft.hBB || 0.5), priv: +(hostDraft.hStack || 100) } : { ...t.cfg, priv: 0 })}</div></div></div>`;
     return;
   }
   const i = mySeat(), s = i >= 0 ? t.seats[i] : null;
@@ -1272,6 +1293,10 @@ document.addEventListener('click', e => {
   if (b.dataset.seatout !== undefined) return send({ a: 'seatout', seat: +b.dataset.seatout, on: !!b.dataset.on });
   if (b.dataset.plvl) { hostDraft.pLvl = b.dataset.plvl; return render(); }
   if (b.dataset.mode !== undefined) { hostDraft.hPriv = !!b.dataset.mode; return render(); }
+  if (b.dataset.pqb) { [hostDraft.hSB, hostDraft.hBB] = b.dataset.pqb.split('/'); return render(); }
+  if (b.dataset.pqs) { hostDraft.hStack = b.dataset.pqs; return render(); }
+  if (b.dataset.pset === 'blinds') { const sb = +$('#hSB2').value, bb = +$('#hBB2').value; delete hostDraft.hSB2; delete hostDraft.hBB2; return send({ a: 'blinds', sb, bb }); }
+  if (b.dataset.pset === 'stack') { const x = +$('#hStack2').value; delete hostDraft.hStack2; return send({ a: 'pstack', x }); }
   if (b.hasAttribute('data-copyled')) { const L = T().lastLed; if (L) navigator.clipboard.writeText(ledgerCopy(L)).then(() => toast('Ledger copied.'), () => toast("Couldn't copy. Select the table instead.", true)); return; }
   if (b.hasAttribute('data-popen')) { const [sb, bb] = $('#pBlinds').value.split('/').map(Number); return send({ a: 'open', cfg: { sb, bb, stack: +$('#pStack').value, bots: +$('#pBots').value, turn: +$('#pTurn').value, level: hostDraft.pLvl || 'mixed' } }); }
   if (b.dataset.botrm !== undefined) return send({ a: 'bot', on: false, seat: +b.dataset.botrm });
@@ -1279,12 +1304,13 @@ document.addEventListener('click', e => {
   if (hx === 'straddle' || hx === 'bot') return send({ a: hx, on: !!b.dataset.on });
   if (hx) return send({ a: hx, x: b.dataset.x !== undefined ? +b.dataset.x : +$(hx === 'bomb' ? '#hBomb' : hx === 'gift' ? '#hGift' : '#hNit').value });
   const h = b.dataset.host;
-  if (h === 'open') { const [sb, bb] = $('#hBlinds').value.split('/').map(Number), pv = $('#hStack'); return send({ a: 'open', post: $('#hPost').checked, cfg: { sb, bb, priv: pv ? +pv.value : 0, min: pv ? 0 : +$('#hMin').value, max: pv ? 0 : +$('#hMax').value, turn: +$('#hTurn').value, straddle: $('#hStrO').checked, bomb: +$('#hBombO').value, nit: +$('#hNitO').value, gift: $('#hGiftO') ? +$('#hGiftO').value || 0 : 0 } }); }
+  if (h === 'open') { const pv = $('#hStack'), [sb, bb] = pv ? [+$('#hSB').value, +$('#hBB').value] : $('#hBlinds').value.split('/').map(Number); return send({ a: 'open', post: $('#hPost').checked, cfg: { sb, bb, priv: pv ? +pv.value : 0, min: pv ? 0 : +$('#hMin').value, max: pv ? 0 : +$('#hMax').value, turn: +$('#hTurn').value, straddle: $('#hStrO').checked, bomb: +$('#hBombO').value, nit: +$('#hNitO').value, gift: $('#hGiftO') ? +$('#hGiftO').value || 0 : 0 } }); }
   if (h) return send({ a: h });
 });
 document.addEventListener('change', e => { if (e.target.id === 'hhSess') return hhOpen(+e.target.value); });
 document.addEventListener('change', e => { const id = e.target.id; if (['hBlinds', 'hMin', 'hMax', 'hStack', 'hTurn', 'hBomb', 'hNit', 'hBombO', 'hNitO', 'hGiftO', 'hGift', 'pBots', 'pBlinds', 'pStack', 'pTurn'].includes(id)) hostDraft[id] = e.target.value; if (id === 'pStack') render(); if (id === 'pLevel2') send({ a: 'level', x: e.target.value }); if (id === 'hPost' || id === 'hStrO') hostDraft[id] = e.target.checked; if (e.target.id === 'hBlinds2') { const [sb, bb] = e.target.value.split('/').map(Number); send({ a: 'blinds', sb, bb }); } });
-document.addEventListener('input', e => { if (e.target.id === 'hGift' || e.target.id === 'hGiftO') hostDraft[e.target.id] = e.target.value; });
+document.addEventListener('input', e => { const id = e.target.id; if (['hGift', 'hGiftO', 'hSB2', 'hBB2', 'hStack2'].includes(id)) hostDraft[id] = e.target.value; if (['hSB', 'hBB', 'hStack'].includes(id)) { hostDraft[id] = e.target.value; clearTimeout(pvT); pvT = setTimeout(render, 600); } });
+let pvT = 0; // the open form's quick-pick highlight + "= N big blinds" catch up after you stop typing
 document.addEventListener('submit', e => { if (e.target.id === 'sayF') { e.preventDefault(); const i = $('#sayIn'); say(i.value); i.value = ''; } });
 // a hidden tab doesn't poll (saves Redis commands, Nov 25 2026); coming back fetches the table at once
 document.addEventListener('visibilitychange', () => { if (!document.hidden) api().catch(() => {}); });
