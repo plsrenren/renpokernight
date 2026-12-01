@@ -16,6 +16,7 @@
 // (feedCmds: casino feed, house, rakeback, jackpot, accolades), null for a plain refund.
 // Timers: deadlines in the table (s.dl, T.deadline, T.nextAt); browsers send "tick" when one has passed (same as the poker room).
 import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, betRows as bjRows, styleStats } from './_blackjack.js';
+import { featuredGame } from './_featured.js';
 import { settle as uthSettle, best, CAT, MAX_ANTE, MAX_TRIPS, betRows as uthRows } from './_uth.js';
 
 export const SEATS = 5;
@@ -293,6 +294,7 @@ export function publicView(T, now) {
     pause: !!T.pause, closing: !!T.closing, street: T.street, board: T.board || [], dealer, dealerHand: show ? T.dealerHand || '' : '',
     dealerTotal: T.game !== 'uth' && T.dealer.length ? (show ? total(T.dealer).t : null) : null, log: T.log, now, v: T.v,
     sideMax: sideMax(T), betMax: betMax(T),
+    fg: Object.keys(FEED).find(k => FEED[k] === featuredGame(now)) || null, // this week's Game of the Week, if it's a live game (date math, no Redis)
     seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false,
       ...(s.g ? T.game === 'uth' ? { play: s.g.play, folded: s.g.folded, cards: show && !s.g.folded ? s.g.me : ['XX', 'XX'], dec: !!s.dec }
         : { hands: s.g.hands.map(h => ({ cards: h.cards, bet: h.bet, free: h.free || 0, done: !!h.done, doubled: !!h.doubled, res: h.res || null, t: total(h.cards).t, soft: total(h.cards).soft })), active: s.g.active } : {}) })

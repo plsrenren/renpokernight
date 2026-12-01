@@ -88,6 +88,9 @@ select { background: var(--panel2); color: var(--fg); border: 0; padding: 8px 8p
 .live { font: 600 11px var(--mono); background: var(--panel2); color: var(--muted); padding: 2px 6px; }
 .live.on { background: var(--pink); color: #fff; }
 .tbar .gm { font: 400 22px/1 var(--title); letter-spacing: .06em; color: var(--ink); background: var(--gc); padding: 5px 18px 2px 10px; clip-path: polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%); }
+.tbar .fw { font: 400 15px/1 var(--title); letter-spacing: .1em; color: var(--gc); border: 1.5px solid var(--gc); padding: 4px 8px 2px; white-space: nowrap; }
+/* Game of the Week (api/_featured.js): tag in the bar + on the game card */
+.gcard .gwk { font: 400 12px/1 var(--title); letter-spacing: .1em; color: var(--ink); background: var(--gc); padding: 4px 8px 2px 6px; clip-path: polygon(0 0,100% 0,calc(100% - 5px) 100%,0 100%); justify-self: start; }
 .tbar .r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .tbtn { font: 400 15px var(--title); letter-spacing: .1em; background: var(--panel2); padding: 5px 12px 3px; }
 .tbtn.on { background: var(--gold); color: var(--ink); }
@@ -295,11 +298,11 @@ const DISCORD_SVG = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><pa
 const GAMES = { bj: 'Blackjack', fb: 'Free Bet Blackjack', uth: "Ultimate Texas Hold'em" }, SHORT = { bj: 'Blackjack', fb: 'Free Bet', uth: 'UTH' };
 const CARD_MS = 650;
 const GFAN = { bj: ['AS', 'KH'], fb: ['9D', '9C'], uth: ['AH', 'KH'] };
-let oGame = 'bj';
+let oGame = null; // the open form's pick; starts on this week's Game of the Week when it's a live game
 /** the game picker: a card per game, cur = picked one; small = host panel version; off = not clickable right now */
 const gameCards = (cur, small, off) => `<div class="gpick${small ? ' sm' : ''}" role="radiogroup" aria-label="Game">${Object.keys(GAMES).map(k =>
   `<button type="button" class="gcard g-${k}${k === cur ? ' on' : ''}" data-g="${k}" role="radio" aria-checked="${k === cur}"${off ? ' disabled' : ''}>
-    <span class="gfan">${GFAN[k].map(c => K.card(c)).join('')}</span><b>${small ? SHORT[k] : GAMES[k]}</b><small>${RULES[k]}</small></button>`).join('')}</div>`;
+    <span class="gfan">${GFAN[k].map(c => K.card(c)).join('')}</span><b>${small ? SHORT[k] : GAMES[k]}</b><small>${RULES[k]}</small>${(T() || {}).fg === k ? `<span class="gwk">★ ${small ? 'THIS WEEK' : 'GAME OF THE WEEK'}</span>` : ''}</button>`).join('')}</div>`;
 const RULES = { bj: 'Blackjack pays 3 to 2 · dealer stands on 17', fb: 'Free doubles 9–11 · free splits · dealer 22 pushes', uth: 'Dealer needs a pair to open the ante' };
 const API = window.LIVE_API || '/api/live';
 
@@ -466,6 +469,7 @@ function renderMe() {
   if (S.me && window.SB) window.SB.bal(S.me.bal);
 }
 function closedHTML() {
+  if (!oGame) oGame = (T() || {}).fg || 'bj';
   const signIn = `<a class="dbtn" href="/api/login?to=live">${DISCORD_SVG}Sign in with Discord</a>`;
   const opt = (arr, cur, f) => arr.map(x => `<option value="${x}"${x == cur ? ' selected' : ''}>${f ? f(x) : x}</option>`).join('');
   return `<section class="panel"><h2>No table open</h2>
@@ -489,7 +493,7 @@ function bindClosed() {
 function barHTML(t) {
   const me = S.me, seated = mySeat() >= 0;
   const max = t.betMax;
-  return `<div class="tbar"><span class="live${liveOn ? ' on' : ''}" id="live">${liveOn ? 'LIVE' : S.ably ? 'SYNCING' : 'LIVE'}</span><span class="gm g-${t.game}">${GAMES[t.game]}</span><span>${t.game === 'uth' ? 'Ante ' : ''}$${t.cfg.min}–$${max} · hosted by ${esc(t.host ? t.host.name : '…')}${t.pause ? ' · <b style="color:var(--gold)">paused</b>' : ''}${t.closing ? ' · <b style="color:var(--pink)">closing after this round</b>' : ''}</span>
+  return `<div class="tbar"><span class="live${liveOn ? ' on' : ''}" id="live">${liveOn ? 'LIVE' : S.ably ? 'SYNCING' : 'LIVE'}</span><span class="gm g-${t.game}">${GAMES[t.game]}</span>${t.fg === t.game ? `<span class="fw g-${t.game}" title="Losing hands put 4% in the jackpot, and every hand counts in the Headliner race">★ GAME OF THE WEEK</span>` : ''}<span>${t.game === 'uth' ? 'Ante ' : ''}$${t.cfg.min}–$${max} · hosted by ${esc(t.host ? t.host.name : '…')}${t.pause ? ' · <b style="color:var(--gold)">paused</b>' : ''}${t.closing ? ' · <b style="color:var(--pink)">closing after this round</b>' : ''}</span>
     <span class="r">${K.sndButton()}${me && me.host ? `<button class="tbtn${drop ? ' on' : ''}" id="hostBtn">Host</button>` : ''}${seated ? '<button class="tbtn" id="leaveBtn">Leave seat</button>' : ''}</span>
     ${drop && me && me.host ? hostHTML(t) : ''}</div>`;
 }
