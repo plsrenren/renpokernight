@@ -15,7 +15,7 @@
 // https://www.thepoker.study/api/login (and the old https://renpokernight.vercel.app/api/login) added there. The app's client ID is looked up with DISCORD_BOT_TOKEN.
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { buffReads, buffView } from './_buffs.js';
-import { kv, jpSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, weekKey, rakeFor, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
+import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, weekKey, rakeFor, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
 import { teamView } from './_team.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
 import { playHand } from './_baccarat.js';
@@ -29,7 +29,7 @@ import { liveWeb, liveSummary } from './_live.js';
 import { meWeb } from './_me.js';
 import { nextAccolade } from './_accolades.js';
 import { trophyWeb } from './_trophy.js';
-import { featuredView, raceReads } from './_featured.js';
+import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
 import { rouletteWeb } from './_roulette.js';
 
 const DAYS30 = 30 * 24 * 3600;
@@ -130,12 +130,12 @@ async function fixNames(names, sn) {
 
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, gwNet, gwN, gwPk, bfRaw, rsRaw, acN, acOwn] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, gwNet, gwN, gwPk, bfRaw, rsRaw, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ...raceReads(), ...(me ? [...buffReads(me.id), ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id]] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ...raceReads(), ...(me ? [...buffReads(me.id), ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh);
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -145,7 +145,8 @@ async function state(me, sheet) {
     open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null) };
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
-    body.featured = featuredView(gwNet, gwN, gwPk, id => sn[id] || nm[id] || 'Someone', me ? me.id : null); }
+    body.featured = featuredView(gwNet, gwN, gwPk, id => sn[id] || nm[id] || 'Someone', me ? me.id : null);
+    if (me) body.featured.punch = punchView(pcN, pcRaw); } // your punch card (see PUNCH in _featured.js)
   // the quarter lottery panel (needs the sheet; left out if it can't be read)
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
@@ -178,11 +179,16 @@ const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'bac', 'ro-open', '
 async function gameAct(req, me) {
   let a = ''; try { a = (await req.clone().json()).a; } catch (e) {}
   if (!GAME_ACTS.has(a)) return act(req, me);
-  const wins = [], jpRead = kv(['HMGET', 'jp', 'wins', 'lastId', 'lastName', 'lastWin', 'lastAt', 'lastGame']).catch(() => null);
-  const res = await jpSink.run(wins, () => act(req, me));
+  const wins = [], punches = [], jpRead = kv(['HMGET', 'jp', 'wins', 'lastId', 'lastName', 'lastWin', 'lastAt', 'lastGame']).catch(() => null);
+  const res = await punchSink.run(punches, () => jpSink.run(wins, () => act(req, me)));
   const h = ((await jpRead) || [])[0], mine = wins.find(w => w.id === me.id);
-  if ((!h && !wins.length) || res.status !== 200) return res;
+  if (res.status !== 200) return res;
   let body; try { body = await res.clone().json(); } catch (e) { return res; }
+  // punch card (see PUNCH in _featured.js): a hole this hand punched comes back as { punch: [{ n, prize }] }; the chips are already paid
+  const myPunch = punches.filter(p => p.id === me.id).map(p => ({ n: p.n, prize: p.prize }));
+  if (myPunch.length && !mine) { body.punch = myPunch; const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } // rare: 4 a week at most
+  else if (myPunch.length) body.punch = myPunch;
+  if (!h && !wins.length) return myPunch.length ? out(body) : res;
   const w = wins[wins.length - 1];
   body.jp = w ? { wins: (h ? +h[0] || 0 : 0) + 1, last: { id: w.id, name: w.name, win: w.win, at: Date.now(), game: w.game } }
     : { wins: +h[0] || 0, last: h[1] ? { id: h[1], name: h[2], win: +h[3], at: +h[4], game: h[5] } : null };
@@ -201,6 +207,7 @@ async function act(req, me) {
   switch (b.a) {
     case 'logout': { const h = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); h.append('Set-Cookie', cookie('cas', '', 0)); h.append('Set-Cookie', marker(false));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h }); }
+    case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {
       await sweepDuels().catch(e => console.error('duel sweep', e)); // refunds rock paper scissors duels stuck for 30+ min
       const r = await claimDaily(who);
