@@ -196,7 +196,7 @@ poker-dashboard/
                        TEAM.minBet $50+ gets $25 (new chips, not in the books); players up $50+ = the TEAM POT (Nov 30 2026, Renato's pick, replaced a flat +$25; mockup https://claude.ai/artifact/J4hAkxurRaGvhxbnmMMF6T): $10 per $50+ player + 1% of all bets, max $50 per $50+ player, split by bets, max $100 each (potFrom/potShares in _team.js; shown on the lobby card under Everyone with your share, /house, Monday post; books line 'team bonus', not part of the score), Bust the House
                        title (ac:n bust), streak in tm hash, 3+ weeks in a row = Bank Run overall bar (ac:n bust3); one #casino post either way. /house embed = this week by game.
                        jackpot: _jackpot.js (Nov 22 2026, Renato picked the "mystery drop" only, no rare-hand triggers): JP = 2% of every hand the house wins
-                       (jackpotCmds, appended by feedCmds for HOUSE_GAMES, one Lua EVAL per losing hand) goes into Redis hash jp; a secret drop point between the
+                       (jackpotCmds, appended by feedCmds for HOUSE_GAMES, one Lua EVAL per losing hand) goes into Redis hash jp; a secret drop point (leaning late: dropRandom, "gentle lean" Dec 2 2026, avg ~$1,375) between the
                        $500 seed and the $2,000 cap (jp.drop, never sent anywhere) is picked after each win; the losing hand ($5+ bet) that pushes the pot past it
                        wins it all, pot restarts at the seed. Seeds are NEW chips (Renato's call). /house shows 'jackpot' (slices) and 'jackpot seed' lines; wins don't
                        touch rakeback or accolade counts. Wins go to jp:news; afterJackpot() (after every bot/site answer + after roulette spins) posts them in

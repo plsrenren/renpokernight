@@ -1,6 +1,8 @@
 // Casino jackpot (Nov 2026): one "mystery drop" pot shared by the house games (blackjack, free bet, UTH, baccarat, roulette).
 // - Every hand (spin) the house wins puts JP.cut of what it won into the pot. A hand the house loses takes nothing out.
-// - After each win the server picks a secret drop point at random between JP.seed and JP.cap. The losing hand that pushes the
+// - After each win the server picks a secret drop point at random between JP.seed and JP.cap, leaning toward the cap ("gentle
+//   lean", Dec 2 2026, Renato's pick: half the time every amount is equally likely, half the time higher amounts are more
+//   likely, so a hit before $600 is ~1 in 28 instead of 1 in 15; average drop ~$1,375). See dropRandom. The losing hand that pushes the
 //   pot past it wins the whole pot (it needs a bet of JP.minBet or more), then the pot restarts at JP.seed with a new secret point.
 //   So it always pays by JP.cap. The drop point never leaves Redis.
 // - The seed is new chips; the slices come out of the house's winnings. Both show on /house as their own lines
@@ -40,13 +42,20 @@ redis.call('LPUSH', KEYS[3], e) redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[11
 redis.call('LPUSH', KEYS[6], e) redis.call('LTRIM', KEYS[6], 0, 19)
 return tostring(win)`;
 
+/** 0-1 position of the next drop point between seed and cap. Gentle lean: a coin flip picks an even draw (u) or a late-leaning
+ *  one (sqrt u, chance of landing below t is t^2), so the chance of dropping by t is (t + t^2) / 2. */
+export function dropRandom() {
+  const u = randomInt(1e6) / 1e6;
+  return randomInt(2) ? u : Math.sqrt(u);
+}
+
 /** The pot command for one finished house hand (net = the player's result, wager = what they bet). [] if the house didn't win it. */
 export function jackpotCmds(me, game, net, wager) {
   if (!me || !me.id || !(net < 0)) return [];
   // Game of the Week hands put in GOTW.cut (4%) instead of JP.cut (see _featured.js)
   const feat = game === featuredGame(), slice = Math.round(-net * (feat ? GOTW.cut : JP.cut) * 100) / 100, wk = weekKey();
   return [['EVAL', JACKPOT, 8, 'jp', 'bj:bal', 'cas:feed', 'hs:wk:' + wk, 'hs:all', 'jp:news', 'ac:n:' + me.id, 'ac:dirty',
-    me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, randomInt(1e6) / 1e6, me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0]];
+    me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, dropRandom(), me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0]];
 }
 
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
