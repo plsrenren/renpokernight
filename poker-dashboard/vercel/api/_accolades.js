@@ -20,6 +20,7 @@ import { ACC, ITEMS, accItem } from '../loot.js';
 
 /** how much of each thing unlocks what */
 export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 25, nights100: 100, bounty: 100, boughtIn: 1000, monster: 300, missed: 5,
+  wins10: 10, moonshot: 5, phoenix: 3, angel: 3000, untouchable: 5, podreg: 4,
   duelist: 10, gun: 50, nemesis: 10, whale: 10000, stacked: 5000, bigstack: 10000, mountain: 25000,
   packrat: 25, epic: 10, coll: 50, clockedin: 30, hands: 250, cardshark: 1000, natural: 25, regular: 4,
   hotstreak: 3, iron: 10, run: 5, heavy: 1000,
@@ -28,7 +29,7 @@ export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 
 /** Got the Milk only counts nights from here on (Renato: not for the past; the count started 4 nights before launch) */
 export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
-export const POKER_SET = 'bars';
+export const POKER_SET = 'upgrades';
 /** the first casino week with weekly totals (the house books started then) */
 export const FIRST_WEEK = Date.UTC(2026, 10, 16, 16);
 const WEEK = 7 * 864e5, DAY_KEEP = 400 * 86400;
@@ -244,9 +245,10 @@ export function pokerFrom(rows) {
   const qRows = {}; rows.forEach(r => (qRows[r.quarter] ||= []).push(r));
   const qNet = q => { const t = {}; (qRows[q] || []).forEach(r => { t[r.player] = (t[r.player] || 0) + r.net; }); return t; };
   const qs = Object.keys(qRows).sort((a, b) => qKey(a) - qKey(b));
+  const podN = {};   // Podium Regular: 2nd/3rd in NEED.podreg finished quarters
   for (const q of finished) {
     const tot = qNet(q), ranked = Object.entries(tot).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    ranked.slice(1, 3).forEach(([p, v]) => { if (v > 0.004) add(p, 'podium'); });
+    ranked.slice(1, 3).forEach(([p, v]) => { if (v > 0.004) { add(p, 'podium'); podN[p] = (podN[p] || 0) + 1; } });
     const best = Math.max(...qRows[q].map(r => r.net));
     if (best > 0.004) qRows[q].filter(r => r.net === best).forEach(r => add(r.player, 'reel'));
     const prev = qs[qs.indexOf(q) - 1];
@@ -256,6 +258,7 @@ export function pokerFrom(rows) {
       jumps.filter(j => j[1] === top).forEach(([p]) => add(p, 'glow'));
     }
   }
+  for (const [p, n] of Object.entries(podN)) if (n >= NEED.podreg) add(p, 'podreg');
   for (const [p, g] of Object.entries(byPlayer)) {
     const won = g.filter(r => place[r.night][p] === 1), tw = won.filter(r => r.type === 'Tournament').length, cw = won.length - tw;
     if (won.length >= 1) add(p, 'firstblood');
@@ -266,6 +269,9 @@ export function pokerFrom(rows) {
     if (tw && cw) add(p, 'switchhitter');
     if (won.some(r => r.buys >= 2)) add(p, 'comebackkid');
     if (won.some(r => r.type === 'Tournament' && r.buys <= 1)) add(p, 'wiretowire');
+    if (won.length >= NEED.wins10) add(p, 'bloodbath');
+    if (won.filter(r => r.buys >= 2).length >= NEED.phoenix) add(p, 'phoenix');
+    if (won.filter(r => r.type === 'Tournament' && r.buys <= 1).length >= NEED.untouchable) add(p, 'untouchable');
     if (g.filter(r => place[r.night][p] === 2).length >= NEED.seconds) add(p, 'bubble');
     const played = new Set(g.map(r => r.night));
     if (played.size >= NEED.nights25) add(p, 'usualsuspect');
@@ -273,8 +279,10 @@ export function pokerFrom(rows) {
     if (finished.some(q => [...qNights[q]].every(n => played.has(n)))) add(p, 'perfect');
     if (g.reduce((t, r) => t + (r.pko || 0), 0) >= NEED.bounty) add(p, 'headhunter');
     if (g.reduce((t, r) => t + (r.cin || 0), 0) >= NEED.boughtIn) add(p, 'sponsor');
+    if (g.reduce((t, r) => t + (r.cin || 0), 0) >= NEED.angel) add(p, 'angel');
     if (g.some(r => r.net >= NEED.monster)) add(p, 'monster');
     if (g.some(r => r.type !== 'Tournament' && r.cin > 0 && r.cout >= 2 * r.cin)) add(p, 'doubleup');
+    if (g.some(r => r.type !== 'Tournament' && r.cin > 0 && r.cout >= NEED.moonshot * r.cin)) add(p, 'moonshot');
     // Hot Streak: up on 3 nights they played in a row (their own nights, like the Heater role)
     for (let k = NEED.hotstreak - 1; k < g.length; k++) if (g.slice(k - NEED.hotstreak + 1, k + 1).every(r => r.net > 0.004)) { add(p, 'hotstreak'); break; }
     // Ironman: 10 nights in a row without missing one (every night on the sheet counts, cash and tournament)
