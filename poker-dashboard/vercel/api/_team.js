@@ -1,7 +1,8 @@
 // Players vs the house, as a team (Nov 27 2026, Renato's picks; mockup https://claude.ai/artifact/JnoJa7rYN4sh8ipxhhvA2U).
 // The score for a casino week (Monday 16:00 UTC on) = what everyone together won or lost against the house:
 //   the house games (blackjack, free bet, madness, UTH, baccarat, roulette) + what the house hands back through
-//   rakeback and the jackpot (slices + seeds). Poker free seats and /beg are left out (Renato's call).
+//   rakeback and jackpot wins ('jackpot paid', counted the week someone wins it;
+//   slices + seeds were counted until Dec 2 2026, Renato's pick: only chips a player actually got count). Poker free seats and /beg are left out (Renato's call).
 // Rakeback only lands in the books the Wednesday after the week, so until then the rakeback owed is counted instead
 // (the score doesn't jump when it's paid, and Monday's settle counts it even though it isn't paid yet).
 // Shown on the casino lobby (Vs the house card: everyone + you), on the public /house in #casino, and settled on
@@ -18,7 +19,7 @@
 import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const TEAM = { perks: ['rakeback', 'jackpot', 'jackpot seed', 'punch card'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
+export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
   pot: { seedPer: 10, rate: 0.01, capPer: 50, maxEach: 100, minWin: 50 } };
 const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
@@ -44,7 +45,7 @@ export function teamLines(hsRaw, owed = 0) {
   for (const k of HOUSE_GAMES) if (+h[k]) out.push({ k, players: r2(-h[k]) });
   const rake = +h.rakeback ? -h.rakeback : owed;
   if (rake) out.push({ k: 'rakeback', players: r2(rake), owed: !(+h.rakeback) });
-  const jp = -(+h.jackpot || 0) - (+h['jackpot seed'] || 0);
+  const jp = -(+h['jackpot paid'] || 0);
   if (jp) out.push({ k: 'jackpot', players: r2(jp) });
   if (+h['punch card']) out.push({ k: 'punch card', players: r2(-h['punch card']) });
   return out;
