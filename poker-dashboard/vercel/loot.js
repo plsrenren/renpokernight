@@ -263,6 +263,13 @@ export const ACC = [
   { k: 'switchhitter', slot: 'Title', name: 'Switch Hitter', why: 'Won cash and a tourney', need: 'win at least one cash night and one tournament', poker: 1 },
   { k: 'gotmilk', slot: 'Title', name: 'Got the Milk', why: 'Back from the store', need: 'play again after missing 5+ nights in a row (only nights from Sep 19, 2026 count, so nobody gets it for the past)', poker: 1 },
   { k: 'doubleup', slot: 'Title', name: 'Double Up', why: 'Doubled up at cash', need: 'cash out at least double your Cash_In on a cash night', poker: 1 },
+  // upgraded versions of the most-owned poker titles (Dec 2 2026, Renato: set past everyone's best so nobody has them at launch,
+  // except Moonshot at 5x, his call; Kurt + Renato already qualify and get it quietly)
+  { k: 'bloodbath', slot: 'Title', name: 'Bloodbath', why: 'Won 10 nights', need: 'win 10 nights (1st place)', poker: 1 },
+  { k: 'moonshot', slot: 'Title', name: 'Moonshot', why: 'Cashed out 5x at cash', need: 'cash out at least 5x your Cash_In on a cash night', poker: 1 },
+  { k: 'phoenix', slot: 'Title', name: 'Phoenix', why: 'Rebought and won 3 times', need: 'rebuy and still win the night, on 3 different nights', poker: 1 },
+  { k: 'angel', slot: 'Title', name: 'Angel Investor', why: '$3,000 bought in', need: '$3,000 of Cash_In in total (buy-ins, rebuys, top-ups)', poker: 1 },
+  { k: 'untouchable', slot: 'Title', name: 'Untouchable', why: 'Won 5 on one buy-in', need: 'win 5 tournaments without rebuying', poker: 1 },
   // poker practice tables vs bots (Nov 24 2026, Renato: play a bot game 5 times = Beta Tester): ac:n practice = bot games played, counted by
   // api/_poker.js (POST {a:'practice'} once per practice table opening after 10 hands, Discord server members only)
   { k: 'betatester', slot: 'Title', name: 'Beta Tester', why: 'Played 5 bot games', need: '5 practice games against the bots' },
@@ -281,6 +288,8 @@ export const ACC = [
     look: { bg: 'linear-gradient(90deg, #4a0d12, #c8261c 30%, #ff7a1a 60%, #ffd34d)', fg: '#fff', ovr: '#ffd34d' } },
   { k: 'podium', slot: 'Overall bar', name: 'Podium', why: 'Top 3 of a quarter', need: 'finish a finished quarter 2nd or 3rd in net, and up (1st gets the Champion border)', poker: 1,
     look: { bg: 'linear-gradient(100deg, #8a6a1e, #f0c75e 22%, #fff3c4 30%, #e3e8f0 45%, #9aa3b5 60%, #e0a46c 78%, #7a4a22)', fg: '#15132a', ovr: '#f0c75e' } },
+  { k: 'podreg', slot: 'Overall bar', name: 'Podium Regular', why: 'Top 3 in 4 quarters', need: 'finish 2nd or 3rd in net, and up, in 4 finished quarters (upgrade of Podium, Dec 2026)', poker: 1,
+    look: { bg: 'linear-gradient(100deg, #5e4612, #f0c75e 20%, #fff3c4 28%, #c9ced8 44%, #6f7890 58%, #c98a50 76%, #4e2c12)', fg: '#15132a', ovr: '#15132a', ovrBg: '#f0c75e' } },
   { k: 'reel', slot: 'Overall bar', name: 'Highlight Reel', why: 'Best night of a quarter', need: 'the biggest one-night net of a finished quarter (ties share it)', poker: 1, shine: 1,
     look: { bg: 'linear-gradient(90deg, #1b1640, #3a2a6e 45%, #e0507f)', fg: '#fff', ovr: '#ff9ac4' } },
   { k: 'iron', slot: 'Overall bar', name: 'Ironman', why: '10 nights in a row', need: 'play 10 nights in a row without missing one', poker: 1, shine: 1,
