@@ -1,6 +1,9 @@
 // Live tables (/live): the rules of one shared casino table where several people play against the same dealer at once.
-// Games: blackjack, Free Bet blackjack, Ultimate Texas Hold'em, with exactly the solo games' rules: the hands are settled by the
-// same settle() code as /blackjack, /freebet and /uth (_blackjack.js, _uth.js), so pays and edges can't drift apart.
+// Games: blackjack, Free Bet blackjack, Double Down Madness, Ultimate Texas Hold'em and baccarat, with exactly the solo games' rules:
+// the hands are settled by the same code as /blackjack, /freebet, /madness, /uth and /baccarat (_blackjack.js, _uth.js, _baccarat.js),
+// so pays and edges can't drift apart. Madness + baccarat added Dec 2 2026 (Renato's ask).
+// Bets per seat: s.bet (main / ante), s.side (Push 22 | Trips | War), s.side2 (Match, Madness only), s.pick (baccarat: player|banker|tie).
+// Baccarat has no decisions: the deal plays the coup and pays at once (bet -> done).
 // Pure rules, no storage: api/_live.js loads the table, calls these, saves it and moves the chips.
 //
 // Pacing (Renato picked "everyone at once", Nov 24 2026):
@@ -15,16 +18,18 @@
 // The engine says what to pay in T._pay ([{ id, name, amt, feed }]); feed = { game, net, wager, stats } for the house books
 // (feedCmds: casino feed, house, rakeback, jackpot, accolades), null for a plain refund.
 // Timers: deadlines in the table (s.dl, T.deadline, T.nextAt); browsers send "tick" when one has passed (same as the poker room).
-import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, betRows as bjRows, styleStats } from './_blackjack.js';
+import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, MAX_SIDE, madSides, betRows as bjRows, styleStats } from './_blackjack.js';
+import { coup, payout as bacPayout } from './_baccarat.js';
 import { featuredGame } from './_featured.js';
 import { settle as uthSettle, best, CAT, MAX_ANTE, MAX_TRIPS, betRows as uthRows } from './_uth.js';
 
 export const SEATS = 5;
 export const MIN_BET = 5, MAX_BET = 500;  // every table: $5 to $500, UTH ante capped at $100 like /uth (MAX_ANTE), no host setting (by request)
 export const CLOCK = 15; // seconds for both clocks, deciding and betting (fixed by request: no host setting); side bets always on
-export const GAMES = { bj: 'Blackjack', fb: 'Free Bet', uth: "Ultimate Texas Hold'em" };
-export const FEED = { bj: 'blackjack', fb: 'free bet', uth: 'UTH' }; // names in the casino feed + house books (HOUSE_GAMES)
-const DONE_MS = 3800, CARD_MS = 650, STREET_MS = 1100, IDLE_ROUNDS = 5, LOG_KEEP = 14;
+export const GAMES = { bj: 'Blackjack', fb: 'Free Bet', mad: 'Double Down Madness', uth: "Ultimate Texas Hold'em", bac: 'Baccarat' };
+export const FEED = { bj: 'blackjack', fb: 'free bet', mad: 'madness', uth: 'UTH', bac: 'baccarat' }; // names in the casino feed + house books (HOUSE_GAMES)
+export const PICKS = { player: 'Player', banker: 'Banker', tie: 'Tie' }; // baccarat spots
+const DONE_MS = 3800, CARD_MS = 650, BAC_MS = 450, STREET_MS = 1100, IDLE_ROUNDS = 5, LOG_KEEP = 14;
 const draw = T => T.deck.pop();
 const natural = h => h.cards.length === 2 && !h.split && total(h.cards).t === 21;
 const r2 = n => Math.round(n * 100) / 100;
@@ -37,10 +42,12 @@ const pay = (T, s, amt, feed = null) => { (T._pay ||= []).push({ id: s.id, name:
 export const seatOf = (T, id) => T.seats.findIndex(s => s && s.id === id);
 const seated = T => T.seats.filter(Boolean);
 const inRound = T => T.seats.filter(s => s && s.g);
-export const sideMax = T => T.game === 'fb' ? MAX_PUSH22 : T.game === 'uth' ? MAX_TRIPS : 0;
+export const sideMax = T => T.game === 'fb' ? MAX_PUSH22 : T.game === 'uth' ? MAX_TRIPS : T.game === 'mad' ? MAX_SIDE : 0;
+export const side2Max = T => T.game === 'mad' ? MAX_SIDE : 0; // Match
 export const betMax = T => T.game === 'uth' ? Math.min(T.cfg.max, MAX_ANTE) : T.cfg.max;
-/** chips a bet takes: blackjack = bet (+ Push 22); UTH = ante + blind + 1x ante held for the river bet (+ Trips), like /uth */
-export const needFor = (T, bet, side) => T.game === 'uth' ? bet * 3 + side : bet + side;
+/** chips a bet takes: blackjack = bet (+ Push 22 / War + Match); UTH = ante + blind + 1x ante held for the river bet (+ Trips), like /uth.
+ *  x = { side, side2 } (a seat works too) */
+export const needFor = (T, bet, x = {}) => T.game === 'uth' ? bet * 3 + (x.side || 0) : bet + (x.side || 0) + (x.side2 || 0);
 
 // ---------- the host ----------
 export function openTable(T, host, c, now) {
@@ -58,7 +65,7 @@ export function setGame(T, game, now) {
   if (T.game === game) return false;
   T.game = game; log(T, `Now playing ${GAMES[game]}`); seated(T).forEach(s => { s.res = null; s.last = ''; });
   // clear the last round's cards so the felt doesn't show old blackjack hands under a UTH sign (the round is already paid)
-  if (T.phase === 'done') { T.dealer = []; T.board = []; T.dealerHand = ''; seated(T).forEach(s => Object.assign(s, { g: null, bet: 0, side: 0, locked: false })); } // unlocked too, so a close/leave can't refund a paid bet
+  if (T.phase === 'done') { T.dealer = []; T.board = []; T.dealerHand = ''; T.bac = null; seated(T).forEach(s => Object.assign(s, { g: null, bet: 0, side: 0, side2: 0, locked: false })); } // unlocked too, so a close/leave can't refund a paid bet
   return true;
 }
 export function pause(T, on, now) {
@@ -75,7 +82,7 @@ export function requestClose(T, now) {
   return close(T, now);
 }
 function close(T, now) {
-  for (const s of seated(T)) if (s.locked && !s.g) pay(T, s, needFor(T, s.bet, s.side));
+  for (const s of seated(T)) if (s.locked && !s.g) pay(T, s, needFor(T, s.bet, s));
   const v = T.v, pays = T._pay; Object.assign(T, fresh(), { v, closedAt: now }); if (pays) T._pay = pays;
   return true;
 }
@@ -87,7 +94,7 @@ export function sit(T, who, i, now) {
   if (!T.open) return 'No table is open.';
   if (seatOf(T, who.id) >= 0) return "You're already at the table.";
   if (!(i >= 0 && i < SEATS) || T.seats[i]) return 'That seat is taken.';
-  T.seats[i] = { id: who.id, name: who.name, bet: 0, side: 0, locked: false, g: null, dl: 0, idle: 0, last: '', res: null, at: now };
+  T.seats[i] = { id: who.id, name: who.name, bet: 0, side: 0, side2: 0, pick: 'banker', locked: false, g: null, dl: 0, idle: 0, last: '', res: null, at: now };
   T.emptyAt = 0;
   return true;
 }
@@ -95,7 +102,7 @@ export function leave(T, who, now) {
   const i = seatOf(T, who.id); if (i < 0) return "You're not at the table.";
   const s = T.seats[i];
   if (s.g && T.phase === 'act') { s.left = true; s.dl = now; tick(T, now); return true; } // their hand plays out on the clock rules, then the seat empties
-  if (s.locked && !s.g) pay(T, s, needFor(T, s.bet, s.side));
+  if (s.locked && !s.g) pay(T, s, needFor(T, s.bet, s));
   T.seats[i] = null;
   if (!seated(T).length) T.emptyAt = now;
   if (T.phase === 'bet') maybeDeal(T, now);
@@ -104,18 +111,21 @@ export function leave(T, who, now) {
 
 // ---------- betting ----------
 /** checks a bet before any chips are taken; returns an error or null */
-export function betBlock(T, i, bet, side) {
+export function betBlock(T, i, bet, x = {}) {
+  const side = x.side || 0, side2 = x.side2 || 0;
   if (!T.open || i < 0) return 'Sit down first.';
   if (T.phase !== 'bet') return T.phase === 'paused' ? 'The table is paused.' : 'Bets for the next round open in a moment.';
   if (T.seats[i].locked) return "You're already in this round.";
   if (!(bet >= T.cfg.min && bet <= betMax(T))) return `Bet $${T.cfg.min} to $${betMax(T)}${T.game === 'uth' ? ' on the ante' : ''}.`;
   if (side && (!T.cfg.side || !sideMax(T) || side < 0 || side > sideMax(T))) return 'That side bet is off.';
+  if (side2 && (!T.cfg.side || !side2Max(T) || side2 < 0 || side2 > side2Max(T))) return 'That side bet is off.';
+  if (T.game === 'bac' && !PICKS[x.pick]) return 'Pick Player, Banker or Tie.';
   return null;
 }
 /** places a bet whose chips (needFor) were already taken */
-export function placeBet(T, i, bet, side, now) {
-  const why = betBlock(T, i, bet, side); if (why) return why;
-  const s = T.seats[i]; Object.assign(s, { bet, side: side || 0, locked: true, last: 'In', res: null });
+export function placeBet(T, i, bet, x, now) {
+  const why = betBlock(T, i, bet, x); if (why) return why;
+  const s = T.seats[i]; Object.assign(s, { bet, side: x.side || 0, side2: x.side2 || 0, ...(T.game === 'bac' ? { pick: x.pick } : {}), locked: true, last: 'In', res: null });
   if (!T.deadline) T.deadline = now + T.cfg.betClock * 1000;
   maybeDeal(T, now);
   return true;
@@ -128,13 +138,25 @@ function maybeDeal(T, now) {
 }
 
 function deal(T, now) {
-  T.round++; T.deck = freshDeck(); T.phase = 'act'; T.deadline = 0; T.dealer = []; T.board = []; T.street = '';
+  T.round++; T.deck = freshDeck(T.game === 'fb' || T.game === 'mad' ? 6 : 1); T.phase = 'act'; // Free Bet + Madness: six-deck shoe, like solo T.deadline = 0; T.dealer = []; T.board = []; T.street = '';
   for (const [i, s] of T.seats.entries()) {
     if (!s) continue;
     if (!s.locked) { s.res = null; s.last = ''; if (++s.idle >= IDLE_ROUNDS) { T.seats[i] = null; log(T, `${s.name} stood up (sat out ${IDLE_ROUNDS} rounds)`); } continue; }
     s.idle = 0; s.last = '';
   }
   const live = inPlayers(T);
+  if (T.game === 'bac') { // the cards play themselves: one coup for the whole table, everyone paid on it right away
+    for (const s of live) s.g = { pick: s.pick, bet: s.bet };
+    T.deck = null; T.bac = coup();
+    return finish(T, now);
+  }
+  if (T.game === 'mad') { // Double Down Madness: ONE card each, two to the dealer; War + Match settle on your card vs the up card
+    for (const s of live) s.g = { mode: 'mad', bet: s.bet, war: s.side, match: s.side2, hands: [{ cards: [draw(T)], bet: s.bet, free: 0, doubles: 0 }], active: 0, over: false, nat: 0 };
+    T.dealer = [draw(T), draw(T)];
+    for (const s of live) { const g = s.g; if (g.war || g.match) { g.sides = madSides(g.hands[0].cards[0], T.dealer[0], g.war, g.match); g.sidePay = (g.sides.war ? g.sides.war.pay : 0) + (g.sides.match ? g.sides.match.pay : 0); } }
+    if (total(T.dealer).t === 21) return finish(T, now); // the dealer peeks
+    return startClocks(T, now, 0);
+  }
   if (T.game === 'uth') {
     for (const s of live) s.g = { ante: s.bet, trips: s.side, play: 0, held: s.bet, me: [draw(T), draw(T)], folded: false };
     T.dealer = [draw(T), draw(T)]; T.board5 = [draw(T), draw(T), draw(T), draw(T), draw(T)]; T.street = 'pre';
@@ -170,6 +192,7 @@ export function costOf(T, i, act) {
     return act[0] === 'b' ? Math.max(0, s.g.ante * +act[1] - s.g.held) : 0;
   }
   const g = s.g, m = moves(g, Infinity);
+  if (T.game === 'mad') { const h = g.hands[0]; return act === 'hit' ? 0 : act === 'stand' ? (h.cards.length >= 2 ? 0 : null) : act === 'double' ? h.bet : null; } // a double adds the whole bet so far
   if (act === 'hit' || act === 'stand') return 0;
   if (act === 'double') return m.dbl ? (m.dblFree ? 0 : g.bet) : null;
   if (act === 'split') return m.spl ? (m.splFree ? 0 : g.bet) : null;
@@ -188,7 +211,11 @@ export function move(T, i, act, now, paid = 0) {
     s.dl = 0;
   } else {
     const h = g.hands[g.active];
-    if (act === 'hit') { h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; if (total(h.cards).t >= 21) h.done = true; }
+    // Madness: 21 or a bust ends the hand, a first-card ace gets one more card only, and a double doesn't end it (same as handAction)
+    const madDone = () => { if (total(h.cards).t >= 21 || (h.cards[0][0] === 'A' && h.cards.length >= 2)) h.done = true; };
+    if (T.game === 'mad' && act === 'hit') { h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; madDone(); }
+    else if (T.game === 'mad' && act === 'double') { h.bet += paid; h.doubles = (h.doubles || 0) + 1; h.doubled = true; h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : `Double ${2 ** h.doubles}x`; madDone(); }
+    else if (act === 'hit') { h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; if (total(h.cards).t >= 21) h.done = true; }
     else if (act === 'stand') { h.done = true; s.last = 'Stand'; }
     else if (act === 'double') {
       if (paid) h.bet += g.bet; else { h.free = (h.free || 0) + g.bet; h.freeDbl = true; }
@@ -208,8 +235,8 @@ export function move(T, i, act, now, paid = 0) {
   if (!deciding(T).length) endStreet(T, now);
   return true;
 }
-/** what a clock running out does: stand / check / fold on the river */
-const timeoutMove = (T, s) => T.game === 'uth' ? (T.street === 'river' ? 'fold' : 'chk') : 'stand';
+/** what a clock running out does: stand / check / fold on the river (Madness with one card: hit, since you can't stand yet) */
+const timeoutMove = (T, s) => T.game === 'uth' ? (T.street === 'river' ? 'fold' : 'chk') : T.game === 'mad' && s.g.hands[0].cards.length < 2 ? 'hit' : 'stand';
 
 function endStreet(T, now) {
   if (T.game === 'uth' && T.street !== 'river') {
@@ -224,7 +251,15 @@ function endStreet(T, now) {
 // ---------- the dealer + paying ----------
 function finish(T, now) {
   let drawn = 0;
-  if (T.game === 'uth') {
+  if (T.game === 'bac') {
+    const c = T.bac;
+    for (const s of inRound(T)) {
+      const back = bacPayout(s.g.pick, s.g.bet, c.winner), net = r2(back - s.g.bet), lbl = `${PICKS[s.g.pick]} $${s.g.bet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; // cents on every amount
+      s.res = { net, pick: s.g.pick, money: { main: net, rows: [[lbl, net]], sides: 0, net } };
+      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: {} });
+    }
+    drawn = c.p.length + c.b.length;
+  } else if (T.game === 'uth') {
     T.board = T.board5.slice(); T.street = 'show';
     const dl = best([...T.dealer, ...T.board]); T.dealerHand = CAT[dl.cat] + (dl.cat >= 1 ? '' : ", doesn't qualify");
     for (const s of inRound(T)) {
@@ -234,7 +269,7 @@ function finish(T, now) {
       pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0 } });
     }
   } else {
-    const free = T.game === 'fb', hits = () => { const t = total(T.dealer); return t.t < 17 || (free && t.t === 17 && t.soft); };
+    const soft17 = T.game === 'fb' || T.game === 'mad', hits = () => { const t = total(T.dealer); return t.t < 17 || (soft17 && t.t === 17 && t.soft); };
     const dealerNat = T.dealer.length === 2 && total(T.dealer).t === 21;
     // same rule as settle(): the dealer plays out when any hand is still standing or a Push 22 bet is waiting
     const needed = inRound(T).some(s => s.g.side || s.g.hands.some(h => total(h.cards).t <= 21 && !natural(h)));
@@ -243,13 +278,15 @@ function finish(T, now) {
       const g = s.g; g.dealer = T.dealer; g.deck = []; bjSettle(g); // the dealer is already played out, so settle() draws nothing
       const sweep = g.hands.length >= 3 && g.hands.every(h => h.res === 'win' || h.res === 'bj') ? 1 : 0;
       s.res = { net: r2(g.net), hands: g.hands.map(h => h.res), d22: !!g.d22, sideWin: g.sideWin || 0, money: bjRows(g) };
-      pay(T, s, g.payout, { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0), stats: { naturals: g.nat, sweep, ...styleStats(g) } });
+      // Madness: War + Match pay on top (g.sidePay, already in g.net); Absolute Madlad = won a hand doubled 3+ times
+      const madlad = g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {};
+      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad } });
     }
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide
   const line = inRound(T).map(s => `${s.name} ${s.res.net > 0 ? '+$' + cents(s.res.net) : s.res.net < 0 ? '−$' + cents(-s.res.net) : 'push'}`).join(', ');
   if (line) log(T, `Round ${T.round}: ${line}`);
-  T.phase = 'done'; T.nextAt = now + DONE_MS + drawn * CARD_MS + (T.game === 'uth' ? 900 : 0);
+  T.phase = 'done'; T.nextAt = now + DONE_MS + (T.game === 'bac' ? drawn * BAC_MS : drawn * CARD_MS) + (T.game === 'uth' ? 900 : 0);
   T.seats.forEach(s => { if (s) s.dl = 0; });
 }
 
@@ -257,9 +294,9 @@ function nextRound(T, now) {
   for (const [i, s] of T.seats.entries()) {
     if (!s) continue;
     if (s.left) { T.seats[i] = null; continue; }
-    Object.assign(s, { bet: 0, side: 0, locked: false, g: null, dl: 0, dec: false });
+    Object.assign(s, { bet: 0, side: 0, side2: 0, locked: false, g: null, dl: 0, dec: false });
   }
-  T.dealer = []; T.board = []; T.board5 = null; T.street = ''; T.deck = null; T.dealerHand = '';
+  T.dealer = []; T.board = []; T.board5 = null; T.bac = null; T.street = ''; T.deck = null; T.dealerHand = '';
   if (T.closing) return close(T, now);
   T.phase = T.pause ? 'paused' : 'bet'; T.deadline = 0;
   if (!seated(T).length) T.emptyAt ||= now; else T.emptyAt = 0;
@@ -292,12 +329,13 @@ export function publicView(T, now) {
   const dealer = T.game === 'uth' ? (show ? T.dealer : T.dealer.map(() => 'XX')) : T.dealer.map((c, k) => k === 1 && !show ? 'XX' : c);
   return { open: T.open, game: T.game, cfg: T.cfg, host: T.host || null, phase: T.phase, round: T.round, deadline: T.deadline, nextAt: T.nextAt,
     pause: !!T.pause, closing: !!T.closing, street: T.street, board: T.board || [], dealer, dealerHand: show ? T.dealerHand || '' : '',
+    bac: T.game === 'bac' && T.bac ? T.bac : null, // baccarat: the coup is only ever stored once it's dealt and paid
     dealerTotal: T.game !== 'uth' && T.dealer.length ? (show ? total(T.dealer).t : null) : null, log: T.log, now, v: T.v,
-    sideMax: sideMax(T), betMax: betMax(T),
+    sideMax: sideMax(T), side2Max: side2Max(T), betMax: betMax(T),
     fg: Object.keys(FEED).find(k => FEED[k] === featuredGame(now)) || null, // this week's Game of the Week, if it's a live game (date math, no Redis)
-    seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false,
+    seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, side2: s.side2 || 0, pick: s.pick || null, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false,
       ...(s.g ? T.game === 'uth' ? { play: s.g.play, folded: s.g.folded, cards: show && !s.g.folded ? s.g.me : ['XX', 'XX'], dec: !!s.dec }
-        : { hands: s.g.hands.map(h => ({ cards: h.cards, bet: h.bet, free: h.free || 0, done: !!h.done, doubled: !!h.doubled, res: h.res || null, t: total(h.cards).t, soft: total(h.cards).soft })), active: s.g.active } : {}) })
+        : s.g.hands ? { hands: s.g.hands.map(h => ({ cards: h.cards, bet: h.bet, free: h.free || 0, done: !!h.done, doubled: !!h.doubled, doubles: h.doubles || 0, res: h.res || null, won: h.res ? h.won : null, t: total(h.cards).t, soft: total(h.cards).soft })), active: s.g.active, sides: s.g.sides || null } : {} : {}) })
     .map((s, i) => s && { ...s, deciding: deciding(T).includes(T.seats[i]) }) };
 }
 /** your own UTH cards (+ what you have so far) */

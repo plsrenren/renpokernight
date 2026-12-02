@@ -1,9 +1,9 @@
-// Live tables on the site (/live): one shared blackjack / Free Bet / UTH table, opened by any member of the Discord server.
+// Live tables on the site (/live): one shared blackjack / Free Bet / Madness / UTH / baccarat table, opened by any member of the Discord server.
 // Routed through api/discord.js (vercel.json rewrites /api/live there with ?web=live), so it needs no function of its own.
 //
 //   GET  /api/live            → the table (public), plus for a signed-in person: your seat, your UTH cards, your chips, can you host
 //   GET  /api/live?token=1    → Ably token request; guests (not signed in) get listen-only, so watching needs no sign-in
-//   POST /api/live {a: …}     → token | sit {seat} | leave | bet {bet, side} | move {do: hit|stand|double|split | b4|b2|b1|chk|fold} | tick
+//   POST /api/live {a: …}     → token | sit {seat} | leave | bet {bet, side, side2, pick} | move {do: hit|stand|double|split | b4|b2|b1|chk|fold} | tick
 //                               | host: open {cfg: game} | close | pause {on} | game {game}   (bets $5-$500, both clocks 15s, side bets always on: all fixed)
 //
 // Same storage as the poker room: the whole table is one JSON value (lt:t) with a version (lt:v), saved with a Lua
@@ -78,7 +78,7 @@ export async function liveCommand(origin = 'https://www.thepoker.study') {
   E.tick(c, now);
   const url = origin + '/live', btn = label => [{ type: 1, components: [{ type: 2, style: 5, label, url }] }];
   if (!c.open) return { allowed_mentions: { parse: [] }, components: btn('Open a table'),
-    embeds: [{ color: 0x8f78f0, title: '🎰 No live table open', url, description: `Anyone can [open one here](${url}): blackjack, Free Bet or UTH, up to ${E.SEATS} players.` }] };
+    embeds: [{ color: 0x8f78f0, title: '🎰 No live table open', url, description: `Anyone can [open one here](${url}): blackjack, Free Bet, Double Down Madness, UTH or baccarat, up to ${E.SEATS} players.` }] };
   const seated = c.seats.filter(Boolean), open = E.SEATS - seated.length;
   const state = c.closing ? 'Closing after this round' : c.phase === 'paused' ? 'Paused by the host' : c.phase === 'act' ? `Round ${c.round} is being played` : seated.length ? 'Taking bets' : 'Waiting for players';
   const min = Math.max(1, Math.round((now - (c.openedAt || now)) / 60e3));
@@ -146,12 +146,13 @@ export async function liveWeb(req, me, out) {
     case 'sit': { const r = await change((T, now) => E.sit(T, who, int(b.seat), now), t); if (!r.err) await kv(nameCmd(me)).catch(() => {}); return done(r); }
     case 'leave': return done(await change((T, now) => E.leave(T, who, now), t));
     case 'bet': {
-      const pre = await load(), i = E.seatOf(pre, me.id), bet = int(b.bet), side = Math.max(0, int(b.side) || 0);
-      const why = E.betBlock(pre, i, bet, side); if (why) return done({ T: pre, err: why });
-      const need = E.needFor(pre, bet, side), game = pre.game, paid = await takeChips(me.id, need);
-      if (paid.short) return done({ T: pre, err: `That needs $${need}${game === 'uth' ? ' (ante + blind + 1x ante held for the river bet' + (side ? ' + trips' : '') + ')' : ''} and you have $${paid.had || 0}.` });
+      const pre = await load(), i = E.seatOf(pre, me.id), bet = int(b.bet);
+      const x = { side: Math.max(0, int(b.side) || 0), side2: Math.max(0, int(b.side2) || 0), pick: E.PICKS[b.pick] ? b.pick : null }; // side2 = Match (Madness), pick = baccarat spot
+      const why = E.betBlock(pre, i, bet, x); if (why) return done({ T: pre, err: why });
+      const need = E.needFor(pre, bet, x), game = pre.game, paid = await takeChips(me.id, need);
+      if (paid.short) return done({ T: pre, err: `That needs $${need}${game === 'uth' ? ' (ante + blind + 1x ante held for the river bet' + (x.side ? ' + trips' : '') + ')' : ''} and you have $${paid.had || 0}.` });
       // the game or limits could change between the read and the save: the bet only stands on the table it was priced for
-      const r = await change((T, now) => T.game !== game || E.needFor(T, bet, side) !== need ? 'The table changed. Try again.' : E.placeBet(T, E.seatOf(T, me.id), bet, side, now), t);
+      const r = await change((T, now) => T.game !== game || E.needFor(T, bet, x) !== need ? 'The table changed. Try again.' : E.placeBet(T, E.seatOf(T, me.id), bet, x, now), t);
       if (r.err) { const [back] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, need]); return done(r, { bal: +back }); }
       return done(r);
     }

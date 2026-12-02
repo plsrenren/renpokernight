@@ -66,7 +66,7 @@ poker-dashboard/
                        only the MAIN bet decides YOU WIN / YOU LOSE / PUSH (word, color, sound); side bets (Push 22, Pot of Gold, War, Match, Trips) never flip it. The word has no amount:
                        the money sits on a card under it (site .result .mc; Discord = a 2nd embed via moneyEmbed() in _blackjack.js; /live .status .mc). Rows come from betRows(g) in
                        _blackjack.js / _uth.js ({ main, rows, net }; publicHand/publicView .money, live s.res.money). Feed, house books, rakeback, GOTW, accolades keep using g.net.
-    live.html          Live tables (Nov 2026, shipped PR #97): one shared blackjack / Free Bet / UTH table at /live, opened by ANY Discord
+    live.html          Live tables (Nov 2026, shipped PR #97): one shared blackjack / Free Bet / Double Down Madness / UTH / baccarat table at /live (Madness + baccarat Dec 2 2026: Madness = one card each, Hit/Stand/Double +$X like /casino, War = s.side + Match = s.side2 settle on the deal (madSides), a clock with one card hits; baccarat = one coup per round, no decisions, bet -> done at once, s.pick player|banker|tie moved by tapping a spot, coup()/payout() from _baccarat.js; colors mad #ff9f5a, bac #6fd6e8), opened by ANY Discord
                        server member (isMember); host controls = the opener + Renato/admins/pitbosses, or any member once the opener leaves.
                        Pacing = Renato's pick B "everyone at once": bet clock starts with the first bet (deal early when all seated are in), then all
                        players act together on their own clocks against the same dealer; UTH goes street by street. Server: api/_live.js (web/IO,

@@ -17,7 +17,7 @@ A home poker group ("Poker Club @ The Study", short "The Study") with a website 
   "Players vs the House". Chips are **play money only**, never cashable (real money via a bot breaks Discord ToS).
 - **Poker room** (/poker): online no-limit Hold'em for casino chips, host-run, live via Ably.
   Practice tables vs bots (/poker?bots=1) run entirely in the browser with play money.
-- **Live tables** (/live): shared blackjack / Free Bet / UTH table, everyone acts at once.
+- **Live tables** (/live): shared blackjack / Free Bet / Double Down Madness / UTH / baccarat table, everyone acts at once.
 - **Study Cards** (/shop, /collection): $100 chip packs of cosmetics (titles, pfp borders,
   overall bars, stickers) plus earned "accolades" that can't be bought.
 - **Entry page**: a phone page (Google Apps Script) where the host types in each night's results.
