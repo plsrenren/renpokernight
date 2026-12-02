@@ -326,6 +326,9 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .club .ctop .nm { min-width: 0; }
 .club .ctop b { display: block; font: 400 28px/1 var(--title); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .club .ctop .pl-ttl, .club .ctop .ttl { margin-top: 4px; }
+/* your equipped overall bar fills the card's header (plates.css .pl-bg; no bar = the default purple-red) */
+.club .ctop.pl-wash .pl-bg { opacity: 1; -webkit-mask: none; mask: none; }
+.club .ctop.pl-wash b { text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.35); }
 .club .cbal { padding: 14px 16px 10px; }
 .club .cbal .k { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); }
 .club .cbal .v { font: 400 54px/.95 var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -493,6 +496,25 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .gotw .rrow.out { opacity: .55; } .gotw .rrow.you { background: rgba(241,199,91,.08); }
 .gotw .empty { font-size: 13px; color: var(--muted); padding: 8px 0; }
 .ftag { display: inline-block; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 3px 9px 2px 5px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); vertical-align: 3px; margin-left: 6px; }
+/* punch card (Dec 2026, mockup https://claude.ai/artifact/9Na4SeGankZDn5EYHZPHpH): one slim row under the perks */
+.gotw .punch { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; padding: 6px 8px 6px 0; background: rgba(21,19,42,.55); flex-wrap: wrap; row-gap: 6px; }
+.gotw .punch .pk { flex: none; min-width: 56px; text-align: center; font: 400 19px/1 var(--title); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 5px 10px 3px 6px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); }
+.gotw .holes { display: flex; gap: 6px; flex: none; }
+.gotw .hole { width: 30px; height: 30px; border-radius: 50%; position: relative; display: grid; place-items: center; flex: none; padding: 0; overflow: hidden; border: 0; }
+.gotw .hole.empty { border: 2px dashed var(--line); }
+.gotw .hole.foil { background: conic-gradient(from 30deg, #d9dce3, #8f96a3, #e6e8ee, #9aa1ad, #d9dce3); box-shadow: 0 0 0 2px var(--gc); animation: pkpulse 1.6s ease-in-out infinite; cursor: pointer; }
+.gotw .hole.foil::after { content: "?"; font: 400 17px/1 var(--title); color: #3a3550; }
+.gotw .hole.won { background: #15132a; box-shadow: inset 0 0 0 2px var(--gc); color: var(--gc); font: 400 14px/1 var(--title); letter-spacing: .01em; }
+.gotw .hole.won.big { background: var(--gc); color: #15132a; }
+.gotw .hole .wipe { position: absolute; inset: 0; background: conic-gradient(from 30deg, #d9dce3, #8f96a3, #e6e8ee, #9aa1ad, #d9dce3); animation: pkwipe .5s ease-in forwards; }
+@keyframes pkwipe { to { clip-path: inset(0 0 0 100%); } }
+@keyframes pkpulse { 50% { box-shadow: 0 0 0 2px var(--gc), 0 0 10px color-mix(in srgb, var(--gc) 70%, transparent); } }
+.gotw .punch .ptx { font-size: 12.5px; color: var(--muted); line-height: 1.25; min-width: 0; flex: 1 1 140px; }
+.gotw .punch .ptx b { color: var(--fg); font-weight: 600; } .gotw .punch .ptx .m { color: var(--gc); font-family: var(--mono); }
+.gotwl .mini { display: inline-flex; gap: 3px; vertical-align: -2px; margin: 0 4px; }
+.gotwl .mini i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--gc); display: inline-block; }
+.gotwl .mini i.on { background: var(--gc); }
+@media (prefers-reduced-motion: reduce) { .gotw .hole.foil { animation: none; } .gotw .hole .wipe { display: none; } }
 .gotwl { margin-top: 10px; font-size: 13px; color: var(--soft); border-left: 4px solid var(--gc); background: color-mix(in srgb, var(--gc) 10%, transparent); padding: 8px 12px; }
 .gotwl b { color: var(--fg); }
 /* roulette: one shared table with Discord #casino (api/_roulette.js) */
@@ -620,7 +642,7 @@ async function play(body, apply, early) {
     if (j.err) { T.err = j.err; if (j.daily) S.me.daily = j.daily; return; }
     // a jackpot hit on this hand: the hand plays out on the losing balance first, then the gold card pays it (jpWin)
     jw = j.jackpot && j.jackpot.win > 0 && typeof j.bal === 'number' ? j.jackpot : null;
-    setBal(jw ? Math.round((j.bal - jw.win) * 100) / 100 : j.bal); apply(j);
+    setBal(jw ? Math.round((j.bal - jw.win) * 100) / 100 : j.bal); apply(j); T.punchNote = 0; if (j.punch) punchTake(j.punch);
     jpTake(j.jp, !!jw);
   } catch (e) { T.err = "Couldn't reach the table. Check your connection."; }
   finally { busy = false; pressed = null; render(); }
@@ -983,7 +1005,7 @@ function lobby() {
   rows.push(`<a class="go" href="/collection"><span>Cosmetics</span><b>${COS ? `${COS.own}/${COS.all}` : 'See yours'}</b></a>`);
   const nx = me.next;
   const next = nx ? `<div class="cnext"><b>Next unlock: a secret ${esc(nx.slot.toLowerCase())}</b> · ${esc(nx.why)}${/in a row/.test(nx.why) ? `, best so far ${nx.have}` : ` · ${nx.have.toLocaleString()} of ${nx.need.toLocaleString()}`}<div class="bar"><i style="width:${Math.round(100 * nx.have / nx.need)}%"></i></div></div>` : '';
-  const club = `<aside class="club"><div class="ctop">${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
+  const club = `<aside class="club"><div class="ctop${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
     <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players} · ` : ''}same chips as Discord</div></div>
     ${day}<div class="ckv">${rows.join('')}</div>${next}</aside>`;
   // pick up where you left off: an unfinished hand, or the last table you dealt at with the bet still on it
@@ -1156,6 +1178,37 @@ const F = () => S && S.featured;
 const fEnds = f => new Date(f.ends).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const fLeft = f => { const ms = f.ends - Date.now(), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24; return ms <= 0 ? 'switching now' : d > 0 ? `${d}d ${h}h left` : `${h}h ${Math.floor(ms / 6e4) % 60}m left`; };
 const fTag = r => F() && F().route === r ? `<span class="ftag" style="--gc:${F().css}">FEATURED</span>` : '';
+// punch card (api/_featured.js PUNCH): holes = [{ prize, seen }]; every punch comes scratched now (prize shown the moment it's earned);
+// silver tap-to-scratch holes only show for the few site punches stored unscratched before Dec 1 2026
+const pkAmt = v => '$' + (Math.round(v * 100) % 100 ? v.toFixed(2) : String(Math.round(v)));
+function punchRow(f) {
+  const P = f.punch; if (!P) return '';
+  const holes = P.holes, open = holes.filter(h => !h.seen).length, won = holes.reduce((s, h) => s + (h.seen ? h.prize : 0), 0);
+  const cells = Array.from({ length: P.max }, (_, i) => { const h = holes[i];
+    if (!h) return `<span class="hole empty" title="${(i + 1) * P.every} hands"></span>`;
+    if (!h.seen) return `<button type="button" class="hole foil" data-punch="${i + 1}" aria-label="Scratch punch ${i + 1}"></button>`;
+    return `<span class="hole won${h.prize >= 15 ? ' big' : ''}" title="Punch ${i + 1}: ${money(h.prize)}">${pkAmt(h.prize)}</span>`; }).join('');
+  const left = P.every - P.hands % P.every;
+  const txt = open ? `<b>${open === 1 ? 'A punch is' : open + ' punches are'} ready.</b> Tap to scratch.`
+    : holes.length >= P.max ? `<b>Card full.</b> <span class="m">${money(won)}</span> won · new card Monday`
+    : `<b>${left} hand${left === 1 ? '' : 's'}</b> to ${holes.length ? 'the next punch' : 'your first punch'}${won ? ` · <span class="m">${money(won)}</span> won` : ''}<br>${money(P.minBet)}+ bets count`;
+  return `<div class="punch"><span class="pk">PUNCH</span><div class="holes">${cells}</div><span class="ptx">${txt}</span></div>`;
+}
+// a hand that punched (game answers carry { punch: [{ n, prize }] }, chips already in the balance): add the holes, note it under the table
+function punchTake(list) {
+  const P = F() && F().punch; if (!P || !list) return;
+  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.hands = Math.max(P.hands, p.n * P.every); }
+  T.punchNote = list[list.length - 1]; K.SND && K.SND.win && K.SND.win();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-punch]'); if (!b || b.dataset.busy) return;
+  const P = F() && F().punch, n = +b.dataset.punch, h = P && P.holes[n - 1]; if (!h || h.seen) return;
+  b.dataset.busy = 1; h.seen = true;
+  b.className = 'hole won' + (h.prize >= 15 ? ' big' : ''); b.textContent = pkAmt(h.prize); b.insertAdjacentHTML('beforeend', '<span class="wipe"></span>');
+  K.SND && K.SND.win && K.SND.win();
+  try { const j = await api({ a: 'scratch', n }); if (j.punch) F().punch = j.punch; } catch (err) {}
+  setTimeout(render, 650);
+});
 function gotwBanner() {
   const f = F(); if (!f) return '';
   let rank = 0;
@@ -1170,12 +1223,15 @@ function gotwBanner() {
         <div class="perk"><span class="k">2x</span><div>odds to be the hand that drops the jackpot<small>Your hand puts twice as much in, so it covers twice as much of the pot</small></div></div>
         <div class="perk"><span class="k">TITLE</span><div>Headliner for the top ${esc(f.short)} winner<small>Highest peak on ${esc(f.short)} this week (your best point, even if you dip after), ${f.minHands} hands or more</small></div></div>
       </div>
+      ${punchRow(f)}
       <div class="meta"><a class="cbtn" style="background:var(--gc);color:#15132a" href="#${f.route}">Play ${esc(f.short)}</a><span>${fLeft(f)} · switches ${fEnds(f)}</span></div></div>
     <div><div class="rh">HEADLINER RACE · PEAK</div>${rows || `<div class="empty">Nobody has played ${esc(f.short)} yet this week. First ${f.minHands} hands put you on the board.</div>`}
       ${mine ? `<div class="hint" style="margin:8px 0 0">${mine}</div>` : ''}</div></div></section>`;
 }
 const gotwLine = () => { const f = F(); if (!f || f.route !== route()) return '';
-  const me = f.me; return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (twice as likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}</div>`; };
+  const me = f.me, P = f.punch;
+  const pk = P ? (T.punchNote ? ` <b>Punch ${T.punchNote.n}! +${money(T.punchNote.prize)}</b>` : ' Punch card') + `<span class="mini">${Array.from({ length: P.max }, (_, i) => `<i class="${P.holes[i] ? 'on' : ''}"></i>`).join('')}</span>${T.punchNote ? 'Added to your chips.' : ''}` : '';
+  return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (twice as likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}${pk}</div>`; };
 
 // ---------- roulette: the shared #casino table (api/_roulette.js) ----------
 // The table lives on the server; this page watches it and bets with one tap per chip. Discord players tap the same table in #casino.

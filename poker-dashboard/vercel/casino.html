@@ -326,6 +326,9 @@ details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spaci
 .club .ctop .nm { min-width: 0; }
 .club .ctop b { display: block; font: 400 28px/1 var(--title); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .club .ctop .pl-ttl, .club .ctop .ttl { margin-top: 4px; }
+/* your equipped overall bar fills the card's header (plates.css .pl-bg; no bar = the default purple-red) */
+.club .ctop.pl-wash .pl-bg { opacity: 1; -webkit-mask: none; mask: none; }
+.club .ctop.pl-wash b { text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.35); }
 .club .cbal { padding: 14px 16px 10px; }
 .club .cbal .k { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); }
 .club .cbal .v { font: 400 54px/.95 var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1002,7 +1005,7 @@ function lobby() {
   rows.push(`<a class="go" href="/collection"><span>Cosmetics</span><b>${COS ? `${COS.own}/${COS.all}` : 'See yours'}</b></a>`);
   const nx = me.next;
   const next = nx ? `<div class="cnext"><b>Next unlock: a secret ${esc(nx.slot.toLowerCase())}</b> · ${esc(nx.why)}${/in a row/.test(nx.why) ? `, best so far ${nx.have}` : ` · ${nx.have.toLocaleString()} of ${nx.need.toLocaleString()}`}<div class="bar"><i style="width:${Math.round(100 * nx.have / nx.need)}%"></i></div></div>` : '';
-  const club = `<aside class="club"><div class="ctop">${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
+  const club = `<aside class="club"><div class="ctop${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
     <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players} · ` : ''}same chips as Discord</div></div>
     ${day}<div class="ckv">${rows.join('')}</div>${next}</aside>`;
   // pick up where you left off: an unfinished hand, or the last table you dealt at with the bet still on it
