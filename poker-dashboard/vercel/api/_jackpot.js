@@ -7,7 +7,8 @@
 //   So it always pays by JP.cap. The drop point never leaves Redis.
 // - The seed is new chips; the slices come out of the house's winnings. Both show on /house as their own lines
 //   ('jackpot' = slices, 'jackpot seed' = seeds), next to rakeback. A jackpot win isn't a house-game result, so it doesn't
-//   touch rakeback (rb:wk / rb:vol) or the accolade counts.
+//   touch rakeback (rb:wk / rb:vol) or the accolade counts. Each win is also booked as 'jackpot paid' (Dec 2 2026, Renato's pick):
+//   the players vs the house score (_team.js) counts the jackpot only when someone wins it, not slices/seeds on the way in.
 // Redis: jp (hash: pot, drop, since, wins, last*), jp:news (wins waiting to be announced in #casino, see announceJackpots).
 // Game of the Week (_featured.js): the featured game's losing hands put in 4% instead of 2%.
 // Run inside every house hand's own pipeline: houseCmds() in _blackjack.js appends jackpotCmds().
@@ -36,7 +37,7 @@ redis.call('HSET', KEYS[1], 'pot', seed, 'drop', nextDrop, 'since', now, 'lastId
 redis.call('HINCRBY', KEYS[1], 'wins', 1)
 redis.call('HINCRBY', KEYS[7], 'jackpots', 1) redis.call('SADD', KEYS[8], ARGV[1])
 if ARGV[12] == '1' then redis.call('HINCRBY', KEYS[7], 'gwjack', 1) end
-books('jackpot seed', seed)
+books('jackpot seed', seed) books('jackpot paid', win)
 local e = cjson.encode({ id = ARGV[1], name = ARGV[7], game = 'jackpot', why = 'mystery drop · ' .. ARGV[8], net = win, src = ARGV[9], at = tonumber(now) })
 redis.call('LPUSH', KEYS[3], e) redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[11]) - 1)
 redis.call('LPUSH', KEYS[6], e) redis.call('LTRIM', KEYS[6], 0, 19)
