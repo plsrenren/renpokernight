@@ -51,6 +51,26 @@ export function teamLines(hsRaw, owed = 0) {
   return out;
 }
 
+// One-time backfill (Dec 2 2026): jackpot wins from the week of Nov 30 that landed before 'jackpot paid' existed (PR #155,
+// merged Dec 2 23:49:14 UTC) are read from the casino feed and booked once (books + each winner's jpw:<week>) (tm:jpfix:<week> = "wins,total"). Safe to delete after Dec 7 2026.
+const FIX_WEEK = '2026-11-30', FIX_CUT = Date.parse('2026-12-02T23:49:14Z');
+const JPFIX = `
+if redis.call('SET', KEYS[4], 'running', 'NX', 'EX', 2592000) == false then return 0 end
+local n, sum = 0, 0
+for _, x in ipairs(redis.call('LRANGE', KEYS[1], 0, -1)) do
+  local ok, e = pcall(cjson.decode, x)
+  if ok and e.game == 'jackpot' and e.id and tonumber(e.at or 0) >= tonumber(ARGV[1]) and tonumber(e.at or 0) < tonumber(ARGV[2]) then n = n + 1 sum = sum + tonumber(e.net or 0) redis.call('HINCRBYFLOAT', KEYS[5], e.id, tonumber(e.net or 0)) end
+end
+if sum > 0 then redis.call('HINCRBYFLOAT', KEYS[2], 'jackpot paid', -sum) redis.call('HINCRBYFLOAT', KEYS[3], 'jackpot paid', -sum) end
+redis.call('EXPIRE', KEYS[5], 10368000) redis.call('SET', KEYS[4], n .. ',' .. sum, 'EX', 2592000)
+return n`;
+let fixed = false;
+export async function jpBackfill(now = Date.now()) {
+  if (fixed || weekKey(now) !== FIX_WEEK) return;
+  try { await kv(['EVAL', JPFIX, 5, 'cas:feed', 'hs:wk:' + FIX_WEEK, 'hs:all', 'tm:jpfix:' + FIX_WEEK, 'jpw:' + FIX_WEEK, weekStart(now), FIX_CUT]); fixed = true; }
+  catch (e) { console.error('jp backfill', e); }
+}
+
 /** Splits the pot by bets, nobody over TEAM.pot.maxEach (their extra goes to the others). rows = [[id, bet]]. Cents, rounded down. */
 export function potShares(pot, rows, maxEach = TEAM.pot.maxEach) {
   const out = {}; let left = pot, open = rows.filter(r => r[1] > 0);
@@ -72,11 +92,12 @@ export function potFrom(volRaw) {
   return { pot, cap, q, bet: r2(bet), shares: potShares(pot, ids.map(id => [id, +v[id]])) };
 }
 
-/** The lobby card: { team, games (teamLines, for the card's More drawer), you, ends, streak, players } (you = your own net at the house games, null if you haven't played). */
-export function teamView(hsRaw, netRaw, volRaw, tmRaw, meId, now = Date.now()) {
+/** The lobby card: { team, games (teamLines, for the card's More drawer), you, ends, streak, players } (you = your own net at the house games
+ *  + your jackpot wins this week (jpWon = HGET jpw:<week> id, Dec 2 2026, Renato's ask), null if you haven't played). */
+export function teamView(hsRaw, netRaw, volRaw, tmRaw, meId, now = Date.now(), jpWon = 0) {
   const n = pairs(netRaw), v = pairs(volRaw), t = pairs(tmRaw), owed = owedFrom(netRaw, volRaw), P = potFrom(volRaw);
   const pot = { pot: P.pot, cap: P.cap, q: P.q, minWin: TEAM.pot.minWin, minBet: TEAM.minBet, bet: meId ? r2(+v[meId] || 0) : null, share: meId && P.shares[meId] !== undefined ? P.shares[meId] : null };
-  return { team: teamNet(hsRaw, owed), games: teamLines(hsRaw, owed), pot, you: meId && (n[meId] !== undefined || v[meId] !== undefined) ? r2(+n[meId] || 0) : null,
+  return { team: teamNet(hsRaw, owed), games: teamLines(hsRaw, owed), pot, you: meId && (n[meId] !== undefined || v[meId] !== undefined || +jpWon > 0) ? r2((+n[meId] || 0) + (+jpWon || 0)) : null,
     ends: weekStart(now) + WEEK, streak: +t.streak || 0, players: Object.keys(v).filter(id => +v[id] > 0).length, cap: TEAM.cap, capYou: TEAM.capYou };
 }
 
@@ -137,6 +158,7 @@ const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madnes
 const sg = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
 /** The public /house embed (D1): players vs the house this week. */
 export async function houseEmbed(now = Date.now()) {
+  await jpBackfill(now);
   const wk = weekKey(now);
   const [hs, net, vol, tm] = await kv(['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm']);
   const owed = owedFrom(net, vol), team = teamNet(hs, owed), up = team > 0, t = pairs(tm), P = potFrom(vol);
