@@ -172,11 +172,13 @@ export function sheetNames(s) {
 /** Shown names of every casino player but `meId`, from an HGETALL bj:name reply (sheet names win when a sheet copy is at hand).
  *  The funny /daily and /beg lines name these people as bold text. They used to be <@id> mentions, but with pings off Discord only
  *  shows the name when the reader's app already has that member loaded (never inside an embed), so people saw "@unknown-user". */
-export function otherNames(raw, meId, s) {
+export function otherNames(raw, meId, s) { return otherPlayers(raw, meId, s).map(p => p.name); }
+/** Same as otherNames, with ids: [{ id, name }] (name already bold-safe). The /beg pickpocket hands the chips to one of these. */
+export function otherPlayers(raw, meId, s) {
   const sn = sheetNames(s), out = [];
   for (let k = 0; k + 1 < (raw || []).length; k += 2) {
     const id = raw[k], n = String(sn[id] || raw[k + 1] || '').replace(/[<>@]/g, '').trim().replace(/[\\*_~`|]/g, '\\$&');
-    if (id && id !== meId && n) out.push(n);
+    if (id && id !== meId && n) out.push({ id, name: n });
   }
   return out;
 }

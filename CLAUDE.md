@@ -219,7 +219,7 @@ poker-dashboard/
                        _rewards.js, from refreshInvite): once per invite (rw:rsvpnow:<msg id>, kept on unreact), ONE #casino line per check;
                        payRewards counts them as paid for the night, so the night note no longer lists RSVP. None after the night was saved.
                        beg: _beg.js (Nov 24 2026, mockup https://claude.ai/artifact/RmvzYgAXX5C7Wx8FooM8Uf): /beg alone = beg the house (50% nothing, 33% $1-5,
-                       12% $6-12, 3% $20, 1% $50 whale, 1% pickpocket -$1-5, ~$3 avg; 1h apart, 3 a day from the daily reset, only under $250; house books 'beg',
+                       12% $6-12, 3% $20, 1% $50 whale, 1% pickpocket -$1-5 (half of those = a random other bj:name player gets the chips, feed 'pickpocket', no house books), ~$3 avg; 1h apart, 3 a day from the daily reset, only under $250; house books 'beg',
                        no rakeback/jackpot; "nothing" lines can @ random bj:name players with allowed_mentions parse [] = no ping). /beg who amount note =
                        ask a player ($10 default, $100 max): buttons bg:<give|gamble|toss|no>:<ask id>, only the target presses; Give/Toss $1 = MOVE like /tip
                        (feed 'tip to/from'); Gamble = one single-zero roulette spin on random red/black for the ask (giver's chips taken first; hit = refunded +
