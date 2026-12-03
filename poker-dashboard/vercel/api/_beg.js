@@ -1,6 +1,7 @@
 // /beg: ask for chips.
 //   /beg                     beg the house: usually crumbs or nothing (a funny line either way), rarely more, very rarely a
-//                            pickpocket takes a few. 1 hour apart, 3 a day (reset with /daily at 16:00 UTC), only under $250.
+//                            pickpocket takes a few (half the time the house, half the time a random other casino player, who
+//                            gets the chips: feed line 'pickpocket'). 1 hour apart, 3 a day (reset with /daily at 16:00 UTC), only under $250.
 //                            What it pays goes in the house books as 'beg' (not a house game: no rakeback, no jackpot).
 //   /beg who amount note     beg a player (default $10, max $100). Only they can answer, with buttons:
 //                            Give (the ask moves to the beggar, like /tip), Gamble (one roulette spin on red or black for the
@@ -10,7 +11,7 @@
 // Keys: bg:last (hash id -> last house beg), bg:n:<reset> (hash id -> house begs that day), bg:p:<reset> (hash from:to -> begs),
 // bg:a:<ask id> (an ask, JSON, a day), bg:open:<id> (their open ask id, 10 min), bg:lock:<id> (double taps), bg:done:<ask id>.
 import { randomBytes, randomInt } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, lastReset, weekKey, nameCmd, otherNames } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, lastReset, weekKey, nameCmd, otherNames, otherPlayers } from './_blackjack.js';
 
 export const BEG = { cooldown: 3600e3, perDay: 3, under: 250, def: 10, max: 100, answer: 600e3, pairPerDay: 3 };
 const DAY = 86400e3, KEEP_WEEKS = 120 * 86400;
@@ -63,20 +64,27 @@ export const NOTHING = [
 const REGULAR = ['🍻 A regular felt bad and bought you a stack: $X.', '🎂 Someone at the next table is celebrating. They threw you $X.'];
 const WHALE = ['🐋 A guy in a gold chain flicks $X at you without looking up.'];
 const PICKPOCKET = ['🫳 While you were begging, someone lifted $X from your pocket. Rough night.'];
+// the other pickpocket: {T} = the player who got the chips (bold name)
+const PICKPOCKET_P = [
+  '🫳 While you were begging, {T} lifted $X from your pocket and walked off whistling.',
+  '🎭 {T} bumped into you "by accident." You\'re $X lighter and they\'re $X richer.',
+  '👀 {T} picked your pocket mid-beg. $X, gone. Check their stack.',
+  '🤝 {T} gave you a big sympathy hug. Your $X left with them.',
+];
 const NAH = ['🙅 {G} looked {B} dead in the eye and said no.', '🚪 {G} pretended not to hear. Classic.', '📉 {G} says "I\'ve seen how you play."', "🫏 {G} doesn't fund donkeys."];
 
 // ---------- the house beg ----------
 const pick = a => a[randomInt(0, a.length)];
 const between = (lo, hi) => randomInt(lo, hi + 1);
 /** One roll: { kind, amt } (amt is what the beggar gets, negative for the pickpocket). Odds in percent: 50 nothing,
- *  33 $1-5, 12 $6-12, 3 $20, 1 $50, 1 pickpocket $1-5. Average about $3. */
-export function roll(r = randomInt(0, 100)) {
+ *  33 $1-5, 12 $6-12, 3 $20, 1 $50, 1 pickpocket $1-5 (half of those a player takes it: thief = 1, see begHouse). Average about $3. */
+export function roll(r = randomInt(0, 100), coin = randomInt(0, 2)) {
   if (r < 50) return { kind: 'nothing', amt: 0 };
   if (r < 83) return { kind: 'crumbs', amt: between(1, 5) };
   if (r < 95) return { kind: 'crumbs', amt: between(6, 12) };
   if (r < 98) return { kind: 'regular', amt: 20 };
   if (r < 99) return { kind: 'whale', amt: 50 };
-  return { kind: 'pickpocket', amt: -between(1, 5) };
+  return { kind: 'pickpocket', amt: -between(1, 5), ...(coin ? { thief: 1 } : {}) };
 }
 /** fills {P}/{P1..3} with random other players' names (bold); null when there aren't enough players for that line */
 export function fill(line, others) {
@@ -107,14 +115,20 @@ export async function begHouse(me, s, now = Date.now()) {
     if (wait > 0) return quiet(`⏳ The dealer still remembers your face. Try again ${rel(now + wait)}. (${BEG.perDay} begs a day, resets with /daily.)`);
     let r = roll();
     if (r.kind === 'pickpocket' && b < -r.amt) r = { kind: 'nothing', amt: 0 }; // nothing to steal
-    const others = [...new Set(otherNames(names, me.id, s))];
+    const players = otherPlayers(names, me.id, s), others = [...new Set(players.map(p => p.name))];
+    // the player pickpocket: a random other casino player gets the chips (no players yet = the house takes them as before)
+    const thief = r.thief && players.length ? players[randomInt(0, players.length)] : null;
+    const amtTxt = `**${money(Math.abs(r.amt))}**`;
     let line = null;
     if (r.kind === 'nothing') { for (let k = 0; k < 10 && !line; k++) line = fill(pick(NOTHING), others); }
-    else line = pick(r.kind === 'crumbs' ? CRUMBS : r.kind === 'regular' ? REGULAR : r.kind === 'whale' ? WHALE : PICKPOCKET).replace('$X', `**${money(Math.abs(r.amt))}**`);
+    else if (thief) line = pick(PICKPOCKET_P).replace('{T}', `**${thief.name}**`).replaceAll('$X', amtTxt);
+    else line = pick(r.kind === 'crumbs' ? CRUMBS : r.kind === 'regular' ? REGULAR : r.kind === 'whale' ? WHALE : PICKPOCKET).replace('$X', amtTxt);
     const cmds = [['HSET', 'bg:last', me.id, now], ['HINCRBY', nKey, me.id, 1], ['EXPIRE', nKey, 2 * 86400], nameCmd(me),
       ...stat(me.id, 'beg'), ['HSET', 'ac:n:' + me.id, 'beglast', now],
       ...(r.kind === 'nothing' ? stat(me.id, 'begzero') : r.kind === 'whale' ? stat(me.id, 'begwhale') : r.kind === 'pickpocket' ? stat(me.id, 'begpick') : [])];
-    if (r.amt) cmds.push(['HINCRBYFLOAT', 'bj:bal', me.id, r.amt], ...bookCmds('beg', -r.amt), ...feedCmds(me, 'beg', r.amt));
+    if (thief) cmds.push(['HINCRBYFLOAT', 'bj:bal', me.id, r.amt], ['HINCRBYFLOAT', 'bj:bal', thief.id, -r.amt],   // chips move player to player, house books untouched
+      ...feedCmds(me, 'beg', r.amt), ...feedCmds({ id: thief.id, name: thief.name.replace(/\\(.)/g, '$1') }, 'pickpocket', -r.amt));
+    else if (r.amt) cmds.push(['HINCRBYFLOAT', 'bj:bal', me.id, r.amt], ...bookCmds('beg', -r.amt), ...feedCmds(me, 'beg', r.amt));
     await kv(...cmds);
     const left = BEG.perDay - (+n || 0) - 1;
     const foot = r.amt ? `\n-# You have ${money(Math.round((b + r.amt) * 100) / 100)} now · ${left ? `${left} beg${left === 1 ? '' : 's'} left today` : 'no begs left today'}` : '';
