@@ -11,7 +11,7 @@
 // The home poker ones (poker: 1 in ACC) come from the sheet instead: pokerFrom() below, run by checkPoker() after each saved
 // night and on the Monday cron (api/roles.js), past nights included; their notes go in #the-table.
 // Unlocked ones are kept in ac:own:<id> (hash accolade key -> when), so they stay even if a number drops later.
-// checkAccolades() runs after every bot and site request (waitUntil, after the answer is sent) for the players in ac:dirty,
+// checkAccolades() runs after bot and site requests (waitUntil, after the answer is sent; at most once a minute, ac:gate) for the players in ac:dirty,
 // which every finished hand, claim, tip, duel and pack adds to. The very first run checks everyone and posts nothing (already-earned ones arrive quietly).
 // weeklyAccolades() runs from the Monday cron (?weekly=1) for High Roller, Beat the House, Whale and Regular.
 import { kv, boardFrom, weekStart, HOUSE_GAMES } from './_blackjack.js';
@@ -150,18 +150,22 @@ export function unlockText(news, head = '') {
 const onlyMembers = async news => { const ok = await inServer(news.map(x => x.id)); return news.filter(x => ok.has(x.id)); };
 const post = async text => { try { return await postCasino({ content: text, allowed_mentions: { parse: [] } }); } catch (e) { console.error('accolade post', e); return 'failed: ' + e.message; } };
 
+/** ms between after-answer title checks (see checkAccolades) */
+export const GATE_MS = 60e3;
 /** Checks players for new accolades, keeps them and posts the note. all = everyone with chips (the cron). ids = { sheet name: Discord id }
  *  (only used to match an older lottery draw that has no id stored). Returns a short report. */
 export async function checkAccolades({ all = false, ids = null, now = Date.now(), quiet = false } = {}) {
-  const [init] = await kv(['SET', 'ac:init', String(now), 'NX']);
+  // after-answer checks run at most once a minute across the whole site (Dec 3 2026, saves Redis commands: was every request).
+  // Players stay in ac:dirty until then, so nothing is missed; a new title's note can just arrive up to a minute later.
+  if (!all) { const [open] = await kv(['SET', 'ac:gate', String(now), 'NX', 'PX', GATE_MS]); if (!open) return { checked: 0, gated: true }; }
+  const [init, popped] = await kv(['SET', 'ac:init', String(now), 'NX'], ...(all ? [] : [['SPOP', 'ac:dirty', 100]]));
   const launch = !!init;
   let uids;
   if (launch || all) {
     const [everyone, dirty] = await kv(['HKEYS', 'bj:bal'], ['SMEMBERS', 'ac:dirty']);
-    uids = [...new Set([...(everyone || []), ...(dirty || [])])];
+    uids = [...new Set([...(everyone || []), ...(dirty || []), ...(popped ? [].concat(popped) : [])])];
     if ((dirty || []).length) await kv(['SREM', 'ac:dirty', ...dirty]);
   } else {
-    const [popped] = await kv(['SPOP', 'ac:dirty', 100]);
     uids = popped ? [].concat(popped) : [];
   }
   uids = uids.filter(u => /^\d{5,25}$/.test(u));

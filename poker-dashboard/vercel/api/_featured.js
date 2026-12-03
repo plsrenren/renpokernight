@@ -17,7 +17,7 @@
 //     gw:p:<week> (id -> punch hands), gw:pc:<week> (id -> "8s,3": prizes in order, s = scratched).
 // Live table hands count too: they go through feedCmds like every other house hand.
 // Redis: gw:<week> (id -> net on the featured game), gw:n:<week> (id -> hands), gw:pk:<week> (id -> peak net), 30 days; gw:done:<week> (award paid once).
-import { kv, money, weekKey, weekStart, paydayStart } from './_blackjack.js';
+import { kv, money, weekKey, weekStart, paydayStart, expFirst } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
 export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
@@ -32,7 +32,8 @@ export const GAME_INFO = {
   baccarat: { name: 'Baccarat', short: 'Baccarat', cmd: '/baccarat', route: 'baccarat', color: 0x7fb6ff, css: '#7fb6ff' },
   roulette: { name: 'Roulette', short: 'Roulette', cmd: '/roulette', route: 'roulette', color: 0x8ee0b0, css: '#8ee0b0' },
 };
-const WEEK = 7 * 864e5, ANCHOR = Date.UTC(2026, 10, 23), ANCHOR_IDX = 4, KEEP = 30 * 86400;
+const WEEK = 7 * 864e5, ANCHOR = Date.UTC(2026, 10, 23), ANCHOR_IDX = 4;
+export const KEEP = 30 * 86400;
 const SITE = 'https://www.thepoker.study';
 // one more week in a row for VIP: gwrun + 1, keep the best in gwbest
 const RUN = "local r=redis.call('HINCRBY',KEYS[1],'gwrun',1) if r>tonumber(redis.call('HGET',KEYS[1],'gwbest') or '0') then redis.call('HSET',KEYS[1],'gwbest',r) end return r";
@@ -46,24 +47,27 @@ export function featuredGame(now = Date.now()) {
 export const featuredEnds = (now = Date.now()) => weekStart(now) + WEEK;
 
 // one command per featured hand: net + hand count + peak net for the week, kept 30 days; plus the punch card (returns the punch number or 0)
-// KEYS: gw, gw:n, gw:pk, gw:p, gw:pc, bj:bal, hs:wk, hs:all. ARGV: id, net, keep, wager, prize, seen ('s' or ''), every, max, minBet
+// KEYS: gw, gw:n, gw:pk, gw:p, gw:pc, bj:bal, hs:wk, hs:all. ARGV: id, net, keep, wager, prize, seen ('s' or ''), every, max, minBet, keepP, keepFull
+// keep / keepP = 0 skips the EXPIREs on gw/gw:n/gw:pk and gw:p once this instance has set them this week (expFirst; Dec 3 2026, saves Redis
+// commands: every redis.call inside a script is billed); the Monday cron sets them again on last week's keys (weeklyExpires).
 const COUNT = "local t=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local n=tonumber(t) redis.call('HINCRBY',KEYS[2],ARGV[1],1) "
   + "local p=redis.call('HGET',KEYS[3],ARGV[1]) if (not p) or n>tonumber(p) then redis.call('HSET',KEYS[3],ARGV[1],t) end "
-  + "for i=1,3 do redis.call('EXPIRE',KEYS[i],ARGV[3]) end "
+  + "if tonumber(ARGV[3])>0 then for i=1,3 do redis.call('EXPIRE',KEYS[i],ARGV[3]) end end "
   + "if tonumber(ARGV[4])<tonumber(ARGV[9]) then return 0 end "
-  + "local c=redis.call('HINCRBY',KEYS[4],ARGV[1],1) redis.call('EXPIRE',KEYS[4],ARGV[3]) "
+  + "local c=redis.call('HINCRBY',KEYS[4],ARGV[1],1) if tonumber(ARGV[10])>0 then redis.call('EXPIRE',KEYS[4],ARGV[10]) end "
   + "local e=tonumber(ARGV[7]) if c%e~=0 or c/e>tonumber(ARGV[8]) then return 0 end "
   + "local z=tonumber(ARGV[5]) redis.call('HINCRBYFLOAT',KEYS[6],ARGV[1],z) "
   + "redis.call('HINCRBYFLOAT',KEYS[7],'punch card',-z) redis.call('HINCRBYFLOAT',KEYS[8],'punch card',-z) "
-  + "local o=redis.call('HGET',KEYS[5],ARGV[1]) local v=ARGV[5]..ARGV[6] redis.call('HSET',KEYS[5],ARGV[1],o and (o..','..v) or v) redis.call('EXPIRE',KEYS[5],ARGV[3]) "
+  + "local o=redis.call('HGET',KEYS[5],ARGV[1]) local v=ARGV[5]..ARGV[6] redis.call('HSET',KEYS[5],ARGV[1],o and (o..','..v) or v) redis.call('EXPIRE',KEYS[5],ARGV[11]) "
   + "return c/e";
 /** Headliner race + punch card counters for one finished house hand ([] unless it was the featured game). Appended by feedCmds.
  *  Every punch arrives already scratched, the moment it's earned (Renato, Dec 2026); src is kept for callers. */
 export function featuredCmds(id, game, net, wager = 0, src = 'discord') {
   if (!id || game !== featuredGame()) return [];
-  const wk = weekKey();
+  const wk = weekKey(), bet = Math.round((+wager || 0) * 100) / 100;
+  const keep = expFirst('gw:' + wk) ? KEEP : 0, keepP = bet >= PUNCH.minBet && expFirst('gw:p:' + wk) ? KEEP : 0;
   return [['EVAL', COUNT, 8, 'gw:' + wk, 'gw:n:' + wk, 'gw:pk:' + wk, 'gw:p:' + wk, 'gw:pc:' + wk, 'bj:bal', 'hs:wk:' + wk, 'hs:all',
-    id, Math.round((+net || 0) * 100) / 100, KEEP, Math.round((+wager || 0) * 100) / 100, punchPrize(), 's', PUNCH.every, PUNCH.max, PUNCH.minBet]];
+    id, Math.round((+net || 0) * 100) / 100, keep, bet, punchPrize(), 's', PUNCH.every, PUNCH.max, PUNCH.minBet, keepP, KEEP]];
 }
 /** Lobby reads for your punch card this week. */
 export const punchReads = (id, now = Date.now()) => [['HGET', 'gw:p:' + weekKey(now), id], ['HGET', 'gw:pc:' + weekKey(now), id]];

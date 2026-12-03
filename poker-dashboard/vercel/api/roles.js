@@ -13,11 +13,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { SHEET_URL, MEMBERS_URL, gameRecords, memberIds } from '../recap-core.js';
 import { syncRoles } from './_roles.js';
 import { payRewards, nightRows } from './_rewards.js';
-import { kv, kvUrl, kvToken } from './_blackjack.js';
+import { kv, kvUrl, kvToken, weekKey, KEEP_WEEKS } from './_blackjack.js';
 import { buffsFrom, saveBuffCmds } from './_buffs.js';
 import { payRakeback } from './_rakeback.js';
 import { teamWeek } from './_team.js';
-import { awardWeek, midweekPost } from './_featured.js';
+import { awardWeek, midweekPost, KEEP as GW_KEEP } from './_featured.js';
 import { readJackpot } from './_jackpot.js';
 import { checkAccolades, weeklyAccolades, checkPoker } from './_accolades.js';
 import { snapshotWeek } from './_trophy.js';
@@ -65,6 +65,8 @@ export default async function handler(req, res) {
       try { out.team = await teamWeek(); } catch (e) { console.error('team', e); out.team = { error: e.message }; }
       try { out.featured = await awardWeek(Date.now(), (await readJackpot()).pot); } catch (e) { console.error('gotw', e); out.featured = { error: e.message }; }
       try { out.accolades = { weekly: await weeklyAccolades(), everyone: await checkAccolades({ all: true }) }; } catch (e) { console.error('accolades', e); out.accolades = { error: e.message }; }
+      // weekly hashes get their EXPIRE once per server instance now (expOnce in _blackjack.js), so set them again on last week's keys
+      try { const lw = weekKey(Date.now() - 7 * 864e5); await kv(...['rb:wk:', 'rb:vol:', 'hs:wk:'].map(k => ['EXPIRE', k + lw, KEEP_WEEKS]), ...['gw:', 'gw:n:', 'gw:pk:', 'gw:p:', 'gw:pc:'].map(k => ['EXPIRE', k + lw, GW_KEEP])); out.expires = lw; } catch (e) { console.error('expires', e); }
       // poker accolades too, in case nobody saved a night since they shipped (reads Google's copy of the sheet)
       try {
         const [csv, members] = await Promise.all([SHEET_URL, MEMBERS_URL].map(u => fetch(u, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')));
