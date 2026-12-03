@@ -88,6 +88,15 @@ export const kvMarks = { n: 0 };
 // jpSink.run([], ...) and every jackpot EVAL (see jackpotCmds in _jackpot.js) that paid out lands in that list as
 // { id, name, game, win }, so the page can play the win without any extra Redis reads. Discord requests have no list: nothing happens.
 export const jpSink = new AsyncLocalStorage();
+// kvHooks.onJackpot (Dec 3 2026, saves Redis commands): set by discord.js, called whenever kv() sees a jackpot EVAL pay out, on any
+// route (Discord, site, live tables, roulette), so the #casino win post goes out right away instead of every request checking jp:news.
+export const kvHooks = { onJackpot: null };
+// EXPIRE on a weekly hash once per warm instance per key instead of on every hand (Dec 3 2026, saves ~3-7 Redis commands a hand).
+// The Monday cron sets them again on last week's keys (weeklyExpires), in case an instance's first write failed.
+const expSeen = new Set();
+/** true the first time this instance sees `key` (then the caller sends the EXPIRE), false after */
+export const expFirst = key => { if (expSeen.has(key)) return false; if (expSeen.size > 500) expSeen.clear(); expSeen.add(key); return true; };
+export const expOnce = (key, ttl) => expFirst(key) ? [['EXPIRE', key, ttl]] : [];
 // Punch card punches seen by kv() (Dec 2026, see PUNCH in _featured.js): Discord replies (discord.js) and site game requests (_casino.js)
 // run inside punchSink.run([], ...) and every Game of the Week count EVAL that punched a hole lands here as { id, n, prize }.
 export const punchSink = new AsyncLocalStorage();
@@ -98,7 +107,9 @@ export async function kv(...cmds) {
   const out = await r.json();
   const sink = jpSink.getStore();
   // jackpot EVAL: KEYS start at [3] ('jp', 'bj:bal', ...), ARGV at [11]: id, ..., [17] name, [18] game. It returns the amount won or '0'.
-  if (sink) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); });
+  let paid = false;
+  cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) { paid = true; if (sink) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); } });
+  if (paid && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
   // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize. Returns the punch number or 0.
   const ps = punchSink.getStore();
   if (ps) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0) ps.push({ id: c[11], n: +out[i].result, prize: +c[15] }); });
@@ -221,14 +232,14 @@ export const weekKey = (now = Date.now()) => new Date(weekStart(now)).toISOStrin
 export const paydayStart = (now = Date.now()) => { const r = lastReset(now); return r - ((new Date(r).getUTCDay() - PAYDAY + 7) % 7) * DAY; };
 /** Rakeback pays RAKE_DAY days after the week's Monday start (2 = Wednesday 16:00 UTC), for the week that ended that Monday (Nov 28 2026). */
 export const RAKE_DAY = 2;
-const KEEP_WEEKS = 120 * 86400;   // seconds the weekly hashes are kept
+export const KEEP_WEEKS = 120 * 86400;   // seconds the weekly hashes are kept
 function houseCmds(id, game, net, wager) {
   net = Math.round(net * 100) / 100; wager = Math.round((+wager || 0) * 100) / 100;
   if (!HOUSE_GAMES.has(game) || !id || (!net && !wager)) return [];
   const wk = weekKey();
-  return [['HINCRBYFLOAT', 'rb:wk:' + wk, id, net], ['EXPIRE', 'rb:wk:' + wk, KEEP_WEEKS],
-    ...(wager ? [['HINCRBYFLOAT', 'rb:vol:' + wk, id, wager], ['EXPIRE', 'rb:vol:' + wk, KEEP_WEEKS]] : []),
-    ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ['EXPIRE', 'hs:wk:' + wk, KEEP_WEEKS], ['HINCRBYFLOAT', 'hs:all', game, -net]];
+  return [['HINCRBYFLOAT', 'rb:wk:' + wk, id, net], ...expOnce('rb:wk:' + wk, KEEP_WEEKS),
+    ...(wager ? [['HINCRBYFLOAT', 'rb:vol:' + wk, id, wager], ...expOnce('rb:vol:' + wk, KEEP_WEEKS)] : []),
+    ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ...expOnce('hs:wk:' + wk, KEEP_WEEKS), ['HINCRBYFLOAT', 'hs:all', game, -net]];
 }
 // Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge). No cap since Dec 3 2026
 // (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).

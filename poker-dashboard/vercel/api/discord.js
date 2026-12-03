@@ -41,7 +41,7 @@ import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
-import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kvUrl, kvToken, kvMarks, money, punchSink } from './_blackjack.js';
+import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
 import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
@@ -124,9 +124,11 @@ const webRoute = req => { const w = new URL(req.url).searchParams.get('web'); re
 // casino replies carry their table picture as an upload (see _attach.js), so it shows with the message instead of loading after it
 const PIC_BUTTONS = /^(bj|du|uth|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'baccarat', 'roulette', 'pack'];
 // after an answer is sent: checks the players whose casino numbers just changed for new accolades (see _accolades.js)
+// Jackpot win posts: kv() calls this the moment a jackpot pays out (any route), so requests no longer check jp:news every time
+// (Dec 3 2026, saves 2 Redis commands a request). The once-a-minute title check below also sweeps jp:news as a safety net.
+kvHooks.onJackpot = () => { try { waitUntil(afterJackpot().catch(e => console.error('jackpot', e))); } catch (e) { afterJackpot().catch(err => console.error('jackpot', err)); } };
 const accoladesLater = () => { if (!kvUrl() || !kvToken()) return;
-  waitUntil(checkAccolades({ ids: cache.ids }).catch(e => console.error('accolades', e)));
-  waitUntil(afterJackpot().catch(e => console.error('jackpot', e))); }; // posts any jackpot win in #casino
+  waitUntil(checkAccolades({ ids: cache.ids }).then(r => r && r.gated ? null : afterJackpot()).catch(e => console.error('accolades', e))); };
 export async function POST(req) {
   if (webRoute(req)) {
     const w = webRoute(req), marks = kvMarks.n, out = await casinoWeb(req, w, sheet);
