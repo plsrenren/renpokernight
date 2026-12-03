@@ -224,10 +224,11 @@ function houseCmds(id, game, net, wager) {
     ...(wager ? [['HINCRBYFLOAT', 'rb:vol:' + wk, id, wager], ['EXPIRE', 'rb:vol:' + wk, KEEP_WEEKS]] : []),
     ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ['EXPIRE', 'hs:wk:' + wk, KEEP_WEEKS], ['HINCRBYFLOAT', 'hs:all', game, -net]];
 }
-// Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge), capped per week.
-export const RAKE = { loss: 0.10, volume: 0.0025, cap: 250 };
+// Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge). No cap since Dec 3 2026
+// (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).
+export const RAKE = { loss: 0.10, volume: 0.0025 };
 /** What a week pays back (the Wednesday after it ends), from the player's net and total bet at the house games. */
-export const rakeFor = (net, vol = 0) => Math.min(RAKE.cap, Math.round((Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume) * 100) / 100);
+export const rakeFor = (net, vol = 0) => Math.round((Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume) * 100) / 100;
 /** The /chips line: only the rakeback so far, never the loss. '' when they haven't played this week. */
 export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >= 0.01 ? `**${money(r)}** rakeback so far, paid the Wednesday after the week ends` : ''; };
 /** Total bet in a blackjack hand (all hands incl. paid doubles/splits, plus the side bet). */

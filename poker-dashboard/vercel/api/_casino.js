@@ -17,6 +17,7 @@ import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypt
 import { buffReads, buffView } from './_buffs.js';
 import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, weekKey, rakeFor, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
 import { teamView, jpBackfill } from './_team.js';
+import { rakeUncap } from './_rakeback.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
 import { playHand } from './_baccarat.js';
 import { REWARD_LIST } from './_rewards.js';
@@ -260,7 +261,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
     if (what === 'live' && req.method === 'GET') return await liveWeb(req, me, out);
-    if (req.method === 'GET') await jpBackfill(); // one-time: this week's jackpot wins from before 'jackpot paid' (see _team.js)
+    if (req.method === 'GET') await Promise.all([jpBackfill(), rakeUncap()]); // one-time catch-ups (see _team.js, _rakeback.js) // one-time: this week's jackpot wins from before 'jackpot paid' (see _team.js)
     if (req.method === 'GET' && new URL(req.url).searchParams.get('jp')) { // the lobby banner's live refresh (once a minute); &vs=1 (every 5th) also redraws Vs the house
       if (!new URL(req.url).searchParams.get('vs')) return out({ jackpot: await readJackpot() });
       const wk = weekKey(), [jp, hs, net, vol, tm, jpw] = await kv(['HGETALL', 'jp'], ['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm'], ['HGET', 'jpw:' + wk, me ? me.id : '-']);
