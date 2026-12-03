@@ -10,11 +10,14 @@
 //   touch rakeback (rb:wk / rb:vol) or the accolade counts. Each win is also booked as 'jackpot paid' (Dec 2 2026, Renato's pick):
 //   the players vs the house score (_team.js) counts the jackpot only when someone wins it, not slices/seeds on the way in.
 //   The winner's week total also goes in jpw:<week> (id -> won, named from KEYS[4]) for their own You bar on the lobby card.
-// Redis: jp (hash: pot, drop, since, wins, last*), jp:news (wins waiting to be announced in #casino, see announceJackpots).
+// - A win also writes bf:jp (Dec 3 2026, Renato's pick): everyone else gets "<winner>'s round" on /daily (+25%, see _buffs.js)
+//   until the daily reset after next (roundEnds); a new win replaces it. Written like jpw:, as a key the script names itself.
+// Redis: jp (hash: pot, drop, since, wins, last*), bf:jp, jp:news (wins waiting to be announced in #casino, see announceJackpots).
 // Game of the Week (_featured.js): the featured game's losing hands put in 4% instead of 2%.
 // Run inside every house hand's own pipeline: houseCmds() in _blackjack.js appends jackpotCmds().
 import { randomInt } from 'node:crypto';
-import { kv, money, FEED_KEEP, weekKey } from './_blackjack.js';
+import { kv, money, FEED_KEEP, weekKey, lastReset } from './_blackjack.js';
+import { BUFFS } from './_buffs.js';
 import { postCasino } from './_rewards.js';
 import { featuredGame, GOTW, GAME_INFO } from './_featured.js';
 
@@ -22,7 +25,7 @@ export const JP = { cut: 0.02, seed: 500, cap: 2000, minBet: 5 };
 const SITE = 'https://www.thepoker.study';
 
 // KEYS: jp, bj:bal, cas:feed, hs:wk:<week>, hs:all, jp:news, ac:n:<id>, ac:dirty (jackpot wins count toward the Mystery Machine / Struck Twice titles)
-// ARGV: 1 id, 2 slice, 3 qualifies (1/0), 4 seed, 5 cap, 6 random 0-1 (next drop point), 7 name, 8 game, 9 src, 10 now ms, 11 feed keep, 12 featured game (1/0, Comped title)
+// ARGV: 1 id, 2 slice, 3 qualifies (1/0), 4 seed, 5 cap, 6 random 0-1 (next drop point), 7 name, 8 game, 9 src, 10 now ms, 11 feed keep, 12 featured game (1/0, Comped title), 13 round buff ends (ms)
 const JACKPOT = `
 local seed, cap, now = tonumber(ARGV[4]), tonumber(ARGV[5]), ARGV[10]
 local nextDrop = seed + tonumber(ARGV[6]) * (cap - seed)
@@ -40,6 +43,7 @@ redis.call('HINCRBY', KEYS[7], 'jackpots', 1) redis.call('SADD', KEYS[8], ARGV[1
 if ARGV[12] == '1' then redis.call('HINCRBY', KEYS[7], 'gwjack', 1) end
 books('jackpot seed', seed) books('jackpot paid', win)
 local jw = 'jpw:' .. string.sub(KEYS[4], 7) redis.call('HINCRBYFLOAT', jw, ARGV[1], win) redis.call('EXPIRE', jw, 10368000)
+redis.call('SET', 'bf:jp', cjson.encode({ id = ARGV[1], name = ARGV[7], ['until'] = ARGV[13], at = now }), 'PXAT', ARGV[13])
 local e = cjson.encode({ id = ARGV[1], name = ARGV[7], game = 'jackpot', why = 'mystery drop · ' .. ARGV[8], net = win, src = ARGV[9], at = tonumber(now) })
 redis.call('LPUSH', KEYS[3], e) redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[11]) - 1)
 redis.call('LPUSH', KEYS[6], e) redis.call('LTRIM', KEYS[6], 0, 19)
@@ -52,13 +56,16 @@ export function dropRandom() {
   return randomInt(2) ? u : Math.sqrt(u);
 }
 
+/** When "<winner>'s round" (the /daily buff a jackpot gives everyone else) runs out: the daily reset after next. */
+export const roundEnds = (now = Date.now()) => lastReset(now) + 2 * 864e5;
+
 /** The pot command for one finished house hand (net = the player's result, wager = what they bet). [] if the house didn't win it. */
 export function jackpotCmds(me, game, net, wager) {
   if (!me || !me.id || !(net < 0)) return [];
   // Game of the Week hands put in GOTW.cut (4%) instead of JP.cut (see _featured.js)
   const feat = game === featuredGame(), slice = Math.round(-net * (feat ? GOTW.cut : JP.cut) * 100) / 100, wk = weekKey();
   return [['EVAL', JACKPOT, 8, 'jp', 'bj:bal', 'cas:feed', 'hs:wk:' + wk, 'hs:all', 'jp:news', 'ac:n:' + me.id, 'ac:dirty',
-    me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, dropRandom(), me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0]];
+    me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, dropRandom(), me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0, roundEnds()]];
 }
 
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -88,6 +95,7 @@ export function jackpotEmbed(v) {
 const winEmbed = w => ({ color: 0xf1c75b, title: `💥 JACKPOT! ${w.name} wins ${usd(w.net)}`, url: `${SITE}/casino`,
   description: `<@${w.id}> lost a ${String(w.why).replace('mystery drop · ', '')} hand and hit the mystery drop. **${usd(w.net)}** is already in their balance.`,
   thumbnail: { url: `${SITE}/api/avatar?id=${w.id}` },
+  fields: [{ name: `🍻 ${w.name}'s round`, value: `Everyone else gets **+${Math.round(BUFFS.jp.pct * 100)}%** on /daily until tomorrow's reset.` }],
   footer: { text: `Next pot starts at ${money(JP.seed)} · must drop by ${money(JP.cap)} · /jackpot` } });
 
 /** Posts any new jackpot wins in #casino.
