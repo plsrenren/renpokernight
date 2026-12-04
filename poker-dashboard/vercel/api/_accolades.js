@@ -25,11 +25,15 @@ export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 
   packrat: 25, epic: 10, coll: 50, clockedin: 30, hands: 250, cardshark: 1000, natural: 25, regular: 4,
   hotstreak: 3, iron: 10, run: 5, heavy: 1000,
   betatester: 5, rabbit: 25, afk: 10, showboat: 10,
-  beggar: 50, patch: 100, penny: 25, sugardaddy: 10, coldhearted: 10, charity: 250, leftonread: 5, rags: 1000, ragsDays: 7 };
+  beggar: 50, patch: 100, penny: 25, sugardaddy: 10, coldhearted: 10, charity: 250, leftonread: 5, rags: 1000, ragsDays: 7,
+  bigtipper: 1000, philanthropist: 10000, makeitrain: 500, spreadlove: 10, keepchange: 25, keepMin: 5, tipjar: 5 };
 /** Got the Milk only counts nights from here on (Renato: not for the past; the count started 4 nights before launch) */
 export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
 export const POKER_SET = 'upgrades';
+/** the newest set of casino accolades. A new name here makes the next check go through everyone once and hand out
+ *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, Dec 2026 */
+export const CASINO_SET = 'tips';
 /** the first casino week with weekly totals (the house books started then) */
 export const FIRST_WEEK = Date.UTC(2026, 10, 16, 16);
 const WEEK = 7 * 864e5, DAY_KEEP = 400 * 86400;
@@ -85,6 +89,11 @@ export function earnedFrom(st) {
   add('sugardaddy', (n.begave || 0) >= NEED.sugardaddy); add('coldhearted', (n.begnah || 0) >= NEED.coldhearted);
   add('charity', (n.begin || 0) >= NEED.charity); add('leftonread', (n.begread || 0) >= NEED.leftonread);
   add('rags', (n.beglast || 0) > 0 && (st.now || Date.now()) - n.beglast <= NEED.ragsDays * 864e5 && (st.bal || 0) >= NEED.rags);
+  // /tip (ac:n fields counted by tipCmds in _shop.js; tips = chips received minus chips given, so passing chips back and forth earns nothing)
+  const gave = -(n.tips || 0);
+  add('bigtipper', gave >= NEED.bigtipper); add('philanthropist', gave >= NEED.philanthropist);
+  add('makeitrain', (n.tipbig || 0) >= 1); add('spreadlove', (n.tippl || 0) >= NEED.spreadlove);
+  add('keepchange', (n.tipn || 0) >= NEED.keepchange); add('tipjar', (n.tipfans || 0) >= NEED.tipjar);
   add('runitback', (n.rit2 || 0) >= 1); add('rabbitseason', (n.rabbit || 0) >= NEED.rabbit); add('afk', (n.afk || 0) >= NEED.afk); add('showboat', (n.showboat || 0) >= NEED.showboat);
   return out;
 }
@@ -158,8 +167,8 @@ export async function checkAccolades({ all = false, ids = null, now = Date.now()
   // after-answer checks run at most once a minute across the whole site (Dec 3 2026, saves Redis commands: was every request).
   // Players stay in ac:dirty until then, so nothing is missed; a new title's note can just arrive up to a minute later.
   if (!all) { const [open] = await kv(['SET', 'ac:gate', String(now), 'NX', 'PX', GATE_MS]); if (!open) return { checked: 0, gated: true }; }
-  const [init, popped] = await kv(['SET', 'ac:init', String(now), 'NX'], ...(all ? [] : [['SPOP', 'ac:dirty', 100]]));
-  const launch = !!init;
+  const [init, setInit, popped] = await kv(['SET', 'ac:init', String(now), 'NX'], ['SET', 'ac:cinit:' + CASINO_SET, String(now), 'NX'], ...(all ? [] : [['SPOP', 'ac:dirty', 100]]));
+  const launch = !!init || !!setInit;   // first run ever, or the first run with a new set of accolades: everyone, quietly
   let uids;
   if (launch || all) {
     const [everyone, dirty] = await kv(['HKEYS', 'bj:bal'], ['SMEMBERS', 'ac:dirty']);

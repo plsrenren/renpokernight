@@ -3,6 +3,7 @@
 // Safe to call any time: it only changes roles that don't match the results.
 // It also pays the casino chip rewards for poker nights (see _rewards.js); those pay each night only once.
 // /api/roles?rakeback=1 (GET, the Wednesday cron) pays last week's casino rakeback instead (see _rakeback.js).
+// /api/roles?tipfill=1 (GET, opened by hand once) counts old /tips for the tip titles (see _tipfill.js).
 // /api/roles?weekly=1 (GET, the Monday cron) settles players vs the house + Game of the Week, then hands out the
 // weekly casino accolades and checks everyone for new ones (see _accolades.js). After a night, chip rewards can unlock the chip titles too,
 // and the poker accolades (from the sheet, checkPoker) are checked then and on the cron.
@@ -22,6 +23,7 @@ import { readJackpot } from './_jackpot.js';
 import { checkAccolades, weeklyAccolades, checkPoker } from './_accolades.js';
 import { snapshotWeek } from './_trophy.js';
 import { pokerSweep } from './_poker.js';
+import { tipFill, tipFillPage } from './_tipfill.js';
 
 /** true when the request carries the right secret key (and one is set on Vercel). */
 export function keyOk(sent, want = process.env.ROLES_KEY) {
@@ -47,6 +49,13 @@ export default async function handler(req, res) {
       if (!kvUrl() || !kvToken()) { res.status(500).json({ error: 'chip storage not set up' }); return; }
       const out = await payRakeback();
       res.setHeader('Cache-Control', 'no-store'); res.status(200).json(out); return;
+    }
+    // One-time backfill of the /tip title counts from the old #casino tip messages (see _tipfill.js). Only ever raises counts
+    // and stops for good once done, so any caller is harmless. Opened by hand: the page reloads itself until it's done.
+    if (q.has('tipfill')) {
+      if (!kvUrl() || !kvToken()) { res.status(500).json({ error: 'chip storage not set up' }); return; }
+      let out; try { out = await tipFill(); } catch (e) { console.error('tipfill', e); out = { error: e.message }; }
+      res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.status(200).send(tipFillPage(out)); return;
     }
     // Thursday's Headliner race post in #casino (Vercel cron, right after payday). Once per week, refused before Thursday, so any caller is harmless.
     if (q.has('midweek')) {

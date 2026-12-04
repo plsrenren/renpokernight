@@ -320,7 +320,15 @@ export const ACC = [
   { k: 'penny', slot: 'Sticker', name: 'Penny', why: '25 begs, got nothing', need: 'beg the house 25 times and get nothing' },
   { k: 'patch', slot: 'Pfp border', name: 'Patchwork', why: 'Begged 100 times', need: 'beg the house 100 times', under: 1 },
   { k: 'rags', slot: 'Overall bar', name: 'Rags to Riches', why: 'Begged, then hit $1,000', need: 'beg the house, then reach $1,000 in chips within 7 days',
-    look: { bg: 'linear-gradient(90deg, #3a2216, #7a4126 22%, #b87333 44%, #d9a441 66%, #f0c75e 84%, #fff3c4)', fg: '#fff', ovr: '#3a2216', ovrBg: '#fff3c4' } },
+    look: { bg: 'linear-gradient(90deg, #3a2216, #7a4126 22%, #b87333 44%, #d9a441 66%, #f0c75e 84%, #fff3c4)', fg: '#fff', ovr: '#3a2216', ovrBg: '#fff3c4' } },  // /tip (Dec 2026, Renato's ask; counted in ac:n by tipCmds in api/_shop.js: tips = received minus given (/tip + /beg gives),
+  // tipn = tips of $5+ given, tipbig = tips of $500+ given, tippl = different people tipped, tipfans = different people who tipped you;
+  // tips sent before Dec 2026 were counted once from the old #casino messages, see api/_tipfill.js)
+  { k: 'bigtipper', slot: 'Title', name: 'Big Tipper', why: 'Gave away $1,000', need: 'give away $1,000 more in tips than you got back (/tip and /beg gives)' },
+  { k: 'makeitrain', slot: 'Title', name: 'Make It Rain', why: 'Tipped $500 at once', need: 'one /tip of $500 or more' },
+  { k: 'spreadlove', slot: 'Title', name: 'Spread the Love', why: 'Tipped 10 people', need: '/tip 10 different people' },
+  { k: 'keepchange', slot: 'Title', name: 'Keep the Change', why: 'Gave 25 tips', need: 'give 25 tips of $5 or more with /tip' },
+  { k: 'tipjar', slot: 'Title', name: 'Tip Jar', why: 'Tipped by 5 people', need: 'get a /tip from 5 different people' },
+  { k: 'philanthropist', slot: 'Title', name: 'Philanthropist', why: 'Gave away $10,000', need: 'give away $10,000 more in tips than you got back (upgrade of Big Tipper)' },
 ];
 // the earned bars' Discord looks sit in LOOK.bar like the pack bars (key acc-<k>)
 for (const a of ACC) if (a.look) LOOK.bar['acc-' + a.k] = a.look;
