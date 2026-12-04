@@ -2,6 +2,7 @@
 //   /player                 your own card (matched by your Discord ID in the Members tab)
 //   /player name:Renato     someone's card, with name suggestions as you type
 //   /player user:@Renato    someone's card by their Discord account
+//   /trophy [name|user] [period]  a casino player's trophy room picture (see _trophy.js / _trophycard.js)
 //   season:This year        the season card instead of this quarter's (season:All time only when picked)
 //   /standings              this quarter's leaderboard (season:This year for the year)
 //   /recap                  the latest night's recap card (night: picks an older one)
@@ -41,7 +42,7 @@ import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
-import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
+import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
 import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
@@ -60,6 +61,10 @@ const COMMANDS = [
   { name: 'player', description: "Show a player's card from The Study", type: 1,
     options: [PLAYER('name', 'Player name (leave empty for your own card)'), { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
       { ...SEASON, description: 'This quarter (default), the whole year, or all time', choices: [...SEASON.choices, { name: 'All time', value: 'all' }] }] },
+  { name: 'trophy', description: "Show a casino player's trophy room: how they play, their showcase, latest unlocks", type: 1,
+    options: [PLAYER('name', 'Player name (leave empty for your own)'), { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
+      { type: 3, name: 'period', description: 'This week (default), last week, or this quarter', required: false,
+        choices: [{ name: 'This week', value: 'wk' }, { name: 'Last week', value: 'lw' }, { name: 'This quarter', value: 'q' }] }] },
   { name: 'standings', description: "The Study's leaderboard", type: 1, options: [{ ...SEASON, description: 'This quarter (default) or the whole year' }] },
   { name: 'recap', description: 'Show the recap card for the latest night', type: 1,
     options: [{ type: 3, name: 'night', description: 'Pick an older night', autocomplete: true, required: false }] },
@@ -235,7 +240,7 @@ async function answer(i) {
   }
   // chip commands answer from the sheet copy already in memory (names only) instead of waiting on Google: a slow sheet read
   // could push the reply past Discord's 3 seconds after the bet was already taken. The copy refreshes in the background.
-  const CHIP = ['daily', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg'];
+  const CHIP = ['daily', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy'];
   const chipCmd = CHIP.includes(i.data.name);
   if (chipCmd && (i.data.name === 'daily' || i.data.name === 'duel')) waitUntil(sweepDuels().catch(e => console.error('duel sweep', e))); // refunds stuck duels
   const s = chipCmd ? (cache.recs ? cache : null) : await sheet();
@@ -259,6 +264,7 @@ async function answer(i) {
     try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [jackpotEmbed(await readJackpot())] } }); }
     catch (e) { console.error('jackpot', e); return say("Couldn't reach the chip storage just now."); }
   }
+  if (i.data.name === 'trophy') return trophy(i, opts, s);
   if (i.data.name === 'house') { // public since Nov 27 2026: players vs the house this week (see _team.js), #casino only
     try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [await houseEmbed()] } }); }
     catch (e) { console.error('house', e); return say("Couldn't reach the chip storage just now."); }
@@ -323,6 +329,31 @@ async function suggest(i, opts) {
   return json({ type: 8, data: { choices: names.slice(0, 25).map(n => ({ name: n, value: n })) } });
 }
 const notFound = (query, found) => say(`No player called "${String(query).slice(0, 40)}".` + (found.suggestions.length ? ` Did you mean ${found.suggestions.join(', ')}?` : ''));
+
+// /trophy: a casino player's trophy room as a picture (/api/trophycard, the public view of the site's /trophy page) + a link to it.
+// Anyone with chips, linked to the sheet or not: name: needs a sheet link (Members Discord ID), user: or no option works for everyone.
+async function trophy(i, opts, s) {
+  const me = (i.member && i.member.user || i.user || {}).id;
+  let id = opts.user ? opts.user.value : me, name = opts.name && String(opts.name.value).trim();
+  if (name) {
+    const sh = s && s.recs ? s : await sheet();
+    if (!sh) return say("Couldn't reach the poker sheet just now. Try `/trophy user:` instead.");
+    const found = findPlayer(sh.recs, name);
+    if (!found.name) return notFound(name, found);
+    id = sh.ids[found.name];
+    if (!id) return say(`${found.name}'s Discord isn't linked yet. Try \`/trophy user:\` instead.`);
+  }
+  let has, nm;
+  try { const [a, b] = await kv(['HEXISTS', 'bj:bal', id], ['HGET', 'bj:name', id]); has = +a || b !== null; nm = b; }
+  catch (e) { console.error('trophy', e); return say("Couldn't reach the chip storage just now."); }
+  if (!has) return say(id === me ? 'No trophy room yet. Play a hand or claim `/daily` first.' : 'No trophy room for them yet: they haven\'t played at the casino.');
+  const per = ['wk', 'lw', 'q'].includes(opts.period && opts.period.value) ? opts.period.value : 'wk';
+  const link = `${SITE}/trophy?u=${id}`, label = { wk: 'This week', lw: 'Last week', q: 'This quarter' }[per];
+  const ids = (s || cache).ids || {}, who = Object.keys(ids).find(n => ids[n] === id) || nm;
+  return embed({ url: link, title: `${who ? `${who}'s` : id === me ? 'Your' : 'Their'} trophy room · ${label}`,
+    image: { url: `${SITE}/api/trophycard?u=${id}&p=${per}&v=${stampNow()}` } },
+    { components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open trophy room', url: link }] }] });
+}
 
 function player(i, opts, s) {
   const byId = Object.fromEntries(Object.entries(s.ids).map(([n, id]) => [id, n]));

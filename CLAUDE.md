@@ -45,6 +45,9 @@ poker-dashboard/
                        st:qs:<quarter>; the first page view of a week with no snapshot at all snapshots EVERYONE (Renato: all start together), a player still missing gets one on their view ("counting since"). New ac:n fields written only when
                        non-zero: sdbl (doubled/split), sside (side bet on), rlsp (roulette spots per spin), duels. Pack pulls logged in sh:new:<id>
                        (last 20, for Latest unlocks; ac:own already has earned dates). Bets from rb:vol:<week>, your net from rb:wk:<week>.
+                       Discord /trophy [name|user] [period wk|lw|q] (Dec 4 2026, #casino): embed + 'Open trophy room' link button, picture = /api/trophycard?u=&p=
+                       (vercel.json rewrite into img.js fn=trophy, _trophycard.js + trophyCardTree in _late.js) = the PUBLIC view only (no net/bets/stakes amount);
+                       traitsOf() in _trophy.js = the page's traits() wording, keep both in step. Needs ?setup=1.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked

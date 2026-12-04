@@ -156,3 +156,33 @@ export async function trophyWeb(req, me, sheet, out) {
   if (!v) return out({ err: 'No casino stats for that player yet.' }, 404);
   return out({ player: v, me: me ? { id: me.id } : null });
 }
+
+// ---------- the /trophy Discord command's picture (/api/trophycard, drawn by trophyCardTree in _late.js) ----------
+/** the house games in the order the page shows them: [ac:n key, name, suit, colour] (same as trophy.html GAMES) */
+export const GAMES = [['blackjack', 'Blackjack', '♠', '#f1c75b'], ['free bet', 'Free Bet', '♥', '#ff7aa8'], ['madness', 'Madness', '♦', '#ff9f5a'],
+  ['UTH', 'UTH', '♣', '#c58cff'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
+const PER_WORD = { 'This week': 'this week', 'Last week': 'last week' };
+
+/** the 6 play-style cards for a period, PUBLIC wording only (no bet amounts): [label, word, line, meter 0-1].
+ *  Same rules as traits() in trophy.html; keep the two in step. */
+export function traitsOf(P, now = Date.now()) {
+  if (!P || P.none) return [];
+  const h = P.hands, bjh = (h.blackjack || 0) + (h['free bet'] || 0) + (h.madness || 0), sideh = bjh + (h.UTH || 0), spins = h.roulette || 0;
+  const pct = (a, b) => b ? a / b : 0, days = P.label === 'Last week' ? 7 : Math.max(1, Math.ceil((now - (P.since || P.from)) / 864e5));
+  const ln = PER_WORD[P.label] || 'this quarter', st = P.stakes, T = [];
+  T.push(['Table stakes', st ? st.word : 'No bets yet', st ? 'at the house games' : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0]);
+  const dr = pct(P.sdbl, bjh);
+  T.push(['Doubles and splits', bjh < 10 ? 'Not enough hands yet' : dr >= .2 ? 'Plays aggressive' : dr >= .08 ? 'Picks spots' : 'Plays it safe',
+    bjh < 10 ? `${bjh} blackjack hands ${ln}` : P.sdbl ? `doubles or splits 1 in ${Math.max(1, Math.round(1 / dr))} hands` : 'never doubled or split', Math.min(1, dr * 3)]);
+  const sr = pct(P.sside, sideh);
+  T.push(['Side bets', sideh < 10 ? 'Not enough hands yet' : sr >= .4 ? 'Loves a side bet' : sr >= .1 ? 'Side bet now and then' : 'Skips the side bets',
+    sideh < 10 ? `${sideh} hands with a side bet spot ${ln}` : P.sside ? `a side bet on 1 in ${Math.max(1, Math.round(1 / sr))} hands` : 'no side bets', Math.min(1, sr * 1.5)]);
+  const sp = pct(P.rlsp, spins);
+  T.push(['Roulette style', spins < 5 ? 'Not enough spins yet' : sp >= 4 ? 'Spreads it around' : sp >= 2 ? 'A few spots a spin' : 'One bet a spin',
+    spins < 5 ? `${spins} spins ${ln}` : `covers about ${sp.toFixed(1).replace(/\.0$/, '')} spots a spin`, Math.min(1, sp / 8)]);
+  const dj = pct(P.daily, days);
+  T.push(['Day job', dj >= .85 ? 'Clocks in every day' : dj >= .4 ? 'Most days' : P.daily ? 'Now and then' : 'Not clocked in', `${P.daily} claim${P.daily === 1 ? '' : 's'} ${ln}`, Math.min(1, dj)]);
+  const so = P.duels + P.poker;
+  T.push(['Table talk', so >= 20 ? 'Social player' : so ? 'Mixes in' : 'Keeps to the tables', `${P.duels} duel${P.duels === 1 ? '' : 's'}, ${P.poker} poker room hand${P.poker === 1 ? '' : 's'}`, Math.min(1, so / 40)]);
+  return T;
+}
