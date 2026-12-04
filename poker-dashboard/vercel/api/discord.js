@@ -2,7 +2,7 @@
 //   /player                 your own card (matched by your Discord ID in the Members tab)
 //   /player name:Renato     someone's card, with name suggestions as you type
 //   /player user:@Renato    someone's card by their Discord account
-//   /trophy [name|user] [period]  a casino player's trophy room picture (see _trophy.js / _trophycard.js)
+//   /trophy [name|user] [period]  (this year by default)  a casino player's trophy room picture (see _trophy.js / _trophycard.js)
 //   season:This year        the season card instead of this quarter's (season:All time only when picked)
 //   /standings              this quarter's leaderboard (season:This year for the year)
 //   /recap                  the latest night's recap card (night: picks an older one)
@@ -63,8 +63,8 @@ const COMMANDS = [
       { ...SEASON, description: 'This quarter (default), the whole year, or all time', choices: [...SEASON.choices, { name: 'All time', value: 'all' }] }] },
   { name: 'trophy', description: "Show a casino player's trophy room: how they play, their showcase, latest unlocks", type: 1,
     options: [PLAYER('name', 'Player name (leave empty for your own)'), { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
-      { type: 3, name: 'period', description: 'This week (default), last week, or this quarter', required: false,
-        choices: [{ name: 'This week', value: 'wk' }, { name: 'Last week', value: 'lw' }, { name: 'This quarter', value: 'q' }] }] },
+      { type: 3, name: 'period', description: 'This year (default), this quarter, this week, or last week', required: false,
+        choices: [{ name: 'This year', value: 'y' }, { name: 'This quarter', value: 'q' }, { name: 'This week', value: 'wk' }, { name: 'Last week', value: 'lw' }] }] },
   { name: 'standings', description: "The Study's leaderboard", type: 1, options: [{ ...SEASON, description: 'This quarter (default) or the whole year' }] },
   { name: 'recap', description: 'Show the recap card for the latest night', type: 1,
     options: [{ type: 3, name: 'night', description: 'Pick an older night', autocomplete: true, required: false }] },
@@ -347,8 +347,8 @@ async function trophy(i, opts, s) {
   try { const [a, b] = await kv(['HEXISTS', 'bj:bal', id], ['HGET', 'bj:name', id]); has = +a || b !== null; nm = b; }
   catch (e) { console.error('trophy', e); return say("Couldn't reach the chip storage just now."); }
   if (!has) return say(id === me ? 'No trophy room yet. Play a hand or claim `/daily` first.' : 'No trophy room for them yet: they haven\'t played at the casino.');
-  const per = ['wk', 'lw', 'q'].includes(opts.period && opts.period.value) ? opts.period.value : 'wk';
-  const link = `${SITE}/trophy?u=${id}`, label = { wk: 'This week', lw: 'Last week', q: 'This quarter' }[per];
+  const per = ['y', 'wk', 'lw', 'q'].includes(opts.period && opts.period.value) ? opts.period.value : 'y';
+  const link = `${SITE}/trophy?u=${id}`, label = { y: 'This year', wk: 'This week', lw: 'Last week', q: 'This quarter' }[per];
   const ids = (s || cache).ids || {}, who = Object.keys(ids).find(n => ids[n] === id) || nm;
   return embed({ url: link, title: `${who ? `${who}'s` : id === me ? 'Your' : 'Their'} trophy room · ${label}`,
     image: { url: `${SITE}/api/trophycard?u=${id}&p=${per}&v=${stampNow()}` } },

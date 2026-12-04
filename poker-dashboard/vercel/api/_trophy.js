@@ -10,6 +10,7 @@
 // Periods (this week / last week / this quarter) come from snapshots instead of a counter per hand, so playing costs nothing extra:
 //   st:snap:<week>   user id -> JSON copy of their ac:n hand counts at the start of that week (Monday cron, snapshotWeek)
 //   st:qs:<quarter>  user id -> the same at the start of the quarter (first snapshot seen in it)
+//   st:ys:<year>     user id -> the same at the start of the year (Dec 4 2026, Renato: /trophy opens on the year)
 // This week = ac:n now minus st:snap:<this week>, and so on. Someone with no snapshot yet gets one on their first page view,
 // so their numbers count from then ("counting since ..."). Bets per week come from rb:vol:<week>, your own net from rb:wk:<week>.
 import { kv, weekStart, weekKey, rakeFor } from './_blackjack.js';
@@ -24,9 +25,10 @@ export const FROM = Date.UTC(2026, 10, 30, 16);
 export const SHOW_MAX = 6;
 const HOUSE = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette'];
 const SNAP_F = [...HOUSE, 'duels', 'daily', 'naturals', 'sdbl', 'sside', 'rlsp'];
-const SNAP_KEEP = 130 * 86400, QS_KEEP = 400 * 86400;
+const SNAP_KEEP = 130 * 86400, QS_KEEP = 400 * 86400, YS_KEEP = 800 * 86400;
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
 const r2 = n => Math.round(n * 100) / 100;
+export const yearOf = t => String(new Date(t).getUTCFullYear());
 export const quarterOf = t => { const d = new Date(t); return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`; };
 const snapOf = (n, at) => ({ at, ...Object.fromEntries(SNAP_F.map(f => [f, +n[f] || 0])) });
 const parse = s => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
@@ -40,12 +42,12 @@ function diff(b, a) {
 /** Monday cron (roles.js ?weekly=1): this week's starting counts for everyone with chips, + the quarter's on its first week.
  *  Also run by the first page view of a week that has no snapshot yet (Renato: everyone starts counting together), then at = now. */
 export async function snapshotWeek(now = Date.now(), at = null) {
-  const ws = weekStart(now), wk = weekKey(now), q = quarterOf(ws);
+  const ws = weekStart(now), wk = weekKey(now), q = quarterOf(ws), y = yearOf(ws);
   const [ids] = await kv(['HKEYS', 'bj:bal']);
   if (!ids || !ids.length) return { players: 0 };
   const rows = await kv(...ids.map(id => ['HGETALL', 'ac:n:' + id]));
-  const cmds = ids.flatMap((id, k) => { const s = JSON.stringify(snapOf(pairs(rows[k]), at || ws)); return [['HSETNX', 'st:snap:' + wk, id, s], ['HSETNX', 'st:qs:' + q, id, s]]; });
-  await kv(...cmds, ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP], ['EXPIRE', 'st:qs:' + q, QS_KEEP]);
+  const cmds = ids.flatMap((id, k) => { const s = JSON.stringify(snapOf(pairs(rows[k]), at || ws)); return [['HSETNX', 'st:snap:' + wk, id, s], ['HSETNX', 'st:qs:' + q, id, s], ['HSETNX', 'st:ys:' + y, id, s]]; });
+  await kv(...cmds, ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP], ['EXPIRE', 'st:qs:' + q, QS_KEEP], ['EXPIRE', 'st:ys:' + y, YS_KEEP]);
   return { players: ids.length, week: wk };
 }
 
@@ -54,17 +56,20 @@ const ownedIds = (L, uid, sh) => [...Object.keys(L.owned || {}), ...(L.earned ||
 
 /** the page's data for one player. viewer = the signed-in id (or null), sh = sheet copy { ids, recs } (may be null) */
 export async function trophyView(uid, viewer, sh, now = Date.now()) {
-  const self = viewer === uid, ws = weekStart(now), wk = weekKey(now), lwk = weekKey(ws - WEEK), q = quarterOf(ws);
-  const weeks = []; for (let t = ws; t >= FROM && quarterOf(t) === q; t -= WEEK) weeks.push(weekKey(t)); // this quarter's weeks we count
-  let q0 = ws; while (quarterOf(q0 - WEEK) === q) q0 -= WEEK;   // the quarter's first casino week (weeks belong to the quarter they start in)
-  const qFrom = Math.max(FROM, q0);
+  const self = viewer === uid, ws = weekStart(now), wk = weekKey(now), lwk = weekKey(ws - WEEK), q = quarterOf(ws), y = yearOf(ws);
+  // this year's weeks we count (newest first); the quarter's are the first nq of them (weeks belong to the quarter/year they start in)
+  const weeks = []; let nq = 0;
+  for (let t = ws; t >= FROM && yearOf(t) === y; t -= WEEK) { weeks.push(weekKey(t)); if (quarterOf(t) === q) nq++; }
+  let q0 = ws; while (quarterOf(q0 - WEEK) === q) q0 -= WEEK;
+  let y0 = ws; while (yearOf(y0 - WEEK) === y) y0 -= WEEK;
+  const qFrom = Math.max(FROM, q0), yFrom = Math.max(FROM, y0);
   const base = [['HGETALL', 'ac:n:' + uid], ['HGETALL', 'du:rec'], ['HGET', 'bj:name', uid], ['HGET', 'sh:show', uid], ['LRANGE', 'sh:new:' + uid, 0, 19],
     ['HGETALL', 'ac:own:' + uid], ['HGET', 'st:snap:' + wk, uid], ['HGET', 'st:snap:' + lwk, uid], ['HGET', 'st:qs:' + q, uid],
     ['ZCOUNT', 'pk:hp:' + uid, ws, '+inf'], ['ZCOUNT', 'pk:hp:' + uid, ws - WEEK, ws - 1], ['ZCOUNT', 'pk:hp:' + uid, qFrom, '+inf'],
-    ['HGET', 'rb:vol:' + lwk, uid], ['EXISTS', 'st:snap:' + wk], ...weeks.map(w => ['HGET', 'rb:vol:' + w, uid])];
+    ['HGET', 'rb:vol:' + lwk, uid], ['EXISTS', 'st:snap:' + wk], ['HGET', 'st:ys:' + y, uid], ['ZCOUNT', 'pk:hp:' + uid, yFrom, '+inf'], ...weeks.map(w => ['HGET', 'rb:vol:' + w, uid])];
   const mine = self ? [['HGET', 'rb:wk:' + lwk, uid], ['HGET', 'rb:paid:' + lwk, uid], ...weeks.map(w => ['HGET', 'rb:wk:' + w, uid]), ...buffReads(uid)] : [];
   const [res, L, O] = await Promise.all([kv(...base, ...mine), loadout(uid), ownersAll(sh).catch(() => null)]);
-  const [nRaw, duRaw, bjName, showRaw, newsRaw, ownRaw, sW, sL, sQ, pkW, pkL, pkQ, volL, weekSnapped, ...rest] = res;
+  const [nRaw, duRaw, bjName, showRaw, newsRaw, ownRaw, sW, sL, sQ, pkW, pkL, pkQ, volL, weekSnapped, sY, pkY, ...rest] = res;
   // nobody has a snapshot this week yet (first view after launch, or the cron missed): start everyone's count together now
   if (!+weekSnapped) await snapshotWeek(now, now).catch(e => console.error('trophy snapshot all', e));
   const volWeeks = rest.slice(0, weeks.length).map(v => +v || 0), my = rest.slice(weeks.length);
@@ -74,21 +79,24 @@ export async function trophyView(uid, viewer, sh, now = Date.now()) {
 
   // snapshots: make the missing ones now (counting starts from this view), then work out each period
   const cur = snapOf(n, now), fix = [];
-  let snapW = parse(sW), snapQ = parse(sQ);
+  let snapW = parse(sW), snapQ = parse(sQ), snapY = parse(sY);
   const snapL = parse(sL);
   if (!snapW) { snapW = cur; fix.push(['HSETNX', 'st:snap:' + wk, uid, JSON.stringify(cur)], ['EXPIRE', 'st:snap:' + wk, SNAP_KEEP]); }
   if (!snapQ) { snapQ = snapW; fix.push(['HSETNX', 'st:qs:' + q, uid, JSON.stringify(snapW)], ['EXPIRE', 'st:qs:' + q, QS_KEEP]); }
+  if (!snapY) { snapY = snapQ; fix.push(['HSETNX', 'st:ys:' + y, uid, JSON.stringify(snapQ)], ['EXPIRE', 'st:ys:' + y, YS_KEEP]); }
   if (fix.length) await kv(...fix).catch(e => console.error('trophy snapshot', e));
   const since = s => s && s.at > ws + 6e4 ? s.at : null;   // counting began after the period started
-  const vol = { wk: volWeeks[0] || 0, lw: +volL || 0, q: volWeeks.reduce((a, b) => a + b, 0) };
+  const sum = a => a.reduce((t, v) => t + v, 0);
+  const vol = { wk: volWeeks[0] || 0, lw: +volL || 0, q: sum(volWeeks.slice(0, nq)), y: sum(volWeeks) };
   const periods = {
     wk: { ...diff(cur, snapW), poker: +pkW || 0, vol: r2(vol.wk), since: since(snapW), from: ws, label: 'This week' },
     lw: snapL ? { ...diff(snapW, snapL), poker: +pkL || 0, vol: r2(vol.lw), since: snapL.at > ws - WEEK + 6e4 ? snapL.at : null, from: ws - WEEK, label: 'Last week' }
       : { none: true, poker: +pkL || 0, from: ws - WEEK, label: 'Last week' },
     q: { ...diff(cur, snapQ), poker: +pkQ || 0, vol: r2(vol.q), since: snapQ.at > qFrom + 6e4 ? snapQ.at : null, from: qFrom, label: q },
+    y: { ...diff(cur, snapY), poker: +pkY || 0, vol: r2(vol.y), since: snapY.at > yFrom + 6e4 ? snapY.at : null, from: yFrom, label: y },
   };
   if (!self) for (const p of Object.values(periods)) delete p.vol;   // bet sizes stay private; the page gets a stakes word instead
-  for (const [k, p] of Object.entries(periods)) if (!p.none) p.stakes = stakes(k === 'wk' ? vol.wk : k === 'lw' ? vol.lw : vol.q, p.total);
+  for (const [k, p] of Object.entries(periods)) if (!p.none) p.stakes = stakes(vol[k], p.total);
 
   // cosmetics: owned, owner counts, showcase, latest unlocks
   const owned = ownedIds(L, uid, sh), ownSet = new Set(owned);
@@ -112,10 +120,10 @@ export async function trophyView(uid, viewer, sh, now = Date.now()) {
     counts: { all: owned.length, of: ITEMS.length + ACC_ITEMS.length, earned: earnedN, slots: bySlot, packs: L.packs || 0 },
   };
   if (self) {
-    const netL = +my[0] || 0, paidL = my[1] === null ? null : +my[1], netWeeks = my.slice(2, 2 + weeks.length).map(v => +v || 0), bf = my.slice(2 + weeks.length);
+    const netL = +my[0] || 0, paidL = my[1] === null ? null : +my[1], netWeeks = my.slice(2, 2 + weeks.length).map(v => +v || 0), netQ = netWeeks.slice(0, nq), bf = my.slice(2 + weeks.length);
     out.mine = {
-      net: { wk: r2(netWeeks[0] || 0), lw: r2(netL), q: r2(netWeeks.reduce((a, b) => a + b, 0)) },
-      rake: { wk: rakeFor(netWeeks[0] || 0, vol.wk), lw: paidL !== null ? paidL : rakeFor(netL, vol.lw), q: r2(netWeeks.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)) },
+      net: { wk: r2(netWeeks[0] || 0), lw: r2(netL), q: r2(sum(netQ)), y: r2(sum(netWeeks)) },
+      rake: { wk: rakeFor(netWeeks[0] || 0, vol.wk), lw: paidL !== null ? paidL : rakeFor(netL, vol.lw), q: r2(netQ.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)), y: r2(netWeeks.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)) },
       buffs: buffView(activeBuffs(bf[0], bf[1], uid)),
       next: (() => { try { return nextAccolade(numN, Object.keys(acc)); } catch (e) { return null; } })(),
       owned: owned.map(id => ({ id, n: count(id) })),   // for "Pick your 6"
@@ -169,7 +177,7 @@ export function traitsOf(P, now = Date.now()) {
   if (!P || P.none) return [];
   const h = P.hands, bjh = (h.blackjack || 0) + (h['free bet'] || 0) + (h.madness || 0), sideh = bjh + (h.UTH || 0), spins = h.roulette || 0;
   const pct = (a, b) => b ? a / b : 0, days = P.label === 'Last week' ? 7 : Math.max(1, Math.ceil((now - (P.since || P.from)) / 864e5));
-  const ln = PER_WORD[P.label] || 'this quarter', st = P.stakes, T = [];
+  const ln = PER_WORD[P.label] || (/^\d{4}$/.test(P.label) ? 'this year' : 'this quarter'), st = P.stakes, T = [];
   T.push(['Table stakes', st ? st.word : 'No bets yet', st ? 'at the house games' : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0]);
   const dr = pct(P.sdbl, bjh);
   T.push(['Doubles and splits', bjh < 10 ? 'Not enough hands yet' : dr >= .2 ? 'Plays aggressive' : dr >= .08 ? 'Picks spots' : 'Plays it safe',

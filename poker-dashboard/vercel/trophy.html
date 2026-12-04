@@ -156,8 +156,8 @@ const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 's
 const pct = (a, b) => b ? a / b : 0;
 
 const qs = new URLSearchParams(location.search);
-let uid = qs.get('u') || '', D = null, per = 'wk', picking = false, pick = [];
-try { per = localStorage.getItem('tr.per') || 'wk'; } catch (e) {}
+let uid = qs.get('u') || '', D = null, per = 'y', picking = false, pick = [];
+try { per = localStorage.getItem('tr.per') || 'y'; } catch (e) {}
 const $ = id => document.getElementById(id);
 
 async function load() {
@@ -177,7 +177,7 @@ function hero(P) {
   const mix = GAMES.map(g => [g, P.none ? 0 : P.hands[g[0]] || 0]), fav = mix.reduce((a, x) => x[1] > a[1] ? x : a, [null, 0]);
   const tot = P.none ? 0 : P.total;
   const since = D.firstNight ? `Poker night since ${MON[+D.firstNight.slice(5, 7) - 1]} ${D.firstNight.slice(0, 4)}` : 'Casino player';
-  const stats = [[P.none ? '–' : tot.toLocaleString(), 'Hands', P.label.toLowerCase().startsWith('q') ? 'this quarter' : P.label.toLowerCase()],
+  const stats = [[P.none ? '–' : tot.toLocaleString(), 'Hands', P.label.toLowerCase().startsWith('q') ? 'this quarter' : /^\d{4}$/.test(P.label) ? 'this year' : P.label.toLowerCase()],
     [P.none ? '–' : String(P.naturals), 'Blackjacks', 'naturals dealt'], [P.none ? '–' : String(P.duels), 'Duels', `${D.duelWins} won all-time`]];
   return `<section class="hero">
     <div class="who">${b.face(pfp(D.id), 96)}
@@ -195,7 +195,7 @@ function traits(P) {
   if (P.none) return '';
   const h = P.hands, bjh = (h.blackjack || 0) + (h['free bet'] || 0) + (h.madness || 0), sideh = bjh + (h.UTH || 0), spins = h.roulette || 0;
   const days = P.label === 'Last week' ? 7 : Math.max(1, Math.ceil((Date.now() - (P.since || P.from)) / 864e5));
-  const ln = P.label === 'This week' ? 'this week' : P.label === 'Last week' ? 'last week' : 'this quarter';
+  const ln = P.label === 'This week' ? 'this week' : P.label === 'Last week' ? 'last week' : /^\d{4}$/.test(P.label) ? 'this year' : 'this quarter';
   const T = [];
   const st = P.stakes;
   T.push(['Table stakes', st ? st.word : 'No bets yet', st ? (st.avg && D.self ? `usually about ${money(Math.round(st.avg))} a hand` : 'at the house games') : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0]);
@@ -277,11 +277,11 @@ function render() {
   if (!D) return;
   document.title = D.self ? 'My trophy room' : `${D.name}'s trophy room`;
   $('title').textContent = D.self ? 'My trophy room' : `${D.name}'s trophy room`;
-  const PER = [['wk', 'This week'], ['lw', 'Last week'], ['q', D.periods.q.label]];
+  const PER = [['y', D.periods.y ? D.periods.y.label : 'This year'], ['q', D.periods.q.label], ['wk', 'This week'], ['lw', 'Last week']].filter(([k]) => D.periods[k]);
   $('per').innerHTML = PER.map(([k, n]) => `<button data-p="${k}" aria-pressed="${per === k}">${esc(n.toUpperCase())}</button>`).join('');
   const P = D.periods[per] || D.periods.wk;
   const from = new Date(P.from);
-  $('perNote').textContent = per === 'q' ? `${P.label}${P.since ? ', counting since ' + day(P.since) : ''}` : `Week of ${day(from)}${per === 'wk' ? ' · resets Monday 16:00 UTC' : ''}`;
+  $('perNote').textContent = per === 'q' || per === 'y' ? `${P.label}${P.since ? ', counting since ' + day(P.since) : ''}` : `Week of ${day(from)}${per === 'wk' ? ' · resets Monday 16:00 UTC' : ''}`;
   $('out').innerHTML = hero(P) + `<div class="grid2">${plays(P)}${unlocks()}</div>` + showcase() + mine(P);
 }
 
