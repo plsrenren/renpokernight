@@ -2,7 +2,7 @@
 // Why: every Vercel deployment keeps its own copy of each function, and each picture function carried its own copy of
 // satori + resvg (about 3-5 MB zipped). Eight of them per deployment filled the free plan's 10 GB "Function Storage".
 // The public links don't change: vercel.json rewrites /api/recap, /api/card, /api/hall, /api/h2h, /api/wrap,
-// /api/bjcards, /api/seats and /api/roulette to /api/img?fn=<name> (the original query string comes along).
+// /api/bjcards, /api/seats, /api/roulette and /api/trophycard to /api/img?fn=<name> (the original query string comes along).
 // The drawing code itself lives in the matching _<name>.js file, unchanged.
 const CARDS = {
   recap: () => import('./_recap.js'),
@@ -13,6 +13,7 @@ const CARDS = {
   bjcards: () => import('./_bjcards.js'),
   seats: () => import('./_seatsimg.js'),
   roulette: () => import('./_wheel.js'),
+  trophy: () => import('./_trophycard.js'),
 };
 
 export default async function handler(req, res) {

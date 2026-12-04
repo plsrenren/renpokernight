@@ -52,6 +52,10 @@
       "destination": "/api/img?fn=card"
     },
     {
+      "source": "/api/trophycard",
+      "destination": "/api/img?fn=trophy"
+    },
+    {
       "source": "/api/hall",
       "destination": "/api/img?fn=hall"
     },
