@@ -171,12 +171,11 @@ export async function equip(uid, slot, id, champs = null) {
 }
 
 // ---------- /tip titles (Dec 2026; see the /tip part of ACC in ../loot.js) ----------
-// ac:n:<giver>   tipn = tips of $5+ given, tipbig = tips of $500+ given, tippl = different people tipped
-// ac:n:<getter>  tipfans = different people who tipped them      (net 'tips' is counted by feedCmds, see _blackjack.js)
-// ac:tipto:<id> / ac:tipfrom:<id> = sets of who they tipped / who tipped them, so a repeat tip doesn't count a person twice.
-export const TIP_MIN = 5, TIP_BIG = 500;
-const TIPSTAT = "if tonumber(ARGV[3])>=tonumber(ARGV[4]) then redis.call('HINCRBY',KEYS[2],'tipn',1) end if tonumber(ARGV[3])>=tonumber(ARGV[5]) then redis.call('HINCRBY',KEYS[2],'tipbig',1) end if redis.call('SADD',KEYS[1],ARGV[1])==1 then redis.call('HINCRBY',KEYS[2],'tippl',1) end if redis.call('SADD',KEYS[3],ARGV[2])==1 then redis.call('HINCRBY',KEYS[4],'tipfans',1) end return 1";
-export const tipCmds = (fromId, toId, amount) => [['EVAL', TIPSTAT, 4, 'ac:tipto:' + fromId, 'ac:n:' + fromId, 'ac:tipfrom:' + toId, 'ac:n:' + toId, toId, fromId, amount, TIP_MIN, TIP_BIG]];
+// ac:n:<giver>   tipbig = tips of $500+ given          (net 'tips' is counted by feedCmds, see _blackjack.js)
+// ac:n:<getter>  tipfans = different people who tipped them; ac:tipfrom:<id> = who tipped them, so a repeat tip doesn't count a person twice.
+export const TIP_BIG = 500;
+const TIPSTAT = "if tonumber(ARGV[2])>=tonumber(ARGV[3]) then redis.call('HINCRBY',KEYS[1],'tipbig',1) end if redis.call('SADD',KEYS[2],ARGV[1])==1 then redis.call('HINCRBY',KEYS[3],'tipfans',1) end return 1";
+export const tipCmds = (fromId, toId, amount) => [['EVAL', TIPSTAT, 3, 'ac:n:' + fromId, 'ac:tipfrom:' + toId, 'ac:n:' + toId, fromId, amount, TIP_BIG]];
 
 /** move chips between two people. Returns { from, to } balances or { err } */
 export async function tip(from, to, amount) {

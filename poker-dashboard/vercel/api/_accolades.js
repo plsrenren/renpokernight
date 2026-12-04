@@ -26,7 +26,7 @@ export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 
   hotstreak: 3, iron: 10, run: 5, heavy: 1000,
   betatester: 5, rabbit: 25, afk: 10, showboat: 10,
   beggar: 50, patch: 100, penny: 25, sugardaddy: 10, coldhearted: 10, charity: 250, leftonread: 5, rags: 1000, ragsDays: 7,
-  bigtipper: 1000, philanthropist: 10000, makeitrain: 500, spreadlove: 10, keepchange: 25, keepMin: 5, tipjar: 5 };
+  bigtipper: 1000, makeitrain: 500, freeloader: 5 };
 /** Got the Milk only counts nights from here on (Renato: not for the past; the count started 4 nights before launch) */
 export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
@@ -91,9 +91,7 @@ export function earnedFrom(st) {
   add('rags', (n.beglast || 0) > 0 && (st.now || Date.now()) - n.beglast <= NEED.ragsDays * 864e5 && (st.bal || 0) >= NEED.rags);
   // /tip (ac:n fields counted by tipCmds in _shop.js; tips = chips received minus chips given, so passing chips back and forth earns nothing)
   const gave = -(n.tips || 0);
-  add('bigtipper', gave >= NEED.bigtipper); add('philanthropist', gave >= NEED.philanthropist);
-  add('makeitrain', (n.tipbig || 0) >= 1); add('spreadlove', (n.tippl || 0) >= NEED.spreadlove);
-  add('keepchange', (n.tipn || 0) >= NEED.keepchange); add('tipjar', (n.tipfans || 0) >= NEED.tipjar);
+  add('bigtipper', gave >= NEED.bigtipper); add('makeitrain', (n.tipbig || 0) >= 1); add('freeloader', (n.tipfans || 0) >= NEED.freeloader);
   add('runitback', (n.rit2 || 0) >= 1); add('rabbitseason', (n.rabbit || 0) >= NEED.rabbit); add('afk', (n.afk || 0) >= NEED.afk); add('showboat', (n.showboat || 0) >= NEED.showboat);
   return out;
 }

@@ -229,9 +229,9 @@ poker-dashboard/
                        Sugar Daddy 10 gives, Cold Hearted 10 nahs, Gambled Your Rent, Charity Case $250 got, Left on Read 5 unanswered), Penny sticker (25 begs got nothing; STICKERS.Penny),
                        Patchwork border (100 house begs; site = conic patches in cosmetics.css, Discord = UNDER['acc-patch'] via accLook under:1), Rags to Riches bar (beg the house, then
                        $1,000 within 7 days). Counters in ac:n: beg begzero begwhale begpick begave begnah beglost begin begread beglast (stat() in _beg.js)
-                       tip titles (Dec 2026, Renato's ask): Big Tipper ($1,000 net given) / Philanthropist ($10,000 net) from ac:n tips (received minus given, /tip + /beg gives,
-                       so passing chips back and forth earns nothing), Make It Rain (one /tip $500+, ac:n tipbig), Keep the Change (25 tips of $5+, tipn), Spread the Love
-                       (10 people tipped, tippl), Tip Jar (tipped by 5 people, tipfans); counted by tipCmds in _shop.js (sets ac:tipto:<id> / ac:tipfrom:<id>), /tip only.
+                       tip titles (Dec 2026, Renato's ask, cut to 3): Big Tipper ($1,000 net given) from ac:n tips (received minus given, /tip + /beg gives,
+                       so passing chips back and forth earns nothing), Make It Rain (one /tip $500+, ac:n tipbig), Freeloader (tipped by 5 people,
+                       tipfans; Renato wanted it mean); counted by tipCmds in _shop.js (set ac:tipfrom:<id>), /tip only.
                        CASINO_SET in _accolades.js: a new name = next check goes through everyone once and hands out what they already have QUIETLY (ac:cinit:<set>).
                        Old tips: one-time backfill /api/roles?tipfill=1 (_tipfill.js) reads the bot's "💸 X tipped @Y $Z" replies in every text channel since Nov 14 2026,
                        resumable (~20s a visit, page reloads itself), only raises counts, stamps quietly, then shows top net tippers + biggest single tips (tf:done)

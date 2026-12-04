@@ -1,15 +1,15 @@
 // One-time backfill for the /tip titles (Dec 2026, Renato's ask). Tips sent before the titles shipped were only kept as a net
-// number (ac:n tips), so the counts behind Make It Rain / Spread the Love / Keep the Change / Tip Jar are rebuilt from the bot's
+// number (ac:n tips), so the counts behind Make It Rain and Freeloader are rebuilt from the bot's
 // own "💸 X tipped @Y $Z" replies in Discord. Every /tip reply since Nov 16 2026 has that exact shape, and only bot messages
 // that answered a slash command count, so nobody can type a fake one.
 // Run: open https://www.thepoker.study/api/roles?tipfill=1 and leave the tab open. Each visit reads Discord for ~20 seconds and
 // the page reloads itself until it says done. It can be stopped and opened again any time: it picks up where it left off.
 // Keys: tf:state (where the scan is), tf:msg (message id -> one tip found, so a page read twice counts once), tf:lock, tf:done.
-// When the scan finishes it raises tipn / tipbig / tippl / tipfans (never lowers them: tips sent since the deploy are in the
+// When the scan finishes it raises tipbig / tipfans (never lowers them: tips sent since the deploy are in the
 // history too) and hands out the titles quietly (no #casino note for old tips).
 import { kv } from './_blackjack.js';
 import { checkAccolades } from './_accolades.js';
-import { TIP_MIN, TIP_BIG } from './_shop.js';
+import { TIP_BIG } from './_shop.js';
 
 const API = 'https://discord.com/api/v10';
 /** /tip shipped Nov 16 2026; a little earlier to be safe */
@@ -30,14 +30,13 @@ export function tipFrom(m) {
   return { f: by.id, t: hit[1], a, at: Date.parse(m.timestamp) || 0 };
 }
 
-/** the counts per player from a list of tips: { id: { tipn, tipbig, to: Set, from: Set } } */
+/** the counts per player from a list of tips: { id: { tipbig, from: Set } } */
 export function countTips(tips) {
-  const out = {}, of = id => out[id] ||= { tipn: 0, tipbig: 0, to: new Set(), from: new Set() };
+  const out = {}, of = id => out[id] ||= { tipbig: 0, from: new Set() };
   for (const x of tips) {
     const g = of(x.f);
-    if (x.a >= TIP_MIN) g.tipn++;
     if (x.a >= TIP_BIG) g.tipbig++;
-    g.to.add(x.t); of(x.t).from.add(x.f);
+    of(x.t).from.add(x.f);
   }
   return out;
 }
@@ -109,19 +108,17 @@ export async function tipFill(now = Date.now()) {
     const tips = Object.values(pairs(all)).map(v => JSON.parse(v));
     const per = countTips(tips), ids = Object.keys(per);
     if (ids.length) {
-      const cur = await kv(...ids.map(id => ['HMGET', 'ac:n:' + id, 'tipn', 'tipbig']));
+      const cur = await kv(...ids.map(id => ['HGET', 'ac:n:' + id, 'tipbig']));
       const cmds = [];
       ids.forEach((id, j) => {
-        const p = per[id], [n, b] = (cur[j] || []).map(v => +v || 0);
-        if (p.tipn > n) cmds.push(['HSET', 'ac:n:' + id, 'tipn', p.tipn]);
+        const p = per[id], b = +cur[j] || 0;
         if (p.tipbig > b) cmds.push(['HSET', 'ac:n:' + id, 'tipbig', p.tipbig]);
-        if (p.to.size) cmds.push(['SADD', 'ac:tipto:' + id, ...p.to]);
         if (p.from.size) cmds.push(['SADD', 'ac:tipfrom:' + id, ...p.from]);
       });
       if (cmds.length) await kv(...cmds);
       // the people counts = the sets now (old tips + any sent since the deploy)
-      const sizes = await kv(...ids.flatMap(id => [['SCARD', 'ac:tipto:' + id], ['SCARD', 'ac:tipfrom:' + id]]));
-      await kv(...ids.map((id, j) => ['HSET', 'ac:n:' + id, 'tippl', +sizes[j * 2] || 0, 'tipfans', +sizes[j * 2 + 1] || 0]));
+      const sizes = await kv(...ids.map(id => ['SCARD', 'ac:tipfrom:' + id]));
+      await kv(...ids.map((id, j) => ['HSET', 'ac:n:' + id, 'tipfans', +sizes[j] || 0]));
     }
     const acc = await checkAccolades({ all: true, quiet: true, now });
     const summary = { tips: tips.length, players: ids.length, pages: st.pages, skipped: st.skipped,
