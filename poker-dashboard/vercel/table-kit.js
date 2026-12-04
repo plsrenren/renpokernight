@@ -3,6 +3,7 @@
 //
 //   <script src="/table-kit.js"></script> before the page's own script, then const K = window.TK;
 //   K.card('AH', 'lg')            -> card HTML (four-color deck), K.card(null) = face down
+//   K.sideIcon('pog')             -> side bet symbol (gold line SVG, currentColor); K.SIDE_NAME.pog = 'Pot of Gold'
 //   K.chips(135)                  -> chip stack HTML ($1 white, $5 red, $25 green, $100 black, $500 purple)
 //   K.deal(el, fromEl, {delay, flip}) -> slide a card in from the shoe / dealer spot, turning it over if flip
 //   K.SND.card() / flip() / chips(n) / check() / fold() / turn() / win() / lose() / push() / jackpot() / jpOther() / tick()
@@ -227,5 +228,23 @@ function jpBanner({ name, win, game, you }) {
   b.addEventListener('click', bye); setTimeout(bye, 6000);
 }
 
-window.TK = { chipColor, card, reveal, chips, deal, flipTo, soundOn, toggleSound, sndButton, SND, jpCard, jpClear, jpBanner, chipBurst, flyChips };
+
+// ---------- side bet symbols (Dec 4 2026, Renato's pick A "gold line", mockup https://claude.ai/artifact/9iawxHg1JybPx57eStCRyK) ----------
+// Side bets show a drawn icon instead of their name (bet spots, result rows, /live seat tags, Full rules). The name stays in title/aria-label.
+// K.sideIcon('bst') -> inline SVG in currentColor; keys: bst (Buster) p22 (Push 22) pog (Pot of Gold) war match trips
+const SIDE_SVG = {
+  bst: '<path d="M12 2.5l2 5.2 5.3-2.4-2.4 5.3 5.2 2-5.2 2 2.4 5.3-5.3-2.4-2 5.2-2-5.2-5.3 2.4 2.4-5.3-5.2-2 5.2-2-2.4-5.3 5.3 2.4z"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>',
+  p22: '<rect x="5" y="2.8" width="14" height="18.4" rx="2"/><text x="12" y="15.6" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif" font-size="10.5" fill="currentColor" stroke="none">22</text>',
+  pog: '<path d="M4.5 10.5h15M5.5 10.5c0 6 2.6 9.5 6.5 9.5s6.5-3.5 6.5-9.5"/><path d="M8 20.5l-1 1.5M16 20.5l1 1.5"/><circle cx="9" cy="7" r="2.2"/><circle cx="14.2" cy="6" r="2.2"/><circle cx="12" cy="3.6" r="1.6"/>',
+  war: '<path d="M4 4l11 11M12.5 17.5l5-5M16 16l3.5 3.5"/><path d="M20 4L9 15M6.5 12.5l5 5M8 16l-3.5 3.5"/>',
+  match: '<rect x="3" y="5" width="10" height="14" rx="1.6" transform="rotate(-8 8 12)"/><rect x="11" y="5" width="10" height="14" rx="1.6" transform="rotate(8 16 12)"/><path d="M16 10.3c.6-1 2.3-.8 2.3.6 0 1.2-2.3 2.6-2.3 2.6s-2.3-1.4-2.3-2.6c0-1.4 1.7-1.6 2.3-.6z" fill="currentColor" stroke="none"/>',
+  trips: '<rect x="3.5" y="6" width="9" height="13" rx="1.4" transform="rotate(-14 8 12.5)"/><rect x="7.5" y="5" width="9" height="13" rx="1.4"/><rect x="11.5" y="6" width="9" height="13" rx="1.4" transform="rotate(14 16 12.5)"/><text x="16" y="15.6" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif" font-size="7" fill="currentColor" stroke="none">3</text>'
+};
+const SIDE_NAME = { bst: 'Buster', p22: 'Push 22', pog: 'Pot of Gold', war: 'War', match: 'Match', trips: 'Trips' };
+function sideIcon(k, cls = '') {
+  if (!SIDE_SVG[k]) return '';
+  return `<svg class="tk-si ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${SIDE_NAME[k]}"><title>${SIDE_NAME[k]}</title>${SIDE_SVG[k]}</svg>`;
+}
+
+window.TK = { sideIcon, SIDE_NAME, chipColor, card, reveal, chips, deal, flipTo, soundOn, toggleSound, sndButton, SND, jpCard, jpClear, jpBanner, chipBurst, flyChips };
 })();

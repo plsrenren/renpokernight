@@ -98,6 +98,8 @@ poker-dashboard/
                        chipColor(v) (casino bet pickers), card()/deal()/flipTo(). CSS: --tk-felt1/2 green felt, four-color deck colors, card back, .tk-stk.
                        Casino tables now use the four-color deck, a chip stack + amount tag for the bet, full sounds; live tables the same green felt,
                        cards slide from a shoe face down and turn over (CSS deal/turn keyframes, --fx/--fy aimed by aimCards()), sounds via animationstart. Jackpot (Nov 26 2026): SND.jackpot/jpOther/tick + jpCard/jpBanner/chipBurst/flyChips (.tk-jp* CSS).
+                       Side bet symbols (Dec 4 2026, Renato's pick A gold line, mockup https://claude.ai/artifact/9iawxHg1JybPx57eStCRyK): K.sideIcon(bst|p22|pog|war|match|trips) = inline SVG;
+                       /casino + /live show it instead of the side bet's name on bet spots (+ corner badge once chips are on), result rows, seat tags, Full rules headings; name kept in title/aria-label. Baccarat picks stay words.
                        Change a sound/color here, not in a page. Discord table pictures (_bjcards.js) match it by hand: SUITC four-color deck, flat felt
                        #1f4433 + purple rail (FELT; a gradient made PNGs ~4x bigger), chip stacks + $ tag on bets (chipStacks/betTag). Keep both in step.
     pokerhands.js      Poker room hand histories in the browser (Nov 23 2026, picked options A + B): My hands button (table bar + closed-room lobby) opens an
