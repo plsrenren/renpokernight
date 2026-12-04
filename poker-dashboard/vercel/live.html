@@ -243,7 +243,7 @@ html button.chip, html button.bspot { border-radius: 50%; } /* lateshow.css squa
 .rackb .cbtn.deal { font-size: 22px; padding: 14px 10px 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bspot { width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(241,199,91,.55); background: rgba(0,0,0,.18); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; color: rgba(241,199,91,.9); font: 400 11px/1 var(--title); letter-spacing: .1em; }
 .bspot .stks { transform: scale(.8); margin-bottom: -2px; } .bspot .btag { font-size: 11px; padding: 2px 4px 0; }
-.bspot.sm { width: 50px; height: 50px; } .bspot.on { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(241,199,91,.25), 0 0 16px rgba(241,199,91,.4); }
+.bspot.sm { width: 50px; height: 50px; } .bspot { position: relative; } .bspot.sym > .tk-si { width: 24px; height: 24px; } .btag .tk-si { width: 13px; height: 13px; vertical-align: -2px; } .bspot.on { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(241,199,91,.25), 0 0 16px rgba(241,199,91,.4); }
 .bspot.bump { animation: bump .18s ease-out; } @keyframes bump { 50% { scale: 1.1; } }
 .seat .bets:has(.bspot) { min-height: 64px; }
 @media (max-width: 640px) { .bspot { width: 50px; height: 50px; } .bspot.sm { width: 42px; height: 42px; } .seat .bets:has(.bspot) { min-height: 52px; } }
@@ -317,7 +317,8 @@ const gameCards = (cur, small, off) => `<div class="gpick${small ? ' sm' : ''}" 
     <span class="gfan">${GFAN[k].map(c => K.card(c)).join('')}</span><b>${small ? SHORT[k] : GAMES[k]}</b><small>${RULES[k]}</small>${(T() || {}).fg === k ? `<span class="gwk">★ ${small ? 'THIS WEEK' : 'GAME OF THE WEEK'}</span>` : ''}</button>`).join('')}</div>`;
 const RULES = { bj: 'Blackjack pays 3 to 2 · dealer stands on 17', fb: 'Free doubles 9–11 · free splits · dealer 22 pushes', mad: 'One card · double as often as you like · dealer 22 pushes', uth: 'Dealer needs a pair to open the ante', bac: 'Player 1:1 · Banker 0.95:1 · Tie 8:1' };
 /** side bet spots by game: [key in pend, spot label, long name] */
-const SIDES = { fb: [['side', 'P22', 'Push 22']], mad: [['side', 'WAR', 'War'], ['side2', 'MATCH', 'Match']], uth: [['side', 'TRIPS', 'Trips']] };
+// [spot, name, symbol key for K.sideIcon] (side bets show their symbol, Dec 4 2026)
+const SIDES = { fb: [['side', 'Push 22', 'p22']], mad: [['side', 'War', 'war'], ['side2', 'Match', 'match']], uth: [['side', 'Trips', 'trips']] };
 const sidesOf = t => t.cfg.side ? (SIDES[t.game] || []).filter(([k]) => (k === 'side' ? t.sideMax : t.side2Max)) : [];
 const capOf = (t, k) => k === 'side' ? t.sideMax : k === 'side2' ? t.side2Max : t.betMax;
 const API = window.LIVE_API || '/api/live';
@@ -600,19 +601,19 @@ function seatHTML(t, s, i, resDelay) {
   if (!hands) hands = '<div class="cards"><div class="cd ph" style="visibility:hidden"></div></div>';
   let bets = '';
   if (s.locked) {
-    if (uth) bets = `<span class="stks">${stacks(s.bet * 2)}</span><span class="btag">A ${money(s.bet)} · B ${money(s.bet)}</span>${s.play ? `<span class="btag play">P ${money(s.play)}</span>` : ''}${s.side ? `<span class="btag side">Trips ${money(s.side)}</span>` : ''}`;
+    if (uth) bets = `<span class="stks">${stacks(s.bet * 2)}</span><span class="btag">A ${money(s.bet)} · B ${money(s.bet)}</span>${s.play ? `<span class="btag play">P ${money(s.play)}</span>` : ''}${s.side ? `<span class="btag side" title="Trips">${K.sideIcon('trips')} ${money(s.side)}</span>` : ''}`;
     else if (bac) bets = `<span class="stks">${stacks(s.bet)}</span><span class="btag">${esc(PICKS[s.pick] || '')} ${money(s.bet)}</span>`;
     else { const paid = s.hands ? s.hands.reduce((a, h) => a + h.bet, 0) : s.bet, free = s.hands ? s.hands.reduce((a, h) => a + h.free, 0) : 0;
       // Madness side bets settle on the deal: the tag turns green (won) or fades (lost) as soon as the cards are out
-      const sd = s.sides || {}, sTag = (amt, name, r, won) => amt ? `<span class="btag side${r ? (r.res === 'lose' ? ' lost' : ' won') : ''}">${name} ${money(amt)}${r && r.res !== 'lose' ? ' · ' + won : ''}</span>` : '';
+      const sd = s.sides || {}, sTag = (amt, k, r, won) => amt ? `<span class="btag side${r ? (r.res === 'lose' ? ' lost' : ' won') : ''}" title="${K.SIDE_NAME[k]}">${K.sideIcon(k)} ${money(amt)}${r && r.res !== 'lose' ? ' · ' + won : ''}</span>` : '';
       bets = `<span class="stks">${stacks(paid)}</span><span class="btag">${money(paid)}</span>${free ? `<span class="btag free">Free ${money(free)}</span>` : ''}`
-        + (mad ? sTag(s.side, 'War', sd.war, sd.war && sd.war.res === 'tie' ? 'half back' : '1:1') + sTag(s.side2, 'Match', sd.match, sd.match && sd.match.x ? sd.match.x + ':1' : '') : s.side ? `<span class="btag side">P22 ${money(s.side)}</span>` : ''); }
+        + (mad ? sTag(s.side, 'war', sd.war, sd.war && sd.war.res === 'tie' ? 'half back' : '1:1') + sTag(s.side2, 'match', sd.match, sd.match && sd.match.x ? sd.match.x + ':1' : '') : s.side ? `<span class="btag side" title="Push 22">${K.sideIcon('p22')} ${money(s.side)}</span>` : ''); }
   }
   else if (i === me && t.phase === 'bet' && S.me) {
-    const sp = (k, name, amt, cls, attr = `data-spot="${k}"`, on = spotK === k) => `<button class="bspot${cls}${on ? ' on' : ''}${on && bumped ? ' bump' : ''}" ${attr} aria-label="${name}">${amt ? `<span class="stks">${stacks(amt)}</span><span class="btag">${money(amt)}</span>` : name}</button>`;
+    const sp = (k, name, amt, cls, attr = `data-spot="${k}"`, on = spotK === k, ico = '') => `<button class="bspot${cls}${ico ? ' sym' : ''}${on ? ' on' : ''}${on && bumped ? ' bump' : ''}" ${attr} title="${name}" aria-label="${name}">${amt ? `<span class="stks">${stacks(amt)}</span><span class="btag">${money(amt)}</span>${ico ? `<span class="tk-si-mini">${ico}</span>` : ''}` : ico || name}</button>`;
     // baccarat: one bet, tap Player, Tie or Banker to move it (same as /casino); the others: main bet + side bet spots
     bets = bac ? Object.keys(PICKS).map(k => sp('bet', PICKS[k].toUpperCase(), pend.pick === k ? pend.bet : 0, ' sm', `data-pick="${k}"`, pend.pick === k)).join('')
-      : sp('bet', uth ? 'ANTE' : 'BET', pend.bet, '') + sidesOf(t).map(([k, name]) => sp(k, name, pend[k], ' sm')).join('');
+      : sp('bet', uth ? 'ANTE' : 'BET', pend.bet, '') + sidesOf(t).map(([k, name, ik]) => sp(k, name, pend[k], ' sm', undefined, undefined, K.sideIcon(ik))).join('');
     bumped = '';
   }
   const out = !s.locked && t.phase !== 'bet';
@@ -650,8 +651,8 @@ function dockHTML(t) {
     if (!PICKS[pend.pick]) pend.pick = 'banker';
     const need = uth ? pend.bet * 3 + pend.side : pend.bet + pend.side + pend.side2, low = pend.bet < t.cfg.min;
     info = low ? `Tap chips to bet. ${uth ? 'Ante' : 'Bets'} ${money(t.cfg.min)} to ${money(max)}.` : uth ? `Ante ${money(pend.bet)} + blind ${money(pend.bet)} (+ ${money(pend.bet)} held for the river bet)` : bac ? `${PICKS[pend.pick]} ${money(pend.bet)} (pays ${PAYS[pend.pick]})` : `Bet ${money(pend.bet)}`;
-    for (const [k, , name] of sides) if (pend[k]) info += ` · ${name} ${money(pend[k])}`;
-    if (sides.length) info += ` · chips go on ${on ? on[2] : uth ? 'Ante' : 'Bet'}`;
+    for (const [k, name] of sides) if (pend[k]) info += ` · ${name} ${money(pend[k])}`;
+    if (sides.length) info += ` · chips go on ${on ? on[1] : uth ? 'Ante' : 'Bet'}`;
     if (bac && !low) info += ' · tap a spot to move it';
     const cap = capOf(t, spotK), cur = pend[spotK];
     const chips = [1, 5, 25, 100, 500].map(v => `<button class="chip c${v}" data-chip="${v}"${cur >= cap ? ' disabled' : ''} aria-label="Add ${money(v)}"><span>$${v}</span></button>`).join('');

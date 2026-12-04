@@ -212,6 +212,8 @@ html button.chip, html button.bspot { border-radius: 50%; } /* lateshow.css squa
   color: rgba(241,199,91,.9); font: 400 14px/1 var(--title); letter-spacing: .12em; transition: box-shadow .15s, border-color .15s; }
 .bspot small { display: block; font: 500 9.5px var(--mono); letter-spacing: 0; color: #b9d8c7; margin-top: 3px; }
 .bspot.sm { width: 66px; height: 66px; font-size: 12px; }
+.bspot { position: relative; } .bspot.sym > .tk-si { width: 30px; height: 30px; } /* side bet symbol (Dec 4 2026) */
+.felt .sb .tk-si, details.fr h4 .tk-si { color: var(--gold); margin-right: 2px; } .rules.stage .tk-si { color: var(--gold); }
 .bspot .tk-amt { font-size: 15px; padding: 2px 7px 0 5px; }
 .bspot.on { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(241,199,91,.25), 0 0 20px rgba(241,199,91,.35); }
 .bspot.bump { animation: bump .18s ease-out; } @keyframes bump { 50% { transform: scale(1.08); } }
@@ -277,6 +279,7 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
   .rack { grid-column: 1 / -1; justify-content: space-between; gap: 4px; } .chip { width: 52px; height: 52px; font-size: 17px; }
   .tools .cbtn { flex: 1; font-size: 15px; padding: 9px 4px 7px 2px; } .rackb .cbtn.deal { font-size: 19px; padding: 11px 6px 9px 4px; }
   .bspots { right: 10px; bottom: 10px; gap: 6px; } .bspot { width: 66px; height: 66px; font-size: 12px; } .bspot.sm { width: 54px; height: 54px; font-size: 11px; }
+  .bspot.sym > .tk-si { width: 24px; height: 24px; }
   .bspot small { display: none; } .bspot .tk-amt { font-size: 13px; } .bspot .tk-stks { transform: scale(.85); }
   html button.bspot.rect { height: 62px; }
   .sides { gap: 6px; } .side b { font-size: 21px; }
@@ -1062,7 +1065,9 @@ const DEF = { bst: 0, bj: 20, fb: 20, mad: 20, ante: 10, bac: 20, p22: 0, pog: 0
 const pendMax = k => LIMIT[k][1]();
 function spotsHTML(list) { // [role, key, name, sub, cls]
   const out = list.map(([role, key, name, sub, cls]) => { const amt = pv(key), on = list.length > 1 && spotOn === role;
-    return `<button class="bspot ${cls || ''}${on ? ' on' : ''}${bumped === role ? ' bump' : ''}" data-spot="${role}" aria-label="${esc(name)}${amt ? ' ' + money(amt) : ''}">${amt ? `${K.chips(amt)}<span class="tk-amt">${money(amt)}</span>` : `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`}</button>`; }).join('');
+    // side bets show their symbol (K.sideIcon), not the name; the name + odds stay in the tooltip and aria-label
+    const side = role !== 'main', ico = side ? K.sideIcon(key) : '', tip = side ? `${name}${sub ? ' · ' + sub : ''}` : name;
+    return `<button class="bspot ${cls || ''}${side ? ' sym' : ''}${on ? ' on' : ''}${bumped === role ? ' bump' : ''}" data-spot="${role}" title="${esc(tip)}" aria-label="${esc(tip)}${amt ? ' ' + money(amt) : ''}">${amt ? `${K.chips(amt)}<span class="tk-amt">${money(amt)}</span>${side ? `<span class="tk-si-mini">${ico}</span>` : ''}` : side ? ico : `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`}</button>`; }).join('');
   bumped = '';
   return `<div class="bspots">${out}</div>`;
 }
@@ -1106,13 +1111,13 @@ function blackjack(mode) {
         <span class="tot" data-late>${h.soft && h.total < 21 && live && g.active === k ? `${h.total - 10} / ${h.total}` : h.total}</span>${h.res ? tagOf(h.res, { win: 'WIN', bj: 'BLACKJACK', push: g.d22 ? 'DEALER 22 · PUSH' : 'PUSH', lose: 'LOSE', bust: 'BUST' }[h.res]) : ''}</div>
         <div class="hand">${h.cards.map(card).join('')}${mm && live && h.cards.length === 1 ? card('__') : ''}</div></div>`).join('') + '</div>';
     const sl = [];
-    if (g.side) sl.push(`<span class="sb">Push 22 ${money(g.side)}${g.over ? tagOf(g.sideWin ? 'win' : 'lose', g.sideWin ? 'WIN 12:1' : 'LOSE') : ''}</span>`);
+    if (g.side) sl.push(`<span class="sb">${K.sideIcon('p22')} ${money(g.side)}${g.over ? tagOf(g.sideWin ? 'win' : 'lose', g.sideWin ? 'WIN 12:1' : 'LOSE') : ''}</span>`);
     if (g.pog) { const n = Math.min(g.fb, 7), odds = [0, 3, 12, 30, 60, 100, 300, 1000][n];
-      sl.push(`<span class="sb">Pot of Gold ${money(g.pog)} · ${g.fb} free bet${g.fb === 1 ? '' : 's'}${g.over ? tagOf(g.pogWin ? 'win' : 'lose', g.pogWin ? `WIN ${odds.toLocaleString()}:1` : 'LOSE') : ''}</span>`); }
-    if (g.war && sd.war) sl.push(`<span class="sb">War ${money(g.war)}${tagOf(sd.war.res === 'tie' ? 'push' : sd.war.res, sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE · HALF BACK' : 'LOSE')}</span>`);
-    if (g.match && sd.match) sl.push(`<span class="sb">Match ${money(g.match)}${tagOf(sd.match.res, sd.match.res === 'win' ? `${sd.match.kind.toUpperCase()} ${sd.match.x}:1` : 'LOSE')}</span>`);
+      sl.push(`<span class="sb">${K.sideIcon('pog')} ${money(g.pog)} · ${g.fb} free bet${g.fb === 1 ? '' : 's'}${g.over ? tagOf(g.pogWin ? 'win' : 'lose', g.pogWin ? `WIN ${odds.toLocaleString()}:1` : 'LOSE') : ''}</span>`); }
+    if (g.war && sd.war) sl.push(`<span class="sb">${K.sideIcon('war')} ${money(g.war)}${tagOf(sd.war.res === 'tie' ? 'push' : sd.war.res, sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE · HALF BACK' : 'LOSE')}</span>`);
+    if (g.match && sd.match) sl.push(`<span class="sb">${K.sideIcon('match')} ${money(g.match)}${tagOf(sd.match.res, sd.match.res === 'win' ? `${sd.match.kind.toUpperCase()} ${sd.match.x}:1` : 'LOSE')}</span>`);
     if (g.bst) { const n = g.bstN, nm = n >= 8 ? '8+' : n, x = BUSTER[Math.min(Math.max(n, 3), 8)];
-      sl.push(`<span class="sb">Buster ${money(g.bst)}${!g.over ? ' · dealer plays it out' : g.bstWin ? tagOf('win', `${nm} CARDS · ${x.toLocaleString()}:1`) : tagOf('lose', 'LOSE')}</span>`); }
+      sl.push(`<span class="sb">${K.sideIcon('bst')} ${money(g.bst)}${!g.over ? ' · dealer plays it out' : g.bstWin ? tagOf('win', `${nm} CARDS · ${x.toLocaleString()}:1`) : tagOf('lose', 'LOSE')}</span>`); }
     if (sl.length) inner += `<div class="lbl sides2">${sl.join('')}</div>`;
     inner += (live ? betChip(g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0)) : '') + (g.over ? stampOf(g.money, g.net) : '');
   }
@@ -1133,16 +1138,16 @@ function blackjack(mode) {
     : `Blackjack pays 3:2 · dealer stands on 17 · $1 to $${S.maxBet} · Buster side bet up to 1,000:1`;
   const rules = fm
     ? frSec('The game', ['Free double on a hard 9, 10 or 11', 'Free split on any pair except 10s (up to 6 hands)', 'A free bet pays even money when its hand wins and costs nothing when it loses', 'Dealer hits soft 17', 'Dealer 22 pushes every standing hand', 'Blackjack pays 3:2', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
-      + frSec(`Push 22 · $0 to $${S.maxPush22 || 25}`, ['Pays 12:1'])
-      + frSec(`Pot of Gold · $0 to $${max}`, ['Loses to a dealer blackjack'], POG_PAY, 'Pays for every free double and free split you get that hand, win or lose:')
+      + frSec(`${K.sideIcon('p22')} Push 22 · $0 to $${S.maxPush22 || 25}`, ['Pays 12:1'])
+      + frSec(`${K.sideIcon('pog')} Pot of Gold · $0 to $${max}`, ['Loses to a dealer blackjack'], POG_PAY, 'Pays for every free double and free split you get that hand, win or lose:')
       + '<p class="same">Same as /freebet.</p>'
     : mm
     ? frSec('The game', ['You start with one card, the dealer with two (the dealer checks for blackjack with an ace or 10 showing)', 'Hit or double for your second card and every card after: doubling adds your whole bet again ($20 → $40 → $80), as many times as you like', 'No splits', 'Start with an ace and you get one more card only', 'Suited blackjack pays 2:1, other blackjacks 3:2 (on the whole bet)', 'Dealer hits soft 17', 'Dealer 22 pushes every hand still standing', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
-      + frSec(`War · $0 to $${max}`, ["Your first card beats the dealer's up card (ace high): 1:1", 'A tie gives back half'])
-      + frSec(`Match · $0 to $${max}`, [], [['Suited pair', '12:1'], ['Pair', '4:1'], ['Same suit', '1:1']], "Your first card vs the dealer's up card:")
+      + frSec(`${K.sideIcon('war')} War · $0 to $${max}`, ["Your first card beats the dealer's up card (ace high): 1:1", 'A tie gives back half'])
+      + frSec(`${K.sideIcon('match')} Match · $0 to $${max}`, [], [['Suited pair', '12:1'], ['Pair', '4:1'], ['Same suit', '1:1']], "Your first card vs the dealer's up card:")
       + '<p class="same">Same as /madness.</p>'
     : frSec('The game', ['Blackjack pays 3:2', 'Dealer stands on all 17s', 'Double on any first two cards', 'Split up to 6 hands (split aces get one card each)', `$1 to $${S.maxBet}`])
-      + frSec(`Buster · $0 to $${max}`, ["Loses when the dealer doesn't bust or has blackjack", 'With Buster down, the dealer always plays the hand out, even if you bust'], BUSTER_PAY, "Wins when the dealer busts, paid by the cards in the dealer's busted hand:")
+      + frSec(`${K.sideIcon('bst')} Buster · $0 to $${max}`, ["Loses when the dealer doesn't bust or has blackjack", 'With Buster down, the dealer always plays the hand out, even if you bust'], BUSTER_PAY, "Wins when the dealer busts, paid by the cards in the dealer's busted hand:")
       + '<p class="same">Same as /blackjack.</p>';
   return `${balBar(fm ? 'Free Bet' : mm ? 'Double Down Madness' : 'Blackjack', g && g.over ? g.net : 0)}${felt(g ? g.id : '', inner)}${controls}<div class="err">${esc(T.err)}</div>
     <p class="rules">${short}</p><details class="pay fr"><summary>Full rules</summary>${rules}</details>${syncLine}`;
@@ -1167,7 +1172,7 @@ function uth() {
     : rackHTML('ante', 'trips', 'data-do="uth-deal"', `Deal ${money(need)}`, ante >= 1 && need <= (S.me.bal || 0), hint)}</div>`;
   const controls = `<p class="rules stage">${!live ? 'Ante + blind, then bet 4x pre-flop, 2x on the flop or 1x on the river.'
       : st === 'pre' ? 'Bet 4x or check.' : st === 'flop' ? 'Bet 2x or check.' : 'Bet 1x or fold.'}
-      ${live ? `Ante ${money(g.ante)} · Blind ${money(g.ante)}${g.trips ? ` · Trips ${money(g.trips)}` : ''}${g.held ? ` · ${money(g.held)} held for the river bet` : ''}` : ''}</p>`;
+      ${live ? `Ante ${money(g.ante)} · Blind ${money(g.ante)}${g.trips ? ` · ${K.sideIcon('trips')} ${money(g.trips)}` : ''}${g.held ? ` · ${money(g.held)} held for the river bet` : ''}` : ''}</p>`;
   const lines = done ? `<div class="lines" data-late>${g.lines.map(([b, why, amt]) => `<div><b>${esc(b)}</b><span>${esc(why)}</span><span class="${amt > 0 ? 'pos' : amt < 0 ? 'neg' : ''}">${amt ? signed(amt) : '$0'}</span></div>`).join('')}</div>` : '';
   return `${balBar("Ultimate Hold'em", done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}<div class="err">${esc(T.err)}</div>${lines}${controls}
     <details class="pay"><summary>Payouts</summary>${esc(S.uthPaytable)}</details>${syncLine}`;
