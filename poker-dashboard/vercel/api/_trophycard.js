@@ -1,6 +1,6 @@
-// /api/trophycard?u=<discord id>&p=wk|lw|q   one casino player's trophy room as a PNG, for the /trophy Discord command.
+// /api/trophycard?u=<discord id>&p=y|wk|lw|q   one casino player's trophy room as a PNG, for the /trophy Discord command.
 // The PUBLIC view only (trophyView with no viewer): how and what they play, showcase, latest unlocks. Never net, bets or rakeback.
-// p = this week (default), last week, or this quarter, same as the site's /trophy page.
+// p = this year (default, Renato Dec 4 2026), this week, last week, or this quarter, same as the site's /trophy page.
 import { SHEET_URL, MEMBERS_URL, gameRecords, memberIds } from '../recap-core.js';
 import { draw, trophyCardTree } from './_late.js';
 import { avatarPng, bannerPng, accentColor } from './_discord.js';
@@ -11,7 +11,7 @@ const get = (u, ms) => { const c = new AbortController(), t = setTimeout(() => c
 
 /** art.getPic / art.sheet / art.view override the reads (tests and previews) */
 export async function render(uid, per, art = {}) {
-  const p = ['wk', 'lw', 'q'].includes(per) ? per : 'wk';
+  const p = ['y', 'wk', 'lw', 'q'].includes(per) ? per : 'y';
   let sh = art.sheet;
   if (sh === undefined) { const [csv, members] = await Promise.all([get(SHEET_URL, 4000), get(MEMBERS_URL, 4000)]); sh = csv ? { recs: gameRecords(csv), ids: memberIds(members) } : null; }
   const v = art.view || await trophyView(uid, null, sh);

@@ -440,7 +440,7 @@ export const lotteryCardTree = withAssets((b, d, pics = {}) => {
 });
 
 // ---------- trophy room (/api/trophycard?u=<discord id>&p=wk|lw|q, the /trophy Discord command) ----------
-/** v = trophyView(uid, null, sheet) from _trophy.js (the PUBLIC view: no net, bets or rakeback), per = 'wk' | 'lw' | 'q',
+/** v = trophyView(uid, null, sheet) from _trophy.js (the PUBLIC view: no net, bets or rakeback), per = 'wk' | 'lw' | 'q' | 'y',
  *  art = { pic, banner, color, games: GAMES, traits: traitsOf(period) }. Built on the /player card's layout (Renato, Dec 4 2026:
  *  "have them match up"): same banner hero, overall-bar strip, chyron sections and footer. */
 export const trophyCardTree = withAssets((v, per, art = {}) => {
@@ -456,7 +456,8 @@ export const trophyCardTree = withAssets((v, per, art = {}) => {
   const mix = games.map(g => [g, P.none ? 0 : (P.hands || {})[g[0]] || 0]), tot = P.none ? 0 : P.total || 0;
   const fav = mix.reduce((a, x) => x[1] > a[1] ? x : a, [null, 0]), lw = P.label.toLowerCase();
   const since = v.firstNight ? `poker night since ${MONS[+v.firstNight.slice(5, 7) - 1]} ${v.firstNight.slice(0, 4)}` : 'casino player';
-  const when = per === 'q' ? P.label : P.label + ' at the casino';
+  const pw = per === 'q' ? 'this quarter' : per === 'y' ? 'this year' : lw;
+  const when = per === 'q' ? P.label : per === 'y' ? `${P.label} at the casino` : P.label + ' at the casino';
   const badges = [fav[0] ? `${fav[0][1]} main` : null, P.stakes ? P.stakes.word : null, v.rank ? `${ord(v.rank)} on the chip board` : null].filter(Boolean);
 
   // hero: same as the player card (banner or accent colour, faded big number, pfp in its border + sticker, name, title, badges)
@@ -482,7 +483,7 @@ export const trophyCardTree = withAssets((v, per, art = {}) => {
   const strip = h({ marginTop: -26, marginLeft: PAD, marginRight: PAD, height: 66, ...barBg, position: 'relative' },
     h({ alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 18, backgroundColor: bar && bar.ovrBg ? bar.ovrBg : L.night, border: `2px solid ${bar ? bar.ovr : L.gold}` },
       B(P.none ? '–' : tot.toLocaleString('en-US'), 52, oc),
-      h({ flexDirection: 'column' }, B('HANDS', 18, oc, { letterSpacing: 2 }), T(per === 'q' ? 'this quarter' : lw, { fontSize: 11, color: bar && bar.ovrBg ? L.night : L.muted }))),
+      h({ flexDirection: 'column' }, B('HANDS', 18, oc, { letterSpacing: 2 }), T(pw, { fontSize: 11, color: bar && bar.ovrBg ? L.night : L.muted }))),
     stat(usd(v.bal || 0, { sign: false }), 'CHIPS'), stat(P.none ? '–' : String(P.naturals || 0), 'BLACKJACKS'), stat(P.none ? '–' : String(P.duels || 0), 'DUELS'));
 
   // play style: the 6 cards, laid out like the player card's ratings (meter along the bottom)
@@ -522,10 +523,10 @@ export const trophyCardTree = withAssets((v, per, art = {}) => {
       h({ paddingRight: 6 }, M(x.at ? day(x.at) : '', 13.5, TCOL[it.tier] || L.gold))); };
 
   return frame(hero, strip,
-    chy('Play style', P.since && per !== 'q' ? `counting since ${day(P.since)}` : ''),
+    chy('Play style', P.since ? `counting since ${day(P.since)}` : ''),
     P.none ? pad(T("Counting started this week, so there's no last week yet.", { fontSize: 14, color: L.muted }))
       : h({ paddingLeft: PAD, paddingRight: PAD, flexWrap: 'wrap', gap: 6 }, traits.map(style)),
-    !P.none ? chy('Game mix', tot ? `${tot} hand${tot === 1 ? '' : 's'} ${per === 'q' ? 'this quarter' : lw}` : '', 'pink') : null,
+    !P.none ? chy('Game mix', tot ? `${tot} hand${tot === 1 ? '' : 's'} ${pw}` : '', 'pink') : null,
     !P.none ? pad(tot ? h({ gap: 6 }, boxes.map(gameBox)) : T(`No hands at the house games ${lw} yet.`, { fontSize: 14, color: L.muted }), tot ? mixBar : null) : null,
     chy('Showcase', v.picked ? `picked by ${v.name}` : 'the 6 rarest', 'gold'),
     pad(sc.length ? h({ flexWrap: 'wrap', gap: 6 }, sc.map(tile)) : T('No cosmetics yet.', { fontSize: 14, color: L.muted }),
