@@ -170,13 +170,20 @@ export async function equip(uid, slot, id, champs = null) {
   return { eq };
 }
 
+// ---------- /tip titles (Dec 2026; see the /tip part of ACC in ../loot.js) ----------
+// ac:n:<giver>   tipbig = tips of $500+ given          (net 'tips' is counted by feedCmds, see _blackjack.js)
+// ac:n:<getter>  tipfans = different people who tipped them; ac:tipfrom:<id> = who tipped them, so a repeat tip doesn't count a person twice.
+export const TIP_BIG = 500;
+const TIPSTAT = "if tonumber(ARGV[2])>=tonumber(ARGV[3]) then redis.call('HINCRBY',KEYS[1],'tipbig',1) end if redis.call('SADD',KEYS[2],ARGV[1])==1 then redis.call('HINCRBY',KEYS[3],'tipfans',1) end return 1";
+export const tipCmds = (fromId, toId, amount) => [['EVAL', TIPSTAT, 3, 'ac:n:' + fromId, 'ac:tipfrom:' + toId, 'ac:n:' + toId, fromId, amount, TIP_BIG]];
+
 /** move chips between two people. Returns { from, to } balances or { err } */
 export async function tip(from, to, amount) {
   if (!(await lock(from.id))) return { busy: true };
   try {
     const [r] = await kv(['EVAL', MOVE, 1, 'bj:bal', from.id, to.id, amount]);
     if (String(r[0]) === '-1') return { err: +r[1] > 0 ? `You only have ${money(+r[1])}.` : "You don't have any chips yet. Use **/daily** to get some free." };
-    await kv(nameCmd(from), ['HSETNX', 'bj:name', to.id, to.name], ...feedCmds(from, 'tip to ' + to.name, -amount), ...feedCmds({ ...to, src: from.src }, 'tip from ' + from.name, amount));
+    await kv(nameCmd(from), ['HSETNX', 'bj:name', to.id, to.name], ...feedCmds(from, 'tip to ' + to.name, -amount), ...feedCmds({ ...to, src: from.src }, 'tip from ' + from.name, amount), ...tipCmds(from.id, to.id, amount));
     return { from: +r[0], to: +r[1] };
   } finally { await unlock(from.id); }
 }
