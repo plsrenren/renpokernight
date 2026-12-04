@@ -231,6 +231,14 @@ html button.bspot.rect { border-radius: 0; width: auto; flex: 1; max-width: 200p
 .bacrow .won { outline: 3px solid var(--gold); outline-offset: 6px; }
 details.pay { margin-top: 10px; font-size: 13px; color: var(--soft); line-height: 1.5; white-space: pre-line; }
 details.pay summary { cursor: pointer; font: 400 17px var(--title); letter-spacing: .08em; color: var(--gold); }
+details.fr { white-space: normal; max-width: 760px; }
+details.fr h4 { font: 400 17px/1 var(--title); letter-spacing: .1em; color: #fff; margin: 16px 0 6px; }
+details.fr ul { margin: 0; padding-left: 18px; } details.fr li { margin: 3px 0; } details.fr li::marker { color: var(--gold); }
+details.fr p { margin: 0 0 6px; }
+details.fr .ptab { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 4px; margin: 4px 0 8px; }
+details.fr .ptab div { display: flex; justify-content: space-between; gap: 8px; background: var(--panel2); padding: 5px 9px; font-size: 12.5px; }
+details.fr .ptab span, details.fr .ptab b { white-space: nowrap; } details.fr .ptab b { font: 600 12.5px var(--mono); color: var(--gold); }
+details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .hidden { display: none !important; }
 .loading { color: var(--muted); padding: 40px 0; text-align: center; }
 @media (max-width: 760px) {
@@ -1072,8 +1080,10 @@ const syncLine = '<div class="sync">🔗 Uses your Discord chips. Your balance a
 
 // ---------- blackjack: mode 'bj' (#blackjack), 'fb' (Free Bet, #freebet, mode 'free'), 'mad' (Double Down Madness, #madness, mode 'mad'); same game code ----------
 const BUSTER = { 3: 1, 4: 2, 5: 10, 6: 60, 7: 250, 8: 1000 }; // same as api/_blackjack.js
-const BUSTER_TXT = '3 cards 1:1 · 4 cards 2:1 · 5 cards 10:1 · 6 cards 60:1 · 7 cards 250:1 · 8+ cards 1,000:1';
-const POG_TXT = '1 free bet 3:1 · 2 12:1 · 3 30:1 · 4 60:1 · 5 100:1 · 6 300:1 · 7+ 1,000:1';
+const BUSTER_PAY = [['3 cards', '1:1'], ['4 cards', '2:1'], ['5 cards', '10:1'], ['6 cards', '60:1'], ['7 cards', '250:1'], ['8+ cards', '1,000:1']];
+const POG_PAY = [['1 free bet', '3:1'], ['2 free bets', '12:1'], ['3 free bets', '30:1'], ['4 free bets', '60:1'], ['5 free bets', '100:1'], ['6 free bets', '300:1'], ['7+ free bets', '1,000:1']];
+// "Full rules" drop-down: a heading per part, an optional lead-in line, a pay table grid, then the rules as a list
+const frSec = (title, items, pay, note) => `<h4>${title}</h4>${note ? `<p>${note}</p>` : ''}${pay ? `<div class="ptab">${pay.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>` : ''}${items.length ? `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` : ''}`;
 function blackjack(mode) {
   const fm = mode === 'fb', mm = mode === 'mad', g = T[mode], bk = mode, bet = pref(bk, 20) || 0, live = g && !g.over;
   const sideKeys = fm ? ['p22', 'pog'] : mm ? ['war', 'match'] : ['bst'], sideAmt = sideKeys.reduce((a, k) => a + (pref(k, 0) || 0), 0);
@@ -1122,11 +1132,20 @@ function blackjack(mode) {
     : mm ? 'One card, double as often as you like · no splits · dealer 22 pushes · War and Match side bets'
     : `Blackjack pays 3:2 · dealer stands on 17 · $1 to $${S.maxBet} · Buster side bet up to 1,000:1`;
   const rules = fm
-    ? `Free double on a hard 9, 10 or 11 · free split on any pair except 10s (up to 6 hands) · a free bet pays even money when its hand wins and costs nothing when it loses · dealer hits soft 17 · dealer 22 pushes every standing hand · blackjack pays 3:2 · six decks, shuffled every hand · $1 to $${S.maxBet}. Push 22 ($0 to $${S.maxPush22 || 25}) pays 12:1. Pot of Gold ($0 to $${max}) pays for every free double and free split you get that hand, win or lose: ${POG_TXT} (loses to a dealer blackjack). Same as /freebet.`
-    : mm ? `You start with one card, the dealer with two (the dealer checks for blackjack with an ace or 10 showing) · hit or double for your second card and every card after: doubling adds your whole bet again ($20 → $40 → $80), as many times as you like · no splits · start with an ace and you get one more card only · suited blackjack pays 2:1, other blackjacks 3:2 (on the whole bet) · dealer hits soft 17 · dealer 22 pushes every hand still standing · six decks, shuffled every hand · $1 to $${S.maxBet}. War ($0 to $${max}): your first card beats the dealer's up card (ace high), 1:1, a tie gives back half. Match ($0 to $${max}): your first card vs the dealer's up card, suited pair 12:1, pair 4:1, same suit 1:1. Same as /madness.`
-    : `Blackjack pays 3:2 · dealer stands on all 17s · double on any first two cards · split up to 6 hands (split aces get one card each) · $1 to $${S.maxBet}. Buster ($0 to $${max}): wins when the dealer busts, paid by the cards in the dealer's busted hand: ${BUSTER_TXT}. Loses when the dealer doesn't bust or has blackjack. With Buster down, the dealer always plays the hand out, even if you bust. Same as /blackjack.`;
+    ? frSec('The game', ['Free double on a hard 9, 10 or 11', 'Free split on any pair except 10s (up to 6 hands)', 'A free bet pays even money when its hand wins and costs nothing when it loses', 'Dealer hits soft 17', 'Dealer 22 pushes every standing hand', 'Blackjack pays 3:2', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
+      + frSec(`Push 22 · $0 to $${S.maxPush22 || 25}`, ['Pays 12:1'])
+      + frSec(`Pot of Gold · $0 to $${max}`, ['Loses to a dealer blackjack'], POG_PAY, 'Pays for every free double and free split you get that hand, win or lose:')
+      + '<p class="same">Same as /freebet.</p>'
+    : mm
+    ? frSec('The game', ['You start with one card, the dealer with two (the dealer checks for blackjack with an ace or 10 showing)', 'Hit or double for your second card and every card after: doubling adds your whole bet again ($20 → $40 → $80), as many times as you like', 'No splits', 'Start with an ace and you get one more card only', 'Suited blackjack pays 2:1, other blackjacks 3:2 (on the whole bet)', 'Dealer hits soft 17', 'Dealer 22 pushes every hand still standing', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
+      + frSec(`War · $0 to $${max}`, ["Your first card beats the dealer's up card (ace high): 1:1", 'A tie gives back half'])
+      + frSec(`Match · $0 to $${max}`, [], [['Suited pair', '12:1'], ['Pair', '4:1'], ['Same suit', '1:1']], "Your first card vs the dealer's up card:")
+      + '<p class="same">Same as /madness.</p>'
+    : frSec('The game', ['Blackjack pays 3:2', 'Dealer stands on all 17s', 'Double on any first two cards', 'Split up to 6 hands (split aces get one card each)', `$1 to $${S.maxBet}`])
+      + frSec(`Buster · $0 to $${max}`, ["Loses when the dealer doesn't bust or has blackjack", 'With Buster down, the dealer always plays the hand out, even if you bust'], BUSTER_PAY, "Wins when the dealer busts, paid by the cards in the dealer's busted hand:")
+      + '<p class="same">Same as /blackjack.</p>';
   return `${balBar(fm ? 'Free Bet' : mm ? 'Double Down Madness' : 'Blackjack', g && g.over ? g.net : 0)}${felt(g ? g.id : '', inner)}${controls}<div class="err">${esc(T.err)}</div>
-    <p class="rules">${short}</p><details class="pay"><summary>Full rules</summary>${rules}</details>${syncLine}`;
+    <p class="rules">${short}</p><details class="pay fr"><summary>Full rules</summary>${rules}</details>${syncLine}`;
 }
 
 // ---------- Ultimate Hold'em ----------
