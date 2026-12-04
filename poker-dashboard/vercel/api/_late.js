@@ -441,94 +441,97 @@ export const lotteryCardTree = withAssets((b, d, pics = {}) => {
 
 // ---------- trophy room (/api/trophycard?u=<discord id>&p=wk|lw|q, the /trophy Discord command) ----------
 /** v = trophyView(uid, null, sheet) from _trophy.js (the PUBLIC view: no net, bets or rakeback), per = 'wk' | 'lw' | 'q',
- *  art = { pic: pfp data URI, games: GAMES, traits: traitsOf(period) }. Same pieces as the site's /trophy page. */
+ *  art = { pic, banner, color, games: GAMES, traits: traitsOf(period) }. Built on the /player card's layout (Renato, Dec 4 2026:
+ *  "have them match up"): same banner hero, overall-bar strip, chyron sections and footer. */
 export const trophyCardTree = withAssets((v, per, art = {}) => {
   const P = v.periods[per] || v.periods.wk, games = art.games || [], traits = art.traits || [], MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const day = t => { const d = new Date(t); return `${MONS[d.getUTCMonth()]} ${d.getUTCDate()}`; };
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const pick = slot => { const it = itemFor((v.eq || {})[slot]); return it && it.slot === slot ? it : null; };
   const title = pick('Title'), border = pick('Pfp border'), barIt = pick('Overall bar'), stkIt = pick('Sticker');
-  const bar = barIt ? LOOK.bar[barIt.key] : null, stk = stkIt ? stickerPng(stkIt.name, border ? 54 : 60, 4) : null;
-  const pic = art.pic || initialsUri(v.name), barBg = b => b.bg.includes('gradient') ? { backgroundImage: b.bg } : { backgroundColor: b.bg };
-  const since = v.firstNight ? `Poker night since ${MONS[+v.firstNight.slice(5, 7) - 1]} ${v.firstNight.slice(0, 4)}` : 'Casino player';
-  const tab = (t, c, fs = 15) => h({},
+  const stk = stkIt ? stickerPng(stkIt.name, border ? 56 : 66, 4) : null, bar = barIt ? LOOK.bar[barIt.key] : null;
+  const fill = b => b.bg.includes('gradient') ? { backgroundImage: b.bg } : { backgroundColor: b.bg };
+  const barBg = bar ? fill(bar) : { backgroundColor: L.gold }, barFg = bar ? bar.fg : L.night;
+  const pics = art.pic ? { [v.name]: art.pic } : {}, pic = art.pic || initialsUri(v.name);
+  const mix = games.map(g => [g, P.none ? 0 : (P.hands || {})[g[0]] || 0]), tot = P.none ? 0 : P.total || 0;
+  const fav = mix.reduce((a, x) => x[1] > a[1] ? x : a, [null, 0]), lw = P.label.toLowerCase();
+  const since = v.firstNight ? `poker night since ${MONS[+v.firstNight.slice(5, 7) - 1]} ${v.firstNight.slice(0, 4)}` : 'casino player';
+  const when = per === 'q' ? P.label : P.label + ' at the casino';
+  const badges = [fav[0] ? `${fav[0][1]} main` : null, P.stakes ? P.stakes.word : null, v.rank ? `${ord(v.rank)} on the chip board` : null].filter(Boolean);
+
+  // hero: same as the player card (banner or accent colour, faded big number, pfp in its border + sticker, name, title, badges)
+  const heroBg = art.banner ? {} : { backgroundImage: art.color ? `linear-gradient(135deg, ${art.color}, ${L.panel})` : 'linear-gradient(120deg, #3a2a6e, #a23b58)' };
+  const hero = h({ position: 'relative', height: 220, ...heroBg },
+    art.banner ? cover(art.banner, W, 220) : null,
+    art.banner ? h({ position: 'absolute', left: 0, top: 0, width: W, height: 220, backgroundImage: 'linear-gradient(90deg, rgba(21,19,42,0.6), rgba(21,19,42,0.15) 45%, rgba(21,19,42,0.35))' }) : null,
+    art.banner ? h({ position: 'absolute', left: 0, top: 0, width: W, height: 220, backgroundImage: 'linear-gradient(180deg, rgba(21,19,42,0) 55%, rgba(21,19,42,0.9))' }) : null,
+    tot ? h({ position: 'absolute', right: -10, top: -38, fontFamily: 'Bebas', fontSize: tot > 999 ? 170 : 250, lineHeight: 1, color: 'rgba(255,255,255,0.08)' }, String(tot)) : null,
+    h({ width: 190, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+      h({ position: 'relative' }, border ? borderBox(border.key, 120, pic, lookFor(border)) : sq(pics, v.name, 140),
+        stk ? h({ position: 'absolute', right: border ? -20 : -26, bottom: border ? -14 : -18, transform: 'rotate(-10deg)' }, img(stk.src, stk.w, stk.ht)) : null)),
+    art.banner ? h({ position: 'absolute', left: 0, top: 0, width: W, height: 220, backgroundImage: 'linear-gradient(90deg, rgba(21,19,42,0) 25%, rgba(21,19,42,0.78) 55%, rgba(21,19,42,0.78))' }) : null,
+    h({ flex: 1, flexDirection: 'column', justifyContent: 'center', paddingRight: 12, position: 'relative' },
+      B(v.name.toUpperCase(), v.name.length > 9 ? 50 : 66, '#fff'),
+      title ? B(title.name.toUpperCase(), 22, TCOL[title.tier], { letterSpacing: 1.6, marginTop: 1 }) : null,
+      T(`${when} · ${since}`, { fontSize: 13, color: 'rgba(236,233,251,0.75)', marginTop: 2 }),
+      h({ gap: 6, marginTop: 8, flexWrap: 'wrap' }, badges.map(b => h({ backgroundColor: 'rgba(0,0,0,0.35)', padding: '4px 10px' }, T(b, { fontSize: 12, fontWeight: 700, color: '#fff' }))))));
+
+  // strip in their overall bar's colours: hands in the big box, then chips / blackjacks / duels
+  const stat = (val, l) => h({ flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }, h({ height: 34, alignItems: 'flex-end' }, B(val, String(val).length > 8 ? 24 : 30, barFg)), T(l, { fontSize: 10.5, fontWeight: 700, letterSpacing: 1.5, color: barFg }));
+  const oc = bar ? (bar.ovrBg ? L.night : bar.ovr) : L.gold;
+  const strip = h({ marginTop: -26, marginLeft: PAD, marginRight: PAD, height: 66, ...barBg, position: 'relative' },
+    h({ alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 18, backgroundColor: bar && bar.ovrBg ? bar.ovrBg : L.night, border: `2px solid ${bar ? bar.ovr : L.gold}` },
+      B(P.none ? '–' : tot.toLocaleString('en-US'), 52, oc),
+      h({ flexDirection: 'column' }, B('HANDS', 18, oc, { letterSpacing: 2 }), T(per === 'q' ? 'this quarter' : lw, { fontSize: 11, color: bar && bar.ovrBg ? L.night : L.muted }))),
+    stat(usd(v.bal || 0, { sign: false }), 'CHIPS'), stat(P.none ? '–' : String(P.naturals || 0), 'BLACKJACKS'), stat(P.none ? '–' : String(P.duels || 0), 'DUELS'));
+
+  // play style: the 6 cards, laid out like the player card's ratings (meter along the bottom)
+  const SHORT = { 'Table stakes': 'STK', 'Doubles and splits': 'DBL', 'Side bets': 'SID', 'Roulette style': 'RLT', 'Day job': 'JOB', 'Table talk': 'TLK' };
+  const style = ([k, w, , m]) => h({ width: (IN - 12) / 3, height: 58, backgroundColor: L.panel, alignItems: 'center', paddingLeft: 12, gap: 10, position: 'relative' },
+    h({ position: 'absolute', left: 0, bottom: 0, height: 4, width: `${Math.max(4, Math.round(m * 100))}%`, backgroundColor: m >= 0.66 ? L.up : m >= 0.33 ? L.gold : L.down }),
+    B(SHORT[k] || k.slice(0, 3).toUpperCase(), 20, L.muted, { width: 40, letterSpacing: 1.5 }),
+    h({ flex: 1, paddingRight: 8 }, B(w.toUpperCase(), w.length > 16 ? 17 : 21, '#fff', { letterSpacing: 0.6 })));
+
+  // game mix: one box per game played (like the player card's nights) + the mix bar in a panel (where its chart sits)
+  const shown = mix.filter(x => x[1]).sort((a, b) => b[1] - a[1]), boxes = shown.slice(0, 4);
+  const gameBox = ([g, n]) => h({ flex: 1, flexDirection: 'column', backgroundColor: L.panel, padding: '10px 12px', borderTop: `4px solid ${g[3]}` },
+    T(g[1], { fontSize: 12, color: L.muted }), h({ alignItems: 'baseline', gap: 6 }, M(String(n), boxes.length > 3 ? 15 : 20, '#fff'), T(`${Math.round(n / tot * 100)}%`, { fontSize: 11, color: L.muted })));
+  const mixBar = h({ marginTop: 6, backgroundColor: L.panel, padding: '10px 10px', flexDirection: 'column' },
+    h({ height: 26 }, shown.map(([g, n]) => h({ flexGrow: n, flexBasis: 0, backgroundColor: g[3], alignItems: 'center', justifyContent: 'center' },
+      n / tot > 0.12 ? B(g[1].toUpperCase(), 15, L.night, { letterSpacing: 1 }) : null))),
+    shown.length > boxes.length ? h({ gap: 10, marginTop: 7, flexWrap: 'wrap' }, shown.slice(boxes.length).map(([g, n]) => h({ alignItems: 'center', gap: 5 }, h({ width: 9, height: 9, backgroundColor: g[3] }), T(`${g[1]} ${n} · ${Math.round(n / tot * 100)}%`, { fontSize: 11, color: L.soft })))) : null);
+
+  // showcase (6 cosmetics drawn the way they look when worn) and latest unlocks as "the book" rows
+  const tab = (t, c, fs = 13) => h({},
     h({ backgroundColor: c, padding: '0 6px 0 8px' }, B(t.toUpperCase(), fs, L.night, { letterSpacing: 1.4 })),
     img(svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20" width="20" height="40" preserveAspectRatio="none"><polygon points="0,0 10,0 0,20" fill="${c}"/></svg>`), fs * 0.6, fs * 1.27));
-
-  // hero: pfp in its border + sticker, nameplate with the overall bar washing in, title tab, chips on the right
-  const hero = h({ position: 'relative', height: 176, alignItems: 'center', paddingLeft: PAD, paddingRight: PAD, gap: 18,
-    backgroundImage: 'linear-gradient(120deg, rgba(58,42,110,0.95), rgba(162,59,88,0.55))' },
-    h({ position: 'relative', width: 124, height: 124, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-      border ? borderBox(border.key, 108, pic, lookFor(border)) : (art.pic ? sq({ [v.name]: art.pic }, v.name, 116) : sq({}, v.name, 116)),
-      stk ? h({ position: 'absolute', right: -16, bottom: -12, transform: 'rotate(-10deg)' }, img(stk.src, stk.w, stk.ht)) : null),
-    h({ flexDirection: 'column', flex: 1 },
-      h({ width: 230, height: 54, position: 'relative', backgroundColor: L.panel2, alignItems: 'center', paddingLeft: 14, overflow: 'hidden' },
-        bar ? h({ position: 'absolute', left: 0, top: 0, width: 230, height: 54, ...barBg(bar), opacity: 0.75, maskImage: 'linear-gradient(90deg, rgba(0,0,0,1), rgba(0,0,0,0) 85%)' }) : null,
-        h({ flexDirection: 'column', position: 'relative' }, B(v.name.toUpperCase(), v.name.length > 10 ? 28 : 34, '#fff'), T(since, { fontSize: 11, color: L.soft, marginTop: -2 }))),
-      h({ height: 24 }, title ? h({ marginLeft: 10 }, tab(title.name, TCOL[title.tier])) : null),
-      h({ alignItems: 'baseline', gap: 8, marginTop: 6 }, M(usd(v.bal || 0, { sign: false }), 22, L.gold),
-        T(v.rank ? `${ord(v.rank)} of ${v.of} on the chip board` : 'casino chips', { fontSize: 12, color: L.soft }))));
-
-  const band = h({ backgroundColor: L.gold, paddingLeft: PAD, paddingRight: PAD, height: 28, alignItems: 'center', justifyContent: 'space-between' },
-    B(`Trophy room · ${P.label}`.toUpperCase(), 17, L.night, { letterSpacing: 1.5 }),
-    T(per === 'q' ? (P.since ? `counting since ${day(P.since)}` : P.label) : `week of ${day(P.from)}`, { fontSize: 11.5, fontWeight: 700, color: L.night }));
-
-  // stat strip: favorite game + hands / blackjacks / duels
-  const mix = games.map(g => [g, P.none ? 0 : (P.hands || {})[g[0]] || 0]), tot = P.none ? 0 : P.total || 0;
-  const fav = mix.reduce((a, x) => x[1] > a[1] ? x : a, [null, 0]);
-  const box = (big, lab, sub, c = '#fff') => h({ flex: 1, flexDirection: 'column', backgroundColor: L.panel, padding: '9px 10px', borderTop: `3px solid ${c === '#fff' ? L.vio : c}` },
-    B(big, 30, c), B(lab.toUpperCase(), 13, L.soft, { letterSpacing: 1.4 }), T(sub, { fontSize: 10.5, color: L.muted }));
-  const strip = h({ gap: 6, paddingLeft: PAD, paddingRight: PAD, marginTop: 14 },
-    h({ flex: 1.5, flexDirection: 'column', backgroundColor: L.panel, padding: '9px 10px', borderTop: `3px solid ${fav[0] ? fav[0][3] : L.muted}` },
-      B('FAVORITE GAME', 13, L.gold, { letterSpacing: 1.4 }),
-      fav[0] ? B(fav[0][1].toUpperCase(), 28, '#fff') : B('NONE YET', 28, L.muted),
-      T(fav[0] ? `${Math.round(fav[1] / tot * 100)}% of hands played` : `no hands ${P.label.toLowerCase()}`, { fontSize: 10.5, color: L.muted })),
-    box(P.none ? '–' : tot.toLocaleString('en-US'), 'Hands', P.label.toLowerCase()),
-    box(P.none ? '–' : String(P.naturals || 0), 'Blackjacks', 'naturals dealt'),
-    box(P.none ? '–' : String(P.duels || 0), 'Duels', P.label.toLowerCase()));
-
-  // how they play: game mix bar + the 6 play-style cards
-  const shown = mix.filter(x => x[1]);
-  const plays = P.none ? pad(T("Counting started this week, so there's no last week yet.", { fontSize: 13.5, color: L.muted }))
-    : pad(tot ? h({ height: 22, overflow: 'hidden' }, shown.map(([g, n]) => h({ flexGrow: n, flexBasis: 0, backgroundColor: g[3], alignItems: 'center', justifyContent: 'center' },
-        n / tot > 0.12 ? B(g[1].toUpperCase(), 14, L.night, { letterSpacing: 1 }) : null))) : T(`No hands at the house games ${P.label.toLowerCase()} yet.`, { fontSize: 13.5, color: L.muted }),
-      tot ? h({ gap: 10, marginTop: 6, flexWrap: 'wrap' }, shown.map(([g, n]) => h({ alignItems: 'center', gap: 5 }, h({ width: 9, height: 9, backgroundColor: g[3] }), T(`${g[1]} ${Math.round(n / tot * 100)}%`, { fontSize: 11, color: L.soft })))) : null,
-      h({ flexWrap: 'wrap', gap: 6, marginTop: 10 }, traits.map(([k, w, line, m]) => h({ width: (IN - 12) / 3, height: 78, flexDirection: 'column', backgroundColor: L.panel, padding: '8px 10px', position: 'relative' },
-        B(k.toUpperCase(), 13, L.muted, { letterSpacing: 1.3 }), T(w, { fontSize: 13.5, fontWeight: 700, color: '#fff', marginTop: 1 }), T(line, { fontSize: 10.5, color: L.muted, marginTop: 1 }),
-        h({ position: 'absolute', left: 10, right: 10, bottom: 8, height: 4, backgroundColor: L.line }, h({ width: `${Math.round(m * 100)}%`, backgroundColor: L.gold }))))));
-
-  // showcase: up to 6 cosmetics, each drawn the way it looks when worn
   const prev = it => it.slot === 'Pfp border' ? borderBox(it.key, 52, pic, lookFor(it))
     : it.slot === 'Sticker' ? (s => img(s.src, s.w, s.ht))(stickerPng(it.name, 50, 4))
-    : it.slot === 'Title' ? tab(it.name.length > 14 ? it.name.slice(0, 13) + '…' : it.name, TCOL[it.tier], 13)
-    : (b => b ? h({ width: 120, height: 22, ...barBg(b) }) : h({ width: 120, height: 22, backgroundColor: L.gold }))(LOOK.bar[it.key]);
-  const ownTag = n => n == null ? '' : n === 1 ? `ONLY ${v.name.toUpperCase()}` : `${n} OWN IT`;
-  const tile = x => { const it = itemFor(x.id); if (!it) return null; const c = TCOL[it.tier] || L.gold;
-    return h({ width: (IN - 12) / 3, height: 128, flexDirection: 'column', backgroundColor: L.panel, borderTop: `3px solid ${c}`, padding: '8px 10px' },
-      h({ height: 62, alignItems: 'center', justifyContent: 'center' }, prev(it)),
+    : it.slot === 'Title' ? tab(it.name.length > 14 ? it.name.slice(0, 13) + '…' : it.name, TCOL[it.tier])
+    : (b => h({ width: 120, height: 22, ...(b ? fill(b) : { backgroundColor: L.gold }) }))(LOOK.bar[it.key]);
+  const tile = x => { const it = itemFor(x.id), c = TCOL[it.tier] || L.gold;
+    return h({ width: (IN - 12) / 3, height: 122, flexDirection: 'column', backgroundColor: L.panel, borderTop: `4px solid ${c}`, padding: '8px 10px' },
+      h({ height: 60, alignItems: 'center', justifyContent: 'center' }, prev(it)),
       T(it.name, { fontSize: 12.5, fontWeight: 700, color: '#fff' }),
       T(`${it.tier} · ${it.slot}`.toUpperCase(), { fontSize: 9.5, fontWeight: 700, color: c, letterSpacing: 0.6, marginTop: 1 }),
-      x.n != null ? T(ownTag(x.n), { fontSize: 9.5, fontWeight: 700, color: x.n === 1 ? L.gold : L.muted, marginTop: 1 }) : null); };
-  const c = v.counts, sc = (v.showcase || []).filter(x => itemFor(x.id));
-  const showcase = pad(sc.length ? h({ flexWrap: 'wrap', gap: 6 }, sc.map(tile)) : T('No cosmetics yet.', { fontSize: 13.5, color: L.muted }),
-    h({ gap: 14, marginTop: 8, flexWrap: 'wrap' }, [[`${c.all} / ${c.of}`, 'cosmetics'], [c.earned, 'earned'], [c.packs, c.packs === 1 ? 'pack opened' : 'packs opened']]
-      .map(([n, w]) => h({ alignItems: 'baseline', gap: 4 }, M(String(n), 12.5, '#fff'), T(w, { fontSize: 11.5, color: L.muted })))));
+      x.n != null ? T(x.n === 1 ? `ONLY ${v.name.toUpperCase()}` : `${x.n} OWN IT`, { fontSize: 9.5, fontWeight: 700, color: x.n === 1 ? L.gold : L.muted, marginTop: 1 }) : null); };
+  const c = v.counts, sc = (v.showcase || []).filter(x => itemFor(x.id)), latest = (v.latest || []).filter(x => itemFor(x.id)).slice(0, 3);
+  const row = x => { const it = itemFor(x.id);
+    return h({ height: 30, alignItems: 'center', borderBottom: `1px solid ${L.panel2}` },
+      T(`${it.name} · ${it.slot.toLowerCase()}`, { flex: 1, fontSize: 14, color: L.text }),
+      h({ paddingRight: 6 }, M(x.at ? day(x.at) : '', 13.5, TCOL[it.tier] || L.gold))); };
 
-  // latest unlocks (3)
-  const latest = (v.latest || []).filter(x => itemFor(x.id)).slice(0, 3);
-  const row = x => { const it = itemFor(x.id), col2 = TCOL[it.tier] || L.gold;
-    return h({ height: 34, alignItems: 'center', gap: 10, borderBottom: `1px solid ${L.panel2}` },
-      T(x.at ? day(x.at) : '', { width: 46, fontSize: 11.5, color: L.muted }),
-      h({ width: 6, height: 18, backgroundColor: col2 }),
-      T(it.name, { fontSize: 13.5, fontWeight: 700, color: '#fff' }),
-      T(`${it.slot}${it.why ? ' · ' + it.why : it.tier !== 'Earned' && it.tier !== 'Champion' ? ' · from a pack' : ''}`, { fontSize: 11.5, color: L.muted, marginLeft: 'auto' })); };
-
-  return frame(hero, band, strip,
-    chy(`How ${v.name} plays`, P.since && per !== 'q' ? `counting since ${day(P.since)}` : ''),
-    plays,
+  return frame(hero, strip,
+    chy('Play style', P.since && per !== 'q' ? `counting since ${day(P.since)}` : ''),
+    P.none ? pad(T("Counting started this week, so there's no last week yet.", { fontSize: 14, color: L.muted }))
+      : h({ paddingLeft: PAD, paddingRight: PAD, flexWrap: 'wrap', gap: 6 }, traits.map(style)),
+    !P.none ? chy('Game mix', tot ? `${tot} hand${tot === 1 ? '' : 's'} ${per === 'q' ? 'this quarter' : lw}` : '', 'pink') : null,
+    !P.none ? pad(tot ? h({ gap: 6 }, boxes.map(gameBox)) : T(`No hands at the house games ${lw} yet.`, { fontSize: 14, color: L.muted }), tot ? mixBar : null) : null,
     chy('Showcase', v.picked ? `picked by ${v.name}` : 'the 6 rarest', 'gold'),
-    showcase,
-    latest.length ? chy('Latest unlocks', '', 'pink') : null,
-    latest.length ? pad(latest.map(row)) : null,
+    pad(sc.length ? h({ flexWrap: 'wrap', gap: 6 }, sc.map(tile)) : T('No cosmetics yet.', { fontSize: 14, color: L.muted }),
+      h({ height: 30, alignItems: 'center', borderBottom: `1px solid ${L.panel2}`, marginTop: 8 }, T('Cosmetics owned', { flex: 1, fontSize: 14, color: L.text }), h({ paddingRight: 6 }, M(`${c.all} / ${c.of}`, 13.5, '#fff'))),
+      h({ height: 30, alignItems: 'center', borderBottom: `1px solid ${L.panel2}` }, T(`Earned · packs opened`, { flex: 1, fontSize: 14, color: L.text }), h({ paddingRight: 6 }, M(`${c.earned} · ${c.packs}`, 13.5, '#fff'))),
+      latest.length ? h({ marginTop: 12 }, B('LATEST UNLOCKS', 16, L.muted, { letterSpacing: 1.8 })) : null,
+      latest.map(row)),
     foot('Poker Club @ The Study', 'thepoker.study/trophy'));
 });

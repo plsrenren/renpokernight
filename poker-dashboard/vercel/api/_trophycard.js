@@ -3,7 +3,7 @@
 // p = this week (default), last week, or this quarter, same as the site's /trophy page.
 import { SHEET_URL, MEMBERS_URL, gameRecords, memberIds } from '../recap-core.js';
 import { draw, trophyCardTree } from './_late.js';
-import { avatarPng } from './_discord.js';
+import { avatarPng, bannerPng, accentColor } from './_discord.js';
 import { trophyView, traitsOf, GAMES } from './_trophy.js';
 
 const pngUri = b => 'data:image/png;base64,' + Buffer.from(b).toString('base64');
@@ -16,8 +16,9 @@ export async function render(uid, per, art = {}) {
   if (sh === undefined) { const [csv, members] = await Promise.all([get(SHEET_URL, 4000), get(MEMBERS_URL, 4000)]); sh = csv ? { recs: gameRecords(csv), ids: memberIds(members) } : null; }
   const v = art.view || await trophyView(uid, null, sh);
   if (!v) return null;
-  const pic = await (art.getPic || (id => avatarPng(id, 256)))(uid).catch(() => null);
-  return draw(trophyCardTree(v, p, { pic: pic ? pngUri(pic) : null, games: GAMES, traits: traitsOf(v.periods[p]) }));
+  const safe = fn => Promise.resolve().then(() => fn(uid)).catch(() => null);
+  const [pic, banner, color] = await Promise.all([safe(art.getPic || (id => avatarPng(id, 256))), safe(art.getBanner || bannerPng), safe(art.getColor || accentColor)]);
+  return draw(trophyCardTree(v, p, { pic: pic ? pngUri(pic) : null, banner: banner ? pngUri(banner) : null, color, games: GAMES, traits: traitsOf(v.periods[p]) }));
 }
 
 export default async function handler(req, res) {
