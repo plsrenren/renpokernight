@@ -23,7 +23,7 @@
 //   Most improved   biggest jump in net from the quarter before (played both)
 import { kv, FEED_KEEP } from './_blackjack.js';
 import { parseCSV } from '../recap-core.js';
-import { dc, latestInvite, readReacts } from './_tourney.js';
+import { dc, latestInvite, readReacts, limitInfo, noteLimit } from './_tourney.js';
 import { BUFFS, FULL } from './_buffs.js';
 
 export const REWARDS_START = '2026-11-13';   // nights on or after this date pay chips
@@ -193,13 +193,28 @@ const postToCasino = (people, nights) => postCasino({ content: casinoText(people
 export const postCasino = payload => postChannel(payload, 'casino');
 const CHANS = { casino: { name: 'casino', key: 'rw:chan', test: n => /^casino$/i.test(n) },
   table: { name: 'the-table', key: 'rw:tchan', test: n => /^the-table$/i.test(n) } };
+/** GET from Discord as the bot; on a 429 waits the few seconds Discord asks for and tries again (Dec 5 2026: a busy roles run
+ *  got "no #the-table channel found" from a refused channel list), and keeps the reason (/api/invite?why=1). null if it fails. */
+async function botGet(path) {
+  const H = { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` };
+  for (let t = 0; t < 3; t++) {
+    const r = await fetch(API + path, { headers: H }).catch(() => null);
+    if (!r) return null;
+    if (r.status === 429) {
+      const why = await limitInfo(r, path);
+      if (t === 2 || !(why.retryAfter <= 6)) { await noteLimit(why); return null; }
+      await new Promise(ok => setTimeout(ok, 1000 * why.retryAfter + 100)); continue;
+    }
+    return r.ok ? r.json() : null;
+  }
+  return null;
+}
 /** Which of these Discord ids are in the server right now (the bot's first servers; a lookup that fails counts as not in it).
  *  Used so nobody outside the Discord shows up in a note. */
 export async function inServer(uids) {
   const token = process.env.DISCORD_BOT_TOKEN;
   if (!token || !uids.length) return new Set();
-  const H = { Authorization: `Bot ${token}` };
-  const get = path => fetch(API + path, { headers: H }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const get = botGet;
   const guilds = ((await get('/users/@me/guilds')) || []).slice(0, 3).map(g => g.id), out = new Set();
   await Promise.all([...new Set(uids)].slice(0, 50).map(async id => {
     for (const g of guilds) if (await get(`/guilds/${g}/members/${id}`)) { out.add(id); return; }
@@ -212,7 +227,7 @@ export async function channelId(which = 'casino') {
   if (!token) return '';
   let [chan] = await kv(['GET', ch.key]);
   if (chan) return chan;
-  const get = path => fetch(API + path, { headers: { Authorization: `Bot ${token}` } }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const get = botGet;
   for (const g of ((await get('/users/@me/guilds')) || []).slice(0, 3)) {
     const c = ((await get(`/guilds/${g.id}/channels`)) || []).find(x => (x.type === 0 || x.type === 5) && ch.test(x.name));
     if (c) { chan = c.id; break; }
