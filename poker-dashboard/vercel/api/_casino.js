@@ -153,7 +153,7 @@ async function state(me, sheet) {
   if (!me) return body;
   const mine = board.find(r => r.id === me.id), wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
-  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id), rake: rakeFor(wkNet, wkVol),   // rakeback so far this week (never the loss itself)
+  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // an unfinished hand started on the site comes back after a reload
   const c = {}; for (let k = 0; k < (cur || []).length; k += 2) c[cur[k]] = cur[k + 1];
