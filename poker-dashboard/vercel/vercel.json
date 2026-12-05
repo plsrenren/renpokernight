@@ -91,7 +91,7 @@
     },
     "api/invite.js": {
       "includeFiles": "recap-core.js",
-      "maxDuration": 15
+      "maxDuration": 40
     },
     "api/roles.js": {
       "includeFiles": "{recap-core.js,loot.js,pokergame.js}",
