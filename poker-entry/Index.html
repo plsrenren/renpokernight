@@ -662,7 +662,8 @@ $('save').addEventListener('click', () => {
       $('form').hidden = true; $('bar').hidden = true; $('doneView').hidden = false;
       $('doneText').textContent = `${res.saved} players added to ${res.quarter}. `
         + (res.winner ? `${res.winner} took the night at ${fmtNet(res.winnerNet)}. ` : '')
-        + (res.discordPosted ? 'Results posted to Discord.' : '');
+        + (res.discordPosted ? 'Results posted to Discord.' : '')
+        + (res.discordError ? 'Saved, but Discord was busy, so the recap did not post. Run postLatestRecap in the script editor later (do not save again).' : '');
       // first night of a new quarter: also post last quarter's wrap card (only once per quarter)
       if (res.discordPosted) google.script.run
         .withSuccessHandler(w => { if (w && w.posted) $('doneText').textContent += ` ${w.quarter} wrap posted too.`; })
