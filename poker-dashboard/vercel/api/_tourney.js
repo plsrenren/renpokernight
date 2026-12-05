@@ -147,10 +147,34 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function dc(path) {
   for (let t = 0; t < 3; t++) {
     const r = await fetch(API + path, { headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` } });
-    if (r.status === 429) { await sleep(1000 * ((await r.json().catch(() => ({}))).retry_after || 1)); continue; }
+    if (r.status === 429) {
+      const why = await limitInfo(r, path);
+      // a long wait would run the function out of time before anything is saved, so give up and keep the reason instead
+      if (why.retryAfter > 3 || t === 2) { await noteLimit(why); return null; }
+      await sleep(1000 * (why.retryAfter || 1)); continue;
+    }
     return r.ok ? r.json() : null;
   }
   return null;
+}
+/** Why Discord refused a request (Dec 2026, to see what's behind the 429s that stopped the RSVP check): Discord's own
+ *  answer + rate limit headers. scope user = this bot's own requests, global = the bot's 50/s cap, shared = everyone on
+ *  that channel/message; cloudflare = Discord's front door blocked the server's IP (too many bad requests from it). */
+export async function limitInfo(r, path = '') {
+  const h = k => r.headers.get(k) || undefined;
+  const text = await r.text().catch(() => '');
+  let body = {}; try { body = JSON.parse(text); } catch (e) {}
+  const cloudflare = !!text.trim() && !text.trim().startsWith('{');
+  return { at: new Date().toISOString(), status: r.status, path: String(path).replace(/\d{6,}/g, '#'),
+    scope: h('x-ratelimit-scope'), global: !!(body.global || h('x-ratelimit-global')), retryAfter: +(body.retry_after || h('retry-after') || 0),
+    bucket: h('x-ratelimit-bucket'), limit: h('x-ratelimit-limit'), remaining: h('x-ratelimit-remaining'),
+    code: body.code, message: body.message || (cloudflare ? text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : undefined),
+    cloudflare: cloudflare || undefined };
+}
+/** Logs the reason and keeps the latest one in Redis (dc:limit, 7 days) so /api/invite?why=1 can show it after the logs are gone. */
+export async function noteLimit(why) {
+  console.error('discord limit', JSON.stringify(why));
+  try { if (kvUrl()) await kv(['SET', 'dc:limit', JSON.stringify(why), 'EX', 7 * 86400]); } catch (e) {}
 }
 /** A /game invite card: posted by the bot, with the invite title (or, on old cards, the Update headcount button). */
 export const isInvite = (m, botId) => !!(m && m.author && m.author.id === botId
@@ -177,13 +201,14 @@ export async function latestInvite(botId, { channelId, guildId } = {}) {
 /** Who reacted on an invite (any emoji counts as in): { lists: [[{ id, name, known }]] } or { error, status }. names maps Discord ID → sheet name. */
 export async function readReacts(channelId, messageId, names = {}) {
   const token = process.env.DISCORD_BOT_TOKEN, auth = { headers: { Authorization: `Bot ${token}` } }, seen = new Set(), list = [];
+  const fail = async (r, path) => { const why = await limitInfo(r, path); if (r.status === 429) await noteLimit(why); return { error: true, status: r.status, why }; };
   const m = await fetch(`${API}/channels/${channelId}/messages/${messageId}`, auth);
-  if (!m.ok) return { error: true, status: m.status };
+  if (!m.ok) return fail(m, `/channels/${channelId}/messages/${messageId}`);
   const emojis = ((await m.json()).reactions || []).map(r => r.emoji).slice(0, 20);
   for (const e of emojis) {
     const code = encodeURIComponent(e.id ? `${e.name}:${e.id}` : e.name);
     const r = await fetch(`${API}/channels/${channelId}/messages/${messageId}/reactions/${code}?limit=100`, auth);
-    if (!r.ok) return { error: true, status: r.status };
+    if (!r.ok) return fail(r, `/channels/${channelId}/messages/${messageId}/reactions/${code}`);
     // one entry per person, however many emojis they used
     for (const u of await r.json()) if (!u.bot && !seen.has(u.id)) { seen.add(u.id); list.push({ id: u.id, name: names[u.id] || u.global_name || u.username, known: !!names[u.id] }); }
   }
