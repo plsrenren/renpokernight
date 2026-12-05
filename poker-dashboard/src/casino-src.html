@@ -359,6 +359,14 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .club .ckv b { font: 600 13px var(--mono); color: var(--fg); white-space: nowrap; }
 .club .ckv a:hover b, .club .ckv button:hover b { color: var(--gold); }
 .club .ckv .go b::after { content: ' →'; color: var(--gold); }
+.club .ckv .rk { position: relative; cursor: help; outline: none; }
+.club .ckv .rki { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; border: 1px solid var(--line); border-radius: 50%; font: italic 600 9px var(--body); color: var(--soft); vertical-align: 1px; }
+.club .ckv .rk:hover .rki, .club .ckv .rk:focus .rki { border-color: var(--gold); color: var(--gold); }
+.club .ckv .rktip { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); box-shadow: 0 10px 30px rgba(0,0,0,.45); flex-direction: column; gap: 6px; }
+.club .ckv .rk:hover .rktip, .club .ckv .rk:focus .rktip { display: flex; }
+.club .ckv .rktip > span { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.club .ckv .rktip i { font-style: normal; color: var(--soft); }
+.club .ckv .rktip small { font-size: 11.5px; color: var(--soft); line-height: 1.35; }
 .club .cnext { margin: 0 16px 16px; font-size: 12.5px; color: var(--soft); line-height: 1.4; }
 .club .cnext b { color: var(--fg); }
 .club .cnext .bar { height: 6px; background: var(--panel2); margin-top: 6px; } .club .cnext .bar i { display: block; height: 100%; background: var(--vio); }
@@ -1011,7 +1019,9 @@ function lobby() {
   const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${[bankLine, bfLine].filter(Boolean).join(' · ') || 'Your pay is ready. Same as /daily.'}${pips}</span><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Collect ${money(d.amt)}</button></div>`
     : `<div class="cday"><span class="t"><b>Day job</b>next pay +${money(d.amt)} · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + bfChips;
   const mineL = L && L.holders.find(x => x.name === me.name && x.in !== false), lotTot = L ? L.total || 0 : 0;
-  const rows = [`<div><span>Rakeback so far</span><b>${money(me.rake || 0)}</b></div>`];
+  // rakeback hover (Dec 2026, Renato's ask): what you've bet this week + the 0.25% part; the 10% part is only described, never your loss
+  const vol = +me.vol || 0, rkTip = `<span class="rktip" role="tooltip"><span><i>Bet this week</i><b>${money(vol)}</b></span><span><i>0.25% of your bets</i><b>${money(Math.floor(vol * 0.25) / 100)}</b></span><small>Plus 10% back if you finish the week down. Paid Wednesday.</small></span>`;
+  const rows = [`<div class="rk" tabindex="0"><span>Rakeback so far <em class="rki" aria-hidden="true">i</em></span><b>${money(me.rake || 0)}</b>${rkTip}</div>`];
   if (L) rows.push(`<button class="go" data-lot><span>${esc(L.quarter)} lottery tickets</span><b>${mineL ? `${mineL.t} (${(100 * mineL.t / (lotTot || 1)).toFixed(1)}%)` : '0'}</b></button>`);
   rows.push(`<a class="go" href="/collection"><span>Cosmetics</span><b>${COS ? `${COS.own}/${COS.all}` : 'See yours'}</b></a>`);
   const nx = me.next;
