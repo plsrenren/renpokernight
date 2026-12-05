@@ -35,7 +35,7 @@ poker-dashboard/
     index.html recap.html hall.html h2h.html casino.html shop.html poker.html entry.html (entry = redirect to the Apps Script page; casino.html = copy of src/casino-src.html;
                        shop.html = copy of src/shop-src.html, which is built from the shop mockup CSS and does NOT link lateshow.css)
     trophy.html        Trophy room (Dec 2026, Renato's pick from mockup https://claude.ai/artifact/BwnsPn26npH3vpdEonkWz5, src /mnt/project-files/casino-stats/mock.html):
-                       one casino player's page, /trophy = you, /trophy?u=<discord id> = anyone (chip leader names in the lobby link here; Casino menu
+                       one casino player's page, /trophy = you, /trophy?u=<discord id> = anyone (chip leader names in the lobby link here; Cards menu
                        + badge card link). How and what they play (game mix bar + 6 play-style cards: stakes, doubles/splits, side bets, roulette spread,
                        day job, table talk), NO win rates and NO gendered words (Renato), latest 5 unlocks, showcase of 6 (player picks via POST
                        {a:'show'} -> sh:show, else rarest by owner count) + counts by type, private line only you see (net, bet, rakeback, buffs,
@@ -82,7 +82,7 @@ poker-dashboard/
     badge.js/.css      Site bar + sign-in badge (Nov 25 2026, Renato's picks: badge B "seat plate", header B "slim site bar", links "1 Menus").
                        badge.js (script tag on index/recap/hall/h2h/casino/shop/poker/live/collection) injects <header class="sbar"> at the very top of
                        every page: logo + THE STUDY (links home), three dropdown menus from MENU (Stats: Dashboard/Recap/Hall of Fame/Head to head;
-                       Casino: Lobby/Poker room/Live tables; Cards: Shop & loadout/Collection; the menu name links to the first page (Stats = /, Casino = /casino, Cards = /shop; Nov 26 2026), hover or tap the caret for the list, current group gold), then the badge
+                       Casino: Lobby/Poker room/Live tables; Cards: Shop & loadout/Collection/Trophy room (moved from Casino Dec 5 2026, Renato); the menu name links to the first page (Stats = /, Casino = /casino, Cards = /shop; Nov 26 2026), hover or tap the caret for the list, current group gold), then the badge
                        (<div id="sb">). Pages no longer carry their own logo/back links/"me" corners. Phones: menus become a caret sheet listing every
                        page; no bottom tab bar on any page (removed Nov 25 2026, Renato's call). Dashboard h1 breaks as
                        "Poker Club / @ The Study" (span.nb nowrap). Add a page = add it to MENU. No flash on load (Nov 25 2026): every page links badge.css + lateshow/cosmetics/plates/table-kit CSS in <head> (they used to sit at the end of <body>, so pages painted unstyled first), and badge.css holds the bar's 54px spot (html:not(.has-sbar) body::before) until badge.js draws it. New pages: put stylesheets in <head>. Badge: signed out = Discord SIGN IN tag
