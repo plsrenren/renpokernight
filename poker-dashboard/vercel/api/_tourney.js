@@ -205,10 +205,24 @@ export async function readReacts(channelId, messageId, names = {}) {
   const m = await fetch(`${API}/channels/${channelId}/messages/${messageId}`, auth);
   if (!m.ok) return fail(m, `/channels/${channelId}/messages/${messageId}`);
   const emojis = ((await m.json()).reactions || []).map(r => r.emoji).slice(0, 20);
-  for (const e of emojis) {
+  for (const [k, e] of emojis.entries()) {
     const code = encodeURIComponent(e.id ? `${e.name}:${e.id}` : e.name);
-    const r = await fetch(`${API}/channels/${channelId}/messages/${messageId}/reactions/${code}?limit=100`, auth);
-    if (!r.ok) return fail(r, `/channels/${channelId}/messages/${messageId}/reactions/${code}`);
+    const path = `/channels/${channelId}/messages/${messageId}/reactions/${code}`;
+    let r;
+    // Discord allows 5 of these reads every few seconds (Dec 2026: an invite with 6+ emoji types failed every check), so pause
+    // when the batch is used up, and on a 429 wait the few seconds it asks for and try again (12s of waiting at most per read)
+    for (let t = 0; ; t++) {
+      r = await fetch(`${API}${path}?limit=100`, auth);
+      if (r.status !== 429 || t >= 3) break;
+      const why = await limitInfo(r, path);
+      if (why.global || !(why.retryAfter <= 12)) break;
+      await sleep(1000 * why.retryAfter + 100);
+    }
+    if (!r.ok) return fail(r, path);
+    if (k < emojis.length - 1 && r.headers.get('x-ratelimit-remaining') === '0') {
+      const wait = +r.headers.get('x-ratelimit-reset-after') || 0;
+      if (wait > 0 && wait <= 12) await sleep(1000 * wait + 100);
+    }
     // one entry per person, however many emojis they used
     for (const u of await r.json()) if (!u.bot && !seen.has(u.id)) { seen.add(u.id); list.push({ id: u.id, name: names[u.id] || u.global_name || u.username, known: !!names[u.id] }); }
   }
