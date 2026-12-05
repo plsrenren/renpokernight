@@ -159,13 +159,15 @@ function saveNight(payload) {
     lock.releaseLock();
   }
 
-  let discordPosted = false;
+  let discordPosted = false, discordError = '';
   if (payload.postDiscord && DISCORD_WEBHOOK_URL) {
-    postDiscord_(date, type, players);
-    discordPosted = true;
+    // the rows are already saved: a Discord hiccup (Dec 4 2026: Cloudflare 429 / 1015 on Google's shared address) must not
+    // look like a failed save or stop the rewards/roles step that runs after this
+    try { postDiscord_(date, type, players); discordPosted = true; }
+    catch (e) { discordError = String(e && e.message || e).slice(0, 200); console.warn('Discord post failed: ' + discordError); }
   }
   const totalIn = players.reduce((s, p) => s + p.cashIn, 0);
-  return { saved: players.length, winner: players[0].net > 0 ? players[0].name : '', winnerNet: players[0].net, totalIn: round2_(totalIn), quarter, discordPosted };
+  return { saved: players.length, winner: players[0].net > 0 ? players[0].name : '', winnerNet: players[0].net, totalIn: round2_(totalIn), quarter, discordPosted, discordError };
 }
 
 function key_(d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEE, MMM d, yyyy'); }
