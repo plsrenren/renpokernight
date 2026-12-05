@@ -509,9 +509,11 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .gotw .rrow { display: flex; align-items: center; gap: 9px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13.5px; min-width: 0; }
 .gotw .rrow .rk { width: 26px; flex: none; text-align: center; font: 400 19px/1 var(--title); background: var(--panel2); color: var(--muted); padding: 4px 0 2px; }
 .gotw .rrow.first .rk { background: var(--gc); color: #15132a; }
-.gotw .rrow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gotw .rrow small { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; }
-.gotw .rrow .m { font: 600 13px var(--mono); white-space: nowrap; }
+/* name on top, hands/now under it, peak pinned right: the name always shows and every row lines up */
+.gotw .rrow .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gotw .rrow b, .gotw .rrow small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gotw .rrow small { font: 500 11.5px var(--mono); color: var(--muted); }
+.gotw .rrow .m { flex: none; margin-left: auto; text-align: right; font: 600 13px var(--mono); white-space: nowrap; }
 .gotw .rrow.out { opacity: .55; } .gotw .rrow.you { background: rgba(241,199,91,.08); }
 .gotw .empty { font-size: 13px; color: var(--muted); padding: 8px 0; }
 .ftag { display: inline-block; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 3px 9px 2px 5px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); vertical-align: 3px; margin-left: 6px; }
@@ -1252,8 +1254,8 @@ function gotwBanner() {
   const f = F(); if (!f) return '';
   let rank = 0;
   const rows = f.race.map(r => { const ok = r.hands >= f.minHands; if (ok) rank++;
-    return `<div class="rrow${ok && rank === 1 ? ' first' : ''}${S.me && r.id === S.me.id ? ' you' : ''}${ok ? '' : ' out'}"><span class="rk">${ok ? rank : '–'}</span>${av(r.id, r.name)}<b>${esc(r.name)}</b>
-      <small>${r.hands} hand${r.hands === 1 ? '' : 's'}${ok ? '' : ` · needs ${f.minHands}`}${r.peak !== r.net ? ` · now ${signed(r.net)}` : ''}</small><span class="m ${r.peak > 0 ? 'pos' : r.peak < 0 ? 'neg' : ''}" title="Peak this week">${signed(r.peak)}</span></div>`; }).join('');
+    return `<div class="rrow${ok && rank === 1 ? ' first' : ''}${S.me && r.id === S.me.id ? ' you' : ''}${ok ? '' : ' out'}"><span class="rk">${ok ? rank : '–'}</span>${av(r.id, r.name)}<span class="nm"><b>${esc(r.name)}</b>
+      <small>${r.hands} hand${r.hands === 1 ? '' : 's'}${ok ? '' : ` · needs ${f.minHands}`}${r.peak !== r.net ? ` · now ${signed(r.net)}` : ''}</small></span><span class="m ${r.peak > 0 ? 'pos' : r.peak < 0 ? 'neg' : ''}" title="Peak this week">${signed(r.peak)}</span></div>`; }).join('');
   const me = f.me, mine = me ? (me.hands >= f.minHands ? `You: ${me.rank ? '#' + me.rank + ' · ' : ''}${me.hands} hands · peak ${signed(me.peak)}${me.peak !== me.net ? ', now ' + signed(me.net) : ''}` : `You: ${me.hands} of ${f.minHands} hands to qualify`) : '';
   return `<section class="gotw" style="--gc:${f.css}" aria-label="Game of the Week"><div class="in"><div>
       <span class="gw">GAME OF THE WEEK</span><div class="gname">${esc(f.name)}</div>
