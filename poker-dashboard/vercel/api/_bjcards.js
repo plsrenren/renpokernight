@@ -159,8 +159,8 @@ export async function render(q) {
   const hands = split(q.get('p'), '-').slice(0, 6).map(x => split(x, '.').slice(0, 12));
   const a = q.get('a'), activeIdx = a === null || a === '' ? null : +a;
   const svg = await satori(table({ dealer, hands, activeIdx, results: split(q.get('r'), '.'), bets: split(q.get('b'), '.'), frees: split(q.get('f'), '.'),
-    side: Math.min(25, Math.max(0, Math.floor(+q.get('s') || 0))), flags: split(q.get('x'), '.'), name: (q.get('n') || 'You').slice(0, 24),
-    sides: split(q.get('sb'), '|').slice(0, 3).map(x => x.split('~')).map(([nm, amt, t]) => [String(nm || '').slice(0, 14), Math.min(25, Math.max(0, Math.floor(+amt || 0))), String(t || '').slice(0, 16)]),
+    side: Math.min(100, Math.max(0, Math.floor(+q.get('s') || 0))), flags: split(q.get('x'), '.'), name: (q.get('n') || 'You').slice(0, 24),
+    sides: split(q.get('sb'), '|').slice(0, 3).map(x => x.split('~')).map(([nm, amt, t]) => [String(nm || '').slice(0, 14), Math.min(100, Math.max(0, Math.floor(+amt || 0))), String(t || '').slice(0, 16)]),
     mx: Math.min(1024, Math.max(0, Math.floor(+q.get('mx') || 0))) }),
     { width: W * S, fonts: fonts() });
   return new Resvg(svg, { fitTo: { mode: 'width', value: W * S } }).render().asPng();

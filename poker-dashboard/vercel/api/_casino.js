@@ -219,7 +219,7 @@ async function act(req, me) {
     case 'bj': {
       const free = b.mode === 'free', mad = b.mode === 'mad'; // mad = Double Down Madness
       const r = await bjStart(who, int(b.bet, 1, MAX_BET, 20), free ? 'free' : mad ? 'mad' : '', free ? int(b.side, 0, MAX_PUSH22, 0) : 0,
-        { pog: free ? int(b.pog, 0, MAX_SIDE, 0) : 0, war: mad ? int(b.war, 0, MAX_SIDE, 0) : 0, match: mad ? int(b.match, 0, MAX_SIDE, 0) : 0, bst: !free && !mad ? int(b.bst, 0, MAX_SIDE, 0) : 0 });
+        { pog: free ? int(b.pog, 0, MAX_SIDE, 0) : 0, war: mad ? int(b.war, 0, MAX_SIDE, 0) : 0, match: mad ? int(b.match, 0, MAX_SIDE, 0) : 0, bst: !free && !mad ? int(b.bst, 0, MAX_SIDE, 0) : 0, tlx: !free && !mad ? int(b.tlx, 0, MAX_SIDE, 0) : 0 });
       if (r.err) return out({ err: plain(r.err) });
       if (!r.g.over) await remember(me, free ? 'fb' : mad ? 'mad' : 'bj', r.g.id);
       return out({ bal: r.bal, hand: publicHand(r.g, r.bal) });

@@ -1051,11 +1051,11 @@ function lobby() {
   const game = (route, g, ic, c, name, rule, live) => { const who = recent(g); return `<a class="grow" href="#${route}" style="--c:${c}"><span class="ic">${ic}</span><span style="min-width:0"><b>${name}${fTag(route)}</b><small>${rule}</small></span>
     <span class="stat">${live ? '<b>Hand in progress</b>yours' : who.length ? `<b>${esc(who.slice(0, 2).join(', '))}${who.length > 2 ? ` +${who.length - 2}` : ''}</b>playing now` : ''}</span><span class="cbtn gold">${live ? 'Back' : 'Play'}</span></a>`; };
   const games = `<div class="glist panel"><h2 class="g">Your own table</h2>
-    ${game('blackjack', 'blackjack', '♠', 'var(--gold)', 'Blackjack', `$1 to $${S.maxBet} · pays 3:2, split up to 6 hands · Buster up to 1,000:1`, T.bj && !T.bj.over)}
+    ${game('blackjack', 'blackjack', '♠', 'var(--gold)', 'Blackjack', `$1 to $${(+S.maxBet).toLocaleString()} · pays 3:2, split up to 6 hands · Buster up to 1,000:1`, T.bj && !T.bj.over)}
     ${game('freebet', 'free bet', '♦', 'var(--up)', 'Free Bet Blackjack', 'Free doubles on 9 to 11, free splits, dealer 22 pushes · Push 22 12:1 · Pot of Gold up to 1,000:1', T.fb && !T.fb.over)}
     ${game('madness', 'madness', '2×', 'var(--mad)', 'Double Down Madness', 'Start with one card, double as often as you like, dealer 22 pushes · War and Match side bets', T.mad && !T.mad.over)}
     ${game('uth', 'UTH', '♣', 'var(--pink)', "Ultimate Hold'em", `Ante $1 to $${S.maxAnte} + blind vs the dealer · Trips up to 50:1`, T.uth && T.uth.stage !== 'done')}
-    ${game('baccarat', 'baccarat', '♥', 'var(--vio)', 'Baccarat', `Player, Banker or Tie · $1 to $${S.maxBet}`, false)}
+    ${game('baccarat', 'baccarat', '♥', 'var(--vio)', 'Baccarat', `Player, Banker or Tie · $1 to $${(+S.maxBet).toLocaleString()}`, false)}
     ${game('roulette', 'roulette', '◉', 'var(--sky, #7fb6ff)', 'Roulette', 'One table with Discord #casino · 30 second rounds · number pays 35:1', false)}</div>`;
   // the full lottery panel (wheel, how it works) opens from the tickets line; it opens by itself when a new draw happened
   const fresh = L && L.last && L.last.quarter !== L.quarter && Date.now() - L.last.at < 14 * 864e5 && L.lastBoard && !pref('lotSeen:' + L.last.quarter, false);
@@ -1075,7 +1075,7 @@ const resultStamp = m => { const n = m.main, c = v => v > 0 ? 'pos' : v < 0 ? 'n
 const stampOf = (m, net) => resultStamp(m || { main: net, rows: [['Hand', net]], net }); // older answers without money rows
 // chip rack: pending bets live in prefs (bet stays the same for the next hand); spotOn = which spot on the felt takes chips
 let spotOn = 'main', hist = [], bumped = '', again = ''; // again = a deal to fire once the table opens (the lobby's Deal again)
-const DEF = { bst: 0, bj: 20, fb: 20, mad: 20, ante: 10, bac: 20, p22: 0, pog: 0, war: 0, match: 0, trips: 0 }, pv = k => +pref(k, DEF[k]) || 0; // pending bet on a spot
+const DEF = { bst: 0, tlx: 0, bj: 20, fb: 20, mad: 20, ante: 10, bac: 20, p22: 0, pog: 0, war: 0, match: 0, trips: 0 }, pv = k => +pref(k, DEF[k]) || 0; // pending bet on a spot
 const pendMax = k => LIMIT[k][1]();
 function spotsHTML(list) { // [role, key, name, sub, cls]
   const out = list.map(([role, key, name, sub, cls]) => { const amt = pv(key), on = list.length > 1 && spotOn === role;
@@ -1099,18 +1099,19 @@ const syncLine = '<div class="sync">🔗 Uses your Discord chips. Your balance a
 
 // ---------- blackjack: mode 'bj' (#blackjack), 'fb' (Free Bet, #freebet, mode 'free'), 'mad' (Double Down Madness, #madness, mode 'mad'); same game code ----------
 const BUSTER = { 3: 1, 4: 2, 5: 10, 6: 60, 7: 250, 8: 1000 }; // same as api/_blackjack.js
+const TRILUX_PAY = [['Straight flush', '16:1'], ['Three of a kind', '10:1'], ['Straight', '10:1'], ['Flush', '10:1']]; // same as TRILUX in api/_blackjack.js
 const BUSTER_PAY = [['3 cards', '1:1'], ['4 cards', '2:1'], ['5 cards', '10:1'], ['6 cards', '60:1'], ['7 cards', '250:1'], ['8+ cards', '1,000:1']];
 const POG_PAY = [['1 free bet', '3:1'], ['2 free bets', '12:1'], ['3 free bets', '30:1'], ['4 free bets', '60:1'], ['5 free bets', '100:1'], ['6 free bets', '300:1'], ['7+ free bets', '1,000:1']];
 // "Full rules" drop-down: a heading per part, an optional lead-in line, a pay table grid, then the rules as a list
 const frSec = (title, items, pay, note) => `<h4>${title}</h4>${note ? `<p>${note}</p>` : ''}${pay ? `<div class="ptab">${pay.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>` : ''}${items.length ? `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` : ''}`;
 function blackjack(mode) {
   const fm = mode === 'fb', mm = mode === 'mad', g = T[mode], bk = mode, bet = pref(bk, 20) || 0, live = g && !g.over;
-  const sideKeys = fm ? ['p22', 'pog'] : mm ? ['war', 'match'] : ['bst'], sideAmt = sideKeys.reduce((a, k) => a + (pref(k, 0) || 0), 0);
+  const sideKeys = fm ? ['p22', 'pog'] : mm ? ['war', 'match'] : ['tlx', 'bst'], sideAmt = sideKeys.reduce((a, k) => a + (pref(k, 0) || 0), 0);
   if (!sideKeys.length) spotOn = 'main';
-  const spots = live ? '' : spotsHTML([['main', bk, 'Bet', `$1 to $${S.maxBet}`],
+  const spots = live ? '' : spotsHTML([['main', bk, 'Bet', `$1 to $${(+S.maxBet).toLocaleString()}`],
     ...(fm ? [['side', 'p22', 'Push 22', 'pays 12:1', 'sm'], ['side2', 'pog', 'Pot of Gold', 'up to 1,000:1', 'sm']] : []),
     ...(mm ? [['side', 'war', 'War', 'pays 1:1', 'sm'], ['side2', 'match', 'Match', 'up to 12:1', 'sm']] : []),
-    ...(!fm && !mm ? [['side', 'bst', 'Buster', 'up to 1,000:1', 'sm']] : [])]);
+    ...(!fm && !mm ? [['side', 'tlx', 'Trilux', '10:1 · straight flush 16:1', 'sm'], ['side2', 'bst', 'Buster', 'up to 1,000:1', 'sm']] : [])]);
   let inner = '<div class="lbl">Dealer</div><div class="hand">' + card('__') + card('__') + '</div><div class="lbl">' + esc(S.me.name) + '</div><div class="hand">' + card('__') + (mm ? '' : card('__')) + '</div>';
   if (g) {
     const many = g.hands.length > 2;
@@ -1130,13 +1131,14 @@ function blackjack(mode) {
       sl.push(`<span class="sb">${K.sideIcon('pog')} ${money(g.pog)} · ${g.fb} free bet${g.fb === 1 ? '' : 's'}${g.over ? tagOf(g.pogWin ? 'win' : 'lose', g.pogWin ? `WIN ${odds.toLocaleString()}:1` : 'LOSE') : ''}</span>`); }
     if (g.war && sd.war) sl.push(`<span class="sb">${K.sideIcon('war')} ${money(g.war)}${tagOf(sd.war.res === 'tie' ? 'push' : sd.war.res, sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE · HALF BACK' : 'LOSE')}</span>`);
     if (g.match && sd.match) sl.push(`<span class="sb">${K.sideIcon('match')} ${money(g.match)}${tagOf(sd.match.res, sd.match.res === 'win' ? `${sd.match.kind.toUpperCase()} ${sd.match.x}:1` : 'LOSE')}</span>`);
+    if (g.tlx && sd.tlx) sl.push(`<span class="sb">${K.sideIcon('tlx')} ${money(g.tlx)}${tagOf(sd.tlx.res, sd.tlx.res === 'win' ? `${sd.tlx.kind.toUpperCase()} ${sd.tlx.x}:1` : 'LOSE')}</span>`);
     if (g.bst) { const n = g.bstN, nm = n >= 8 ? '8+' : n, x = BUSTER[Math.min(Math.max(n, 3), 8)];
       sl.push(`<span class="sb">${K.sideIcon('bst')} ${money(g.bst)}${!g.over ? ' · dealer plays it out' : g.bstWin ? tagOf('win', `${nm} CARDS · ${x.toLocaleString()}:1`) : tagOf('lose', 'LOSE')}</span>`); }
     if (sl.length) inner += `<div class="lbl sides2">${sl.join('')}</div>`;
-    inner += (live ? betChip(g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0)) : '') + (g.over ? stampOf(g.money, g.net) : '');
+    inner += (live ? betChip(g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0) + (g.tlx || 0)) : '') + (g.over ? stampOf(g.money, g.net) : '');
   }
   inner += spots;
-  const need = bet + sideAmt, spotName = { main: 'Bet', side: fm ? 'Push 22' : mm ? 'War' : 'Buster', side2: fm ? 'Pot of Gold' : 'Match' };
+  const need = bet + sideAmt, spotName = { main: 'Bet', side: fm ? 'Push 22' : mm ? 'War' : 'Trilux', side2: fm ? 'Pot of Gold' : mm ? 'Match' : 'Buster' };
   const hint = bet < 1 ? 'Tap chips to bet.' : sideKeys.length ? `Betting on ${spotName[spotOn] || 'Bet'}. Tap a spot to switch.` : 'Your bet stays for the next hand.';
   // the same buttons in the same places every time; the bet chips stay put underneath. Free doubles and splits turn green.
   // Double Down Madness: Hit, Stand (from your second card on) and Double, which adds your whole bet again, as often as you like
@@ -1149,18 +1151,19 @@ function blackjack(mode) {
   const max = S.maxSide || 25;
   const short = fm ? 'Free doubles on 9 to 11 · free splits · dealer 22 pushes · Push 22 12:1 · Pot of Gold up to 1,000:1'
     : mm ? 'One card, double as often as you like · no splits · dealer 22 pushes · War and Match side bets'
-    : `Blackjack pays 3:2 · dealer stands on 17 · $1 to $${S.maxBet} · Buster side bet up to 1,000:1`;
+    : `Blackjack pays 3:2 · dealer stands on 17 · $1 to $${(+S.maxBet).toLocaleString()} · Trilux and Buster side bets`;
   const rules = fm
-    ? frSec('The game', ['Free double on a hard 9, 10 or 11', 'Free split on any pair except 10s (up to 6 hands)', 'A free bet pays even money when its hand wins and costs nothing when it loses', 'Dealer hits soft 17', 'Dealer 22 pushes every standing hand', 'Blackjack pays 3:2', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
+    ? frSec('The game', ['Free double on a hard 9, 10 or 11', 'Free split on any pair except 10s (up to 6 hands)', 'A free bet pays even money when its hand wins and costs nothing when it loses', 'Dealer hits soft 17', 'Dealer 22 pushes every standing hand', 'Blackjack pays 3:2', 'Six decks, shuffled every hand', `$1 to $${(+S.maxBet).toLocaleString()}`])
       + frSec(`${K.sideIcon('p22')} Push 22 · $0 to $${S.maxPush22 || 25}`, ['Pays 12:1'])
       + frSec(`${K.sideIcon('pog')} Pot of Gold · $0 to $${max}`, ['Loses to a dealer blackjack'], POG_PAY, 'Pays for every free double and free split you get that hand, win or lose:')
       + '<p class="same">Same as /freebet.</p>'
     : mm
-    ? frSec('The game', ['You start with one card, the dealer with two (the dealer checks for blackjack with an ace or 10 showing)', 'Hit or double for your second card and every card after: doubling adds your whole bet again ($20 → $40 → $80), as many times as you like', 'No splits', 'Start with an ace and you get one more card only', 'Suited blackjack pays 2:1, other blackjacks 3:2 (on the whole bet)', 'Dealer hits soft 17', 'Dealer 22 pushes every hand still standing', 'Six decks, shuffled every hand', `$1 to $${S.maxBet}`])
+    ? frSec('The game', ['You start with one card, the dealer with two (the dealer checks for blackjack with an ace or 10 showing)', 'Hit or double for your second card and every card after: doubling adds your whole bet again ($20 → $40 → $80), as many times as you like', 'No splits', 'Start with an ace and you get one more card only', 'Suited blackjack pays 2:1, other blackjacks 3:2 (on the whole bet)', 'Dealer hits soft 17', 'Dealer 22 pushes every hand still standing', 'Six decks, shuffled every hand', `$1 to $${(+S.maxBet).toLocaleString()}`])
       + frSec(`${K.sideIcon('war')} War · $0 to $${max}`, ["Your first card beats the dealer's up card (ace high): 1:1", 'A tie gives back half'])
       + frSec(`${K.sideIcon('match')} Match · $0 to $${max}`, [], [['Suited pair', '12:1'], ['Pair', '4:1'], ['Same suit', '1:1']], "Your first card vs the dealer's up card:")
       + '<p class="same">Same as /madness.</p>'
-    : frSec('The game', ['Blackjack pays 3:2', 'Dealer stands on all 17s', 'Double on any first two cards', 'Split up to 6 hands (split aces get one card each)', `$1 to $${S.maxBet}`])
+    : frSec('The game', ['Blackjack pays 3:2', 'Dealer stands on all 17s', 'Double on any first two cards', 'Split up to 6 hands (split aces get one card each)', `$1 to $${(+S.maxBet).toLocaleString()}`])
+      + frSec(`${K.sideIcon('tlx')} Trilux · $0 to $${max}`, ['Paid on the deal, win or lose the hand', 'A-2-3 and Q-K-A count as straights'], TRILUX_PAY, "Your first two cards + the dealer's up card:")
       + frSec(`${K.sideIcon('bst')} Buster · $0 to $${max}`, ["Loses when the dealer doesn't bust or has blackjack", 'With Buster down, the dealer always plays the hand out, even if you bust'], BUSTER_PAY, "Wins when the dealer busts, paid by the cards in the dealer's busted hand:")
       + '<p class="same">Same as /blackjack.</p>';
   return `${balBar(fm ? 'Free Bet' : mm ? 'Double Down Madness' : 'Blackjack', g && g.over ? g.net : 0)}${felt(g ? g.id : '', inner)}${controls}<div class="err">${esc(T.err)}</div>
@@ -1215,7 +1218,7 @@ function baccarat() {
 }
 
 // ---------- buttons ----------
-const LIMIT = { bst: [0, () => S.maxSide || 25], bj: [1, () => S.maxBet], fb: [1, () => S.maxBet], mad: [1, () => S.maxBet], p22: [0, () => S.maxPush22 || 25], pog: [0, () => S.maxSide || 25], war: [0, () => S.maxSide || 25], match: [0, () => S.maxSide || 25], bac: [1, () => S.maxBet], ante: [1, () => S.maxAnte], trips: [0, () => S.maxTrips] };
+const LIMIT = { bst: [0, () => S.maxSide || 25], tlx: [0, () => S.maxSide || 25], bj: [1, () => S.maxBet], fb: [1, () => S.maxBet], mad: [1, () => S.maxBet], p22: [0, () => S.maxPush22 || 25], pog: [0, () => S.maxSide || 25], war: [0, () => S.maxSide || 25], match: [0, () => S.maxSide || 25], bac: [1, () => S.maxBet], ante: [1, () => S.maxAnte], trips: [0, () => S.maxTrips] };
 // ---------- Game of the Week (api/_featured.js) ----------
 const F = () => S && S.featured;
 const fEnds = f => new Date(f.ends).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -1434,7 +1437,7 @@ function wire() {
     setTimeout(() => { if (t) t.style.opacity = 1; }, 5600);
   });
   // chip rack: which keys this table bets with
-  const rt = route(), RK = { blackjack: ['bj', 'bst'], freebet: ['fb', 'p22', 'pog'], madness: ['mad', 'war', 'match'], uth: ['ante', 'trips'], baccarat: ['bac'] }[rt];
+  const rt = route(), RK = { blackjack: ['bj', 'tlx', 'bst'], freebet: ['fb', 'p22', 'pog'], madness: ['mad', 'war', 'match'], uth: ['ante', 'trips'], baccarat: ['bac'] }[rt];
   const snap = () => RK ? RK.map(k => pv(k)) : [], restore = v => RK.forEach((k, i) => setPref(k, v[i]));
   document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
     const k = spotOn === 'side' && RK[1] ? RK[1] : spotOn === 'side2' && RK[2] ? RK[2] : RK[0];
@@ -1457,7 +1460,7 @@ function wire() {
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
     if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; T.gotBank = j.bank || 0; load(); });
-    if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20), bst: pref('bst', 0) }, j => { T.bj = j.hand; });
+    if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20), tlx: pref('tlx', 0), bst: pref('bst', 0) }, j => { T.bj = j.hand; });
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });
     if (d === 'uth-deal') play({ a: 'uth', ante: pref('ante', 10), trips: pref('trips', 0) }, j => { T.uth = j.hand; });
