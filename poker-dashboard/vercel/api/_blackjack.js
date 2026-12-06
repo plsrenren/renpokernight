@@ -78,7 +78,7 @@ export const BLACKJACK_COMMANDS = [
   { name: 'blackjack', description: 'Play a hand of blackjack', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
       { type: 4, name: 'buster', description: `Buster side bet: the dealer busts, pays 1:1 up to 1,000:1 by the dealer's cards ($0 to $${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false },
-      { type: 4, name: 'trilux', description: `Trilux side bet: your 2 cards + dealer's up card, flush/straight/trips 10:1, straight flush 16:1 ($0-$${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false }] },
+      { type: 4, name: 'trilux', description: `Trilux: your 2 cards + dealer's up card. Flush/straight/trips 10:1, straight flush 16:1 ($0-$${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false }] },
   { name: 'freebet', description: 'Free Bet Blackjack: free doubles on 9-11, free splits, dealer 22 pushes', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
       { type: 4, name: 'push22', description: `Push 22 side bet, pays 12:1 if the dealer ends on 22 ($0 to $${MAX_PUSH22})`, min_value: 0, max_value: MAX_PUSH22, required: false },
