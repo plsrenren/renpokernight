@@ -1,9 +1,10 @@
 // Blackjack with chips: /daily, /blackjack, /chips, and the Hit / Stand / Double / Split buttons.
 //   /daily          +$100 payday: your first claim from Thursday 16:00 UTC on each week (moved off Monday, Nov 28 2026), +$50 for the other days (resets at 16:00 UTC)
-//   /blackjack bet  one hand against the dealer, $1 to $500 (default $20). Blackjack pays 3:2, dealer stands on all 17s,
+//   /blackjack bet  one hand against the dealer, $1 to $2,000 (default $20; was $500 until Dec 6 2026). Blackjack pays 3:2, dealer stands on all 17s,
 //                   double on any first two cards, split any two cards of the same value up to 6 hands (split aces get one card each, no re-split)
-//                   optional Buster side bet ($0 to $25, Dec 2 2026): pays when the dealer busts, by the cards in the busted hand (BUSTER); the dealer
+//                   optional Buster side bet ($0 to $100, Dec 2 2026; side bets were max $25 until Dec 6 2026): pays when the dealer busts, by the cards in the busted hand (BUSTER); the dealer
 //                   always plays out when it's down; loses to a dealer blackjack. ~3.7% house edge on our fresh single deck (300M simulated hands)
+//                   optional Trilux side bet ($0 to $100, Dec 6 2026): your two cards + the dealer's up card, paid on the deal (TRILUX)
 //   /freebet bet push22   Free Bet Blackjack, same chips and buttons: free double on a hard 9/10/11, free split on any pair except
 //                   10-value cards (up to 6 hands), dealer hits soft 17, a dealer 22 pushes every hand still standing (blackjack still 3:2),
 //                   optional Push 22 side bet ($0 to $25) pays 12:1. A free bet pays even money if its hand wins and costs nothing if it loses.
@@ -24,13 +25,13 @@ const SITE = 'https://www.thepoker.study';
 import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
 import { buffReads, activeBuffs, boosted, buffView, AURA } from './_buffs.js';
-export const MAX_BET = 500;
+export const MAX_BET = 2000;
 /** Most hands one deal can be split into (both games). */
 export const MAX_HANDS = 6;
 /** Biggest Push 22 side bet on /freebet. */
-export const MAX_PUSH22 = 25;
+export const MAX_PUSH22 = 100;
 /** Biggest War / Match (Double Down Madness) and Pot of Gold (Free Bet) side bets. */
-export const MAX_SIDE = 25;
+export const MAX_SIDE = 100;
 /** Pot of Gold: payout odds by the number of free bets (free doubles + free splits) the hand got; 7 or more pays the last one. ~3.4% house edge on 6 decks. */
 export const POG = [0, 3, 12, 30, 60, 100, 300, 1000];
 /** Match: suited pair, pair, same suit (first card vs the dealer's up card). ~3.9% house edge on 6 decks. War: 1:1, a tie gives half back (~3.7%). */
@@ -38,6 +39,17 @@ export const MATCH = { sp: 12, p: 4, s: 1 };
 /** Buster (classic /blackjack): odds by the number of cards in the dealer's busted hand, 8 or more pays the 8. ~3.7% house edge on a fresh single deck. */
 export const BUSTER = { 3: 1, 4: 2, 5: 10, 6: 60, 7: 250, 8: 1000 };
 export const busterOdds = n => BUSTER[Math.min(Math.max(n, 3), 8)];
+/** Trilux (classic /blackjack, Dec 6 2026, Renato's pick): your first two cards + the dealer's up card. Straight flush 16:1, three of a kind /
+ *  straight / flush 10:1 (A-2-3 and Q-K-A count). Paid on the deal, win or lose the hand. Exact over all 22,100 three-card hands from one deck: 3.33% house edge. */
+export const TRILUX = { sf: 16, trips: 10, str: 10, fl: 10 };
+const TRILUX_NAME = { sf: 'straight flush', trips: 'three of a kind', str: 'straight', fl: 'flush' };
+/** { res, pay (incl. the bet back), x, kind } for a Trilux bet on these three cards. */
+export function trilux(cards, bet) {
+  const r = cards.map(c => RANKS.indexOf(c[0])).sort((a, b) => a - b), fl = cards.every(c => c[1] === cards[0][1]);
+  const st = (r[1] === r[0] + 1 && r[2] === r[1] + 1) || (r[0] === 0 && r[1] === 11 && r[2] === 12);
+  const k = r[0] === r[2] ? 'trips' : st && fl ? 'sf' : st ? 'str' : fl ? 'fl' : '';
+  return k ? { res: 'win', pay: bet * (TRILUX[k] + 1), x: TRILUX[k], kind: TRILUX_NAME[k] } : { res: 'lose', pay: 0 };
+}
 const DEFAULT_BET = 20, DAY = 24 * 3600e3;
 /** Payday: the first claim from Thursday 16:00 UTC on (PAYDAY, a getUTCDay number) pays WEEKLY_CLAIM instead of DAILY, once per
  *  Thursday-to-Thursday stretch. A brand-new player's first claim is that bigger one too. Renato moved it off Monday on Nov 28 2026, so
@@ -65,7 +77,8 @@ export const BLACKJACK_COMMANDS = [
   { name: 'daily', description: 'Claim free chips: $100 on payday (Thursday), $50 the other days (resets 16:00 UTC)', type: 1 },
   { name: 'blackjack', description: 'Play a hand of blackjack', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
-      { type: 4, name: 'buster', description: `Buster side bet: the dealer busts, pays 1:1 up to 1,000:1 by the dealer's cards ($0 to $${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false }] },
+      { type: 4, name: 'buster', description: `Buster side bet: the dealer busts, pays 1:1 up to 1,000:1 by the dealer's cards ($0 to $${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false },
+      { type: 4, name: 'trilux', description: `Trilux side bet: your 2 cards + dealer's up card, flush/straight/trips 10:1, straight flush 16:1 ($0-$${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false }] },
   { name: 'freebet', description: 'Free Bet Blackjack: free doubles on 9-11, free splits, dealer 22 pushes', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
       { type: 4, name: 'push22', description: `Push 22 side bet, pays 12:1 if the dealer ends on 22 ($0 to $${MAX_PUSH22})`, min_value: 0, max_value: MAX_PUSH22, required: false },
@@ -253,12 +266,12 @@ export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >=
 /** Total bet in a blackjack hand (all hands incl. paid doubles/splits, plus the side bet). */
 /** 1 when a blackjack hand was split into 3+ hands and every one of them won (Clean Sweep) */
 const sweep = g => g.hands.length >= 3 && g.hands.every(h => h.res === 'win' || h.res === 'bj') ? 1 : 0;
-const staked = g => g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0) + (g.bst || 0);
+const staked = g => g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0) + (g.bst || 0) + (g.tlx || 0);
 /** Extra accolade counts at the end of a hand: Absolute Madlad = a Double Down Madness hand doubled 3+ times (8x) that won. */
 /** Play-style counts for the Trophy room (/trophy, see _trophy.js): sdbl = a hand where they doubled or split, sside = a hand with a
  *  side bet on. Only non-zero fields are written, so most hands add nothing. The page compares them with the hands played in the
  *  same weeks (st:snap snapshots), so no denominator is stored. Shared with the live tables (_livegame.js). */
-export const styleStats = g => ({ sdbl: g.hands.length > 1 || g.hands.some(h => h.doubled) ? 1 : 0, sside: (g.side || g.pog || g.war || g.match || g.bst) ? 1 : 0 });
+export const styleStats = g => ({ sdbl: g.hands.length > 1 || g.hands.some(h => h.doubled) ? 1 : 0, sside: (g.side || g.pog || g.war || g.match || g.bst || g.tlx) ? 1 : 0 });
 const handStats = g => ({ naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
 /** How many raw feed entries are kept; the lobby rolls them into session lines (see groupFeed in _casino.js). */
 export const FEED_KEEP = 300;
@@ -491,6 +504,7 @@ export function betRows(g) {
   if (g.bst) sides.push(['Buster', r2((g.bstWin || 0) - g.bst)]);
   if (g.war && sd.war) sides.push(['War', r2(sd.war.pay - g.war)]);
   if (g.match && sd.match) sides.push(['Match', r2(sd.match.pay - g.match)]);
+  if (g.tlx && sd.tlx) sides.push(['Trilux', r2(sd.tlx.pay - g.tlx)]);
   return { main: r2(hands.reduce((a, x) => a + x[1], 0)), rows: [...hands, ...sides], sides: sides.length, net: r2(g.net) };
 }
 /** Discord money card: a second embed under the result with each bet, the total and the balance. */
@@ -506,6 +520,7 @@ export const mainWord = n => n > 0 ? 'wins!' : n < 0 ? 'loses' : 'pushes';
 function sideLines(g) {
   const out = [], sd = g.sides || {};
   if (g.war && sd.war) out.push({ name: 'War', amt: g.war, text: sd.war.res === 'win' ? `wins ${money(g.war)}` : sd.war.res === 'tie' ? `tie, ${money(g.war / 2)} back` : 'lost', tag: sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE HALF BACK' : 'LOSE' });
+  if (g.tlx && sd.tlx) out.push({ name: 'Trilux', amt: g.tlx, text: sd.tlx.res === 'win' ? `${sd.tlx.kind} pays ${money(g.tlx * sd.tlx.x)} ✨` : 'lost', tag: sd.tlx.res === 'win' ? `WIN ${sd.tlx.x}:1` : 'LOSE' });
   if (g.match && sd.match) out.push({ name: 'Match', amt: g.match, text: sd.match.res === 'win' ? `${sd.match.kind} pays ${money(g.match * sd.match.x)}` : 'lost', tag: sd.match.res === 'win' ? `WIN ${sd.match.x}:1` : 'LOSE' });
   if (g.pog) { const n = Math.min(g.fb || 0, POG.length - 1);
     out.push({ name: 'Pot of Gold', amt: g.pog, text: !g.over ? `${g.fb || 0} free bet${g.fb === 1 ? '' : 's'} so far` : g.pogWin ? `${g.fb} free bet${g.fb === 1 ? '' : 's'} pays ${money(g.pog * POG[n])} 🪙` : 'lost',
@@ -524,12 +539,12 @@ function view(g, bal) {
   if (isFree(g)) { q.set('f', g.hands.map(h => h.free || 0).join('.')); if (g.side) q.set('s', g.side); if (g.over) q.set('x', [g.d22 ? 'd22' : '', g.side ? (g.sideWin ? 'sw' : 'sl') : ''].filter(Boolean).join('.')); }
   if (isMad(g)) { const x = g.hands[0].bet / g.bet; if (x > 1) q.set('mx', x); if (g.over && g.d22) q.set('x', 'd22'); }
   const sl = sideLines(g); if (sl.length) q.set('sb', sl.map(l => [l.name, l.amt, l.tag || ''].join('~')).join('|'));
-  const onTable = g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0), freeOn = g.hands.reduce((a, h) => a + (h.free || 0), 0);
+  const onTable = g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0) + (g.tlx || 0), freeOn = g.hands.reduce((a, h) => a + (h.free || 0), 0);
   const RES = { win: 'won', bj: 'hit blackjack 🔥', push: 'pushed', lose: 'lost', bust: 'busted' };
   let title, description = '', color, cash = null;
   const sideTxt = sideLines(g).map(l => `${l.name}: ${money(l.amt)} · ${l.text}`);
-  if (!g.over) { title = `🃏 ${TITLE(g)} · ${g.name} bets ${money(g.bet)}${g.side ? ` + ${money(g.side)} Push 22` : ''}${g.pog ? ` + ${money(g.pog)} Pot of Gold` : ''}${g.bst ? ` + ${money(g.bst)} Buster` : ''}`; color = 0x6e52c8;
-    if (g.bst) description = 'Buster is on: the dealer plays the hand out.';
+  if (!g.over) { title = `🃏 ${TITLE(g)} · ${g.name} bets ${money(g.bet)}${g.side ? ` + ${money(g.side)} Push 22` : ''}${g.pog ? ` + ${money(g.pog)} Pot of Gold` : ''}${g.bst ? ` + ${money(g.bst)} Buster` : ''}${g.tlx ? ` + ${money(g.tlx)} Trilux` : ''}`; color = 0x6e52c8;
+    description = [g.bst ? 'Buster is on: the dealer plays the hand out.' : '', ...(g.tlx ? sideTxt.filter(t => t.startsWith('Trilux')) : [])].filter(Boolean).join('\n');
     if (g.hands.length > 1) description = `Playing hand ${g.active + 1} of ${g.hands.length}`;
     if (isMad(g)) { const h = g.hands[0], x = h.bet / g.bet;
       description = [h.cards.length < 2 ? (h.cards[0][0] === 'A' ? 'You started with an ace: your next card is your last. Hit, or double first.' : 'One card each. Hit or double for your second card.')
@@ -546,6 +561,7 @@ function view(g, bal) {
     if (g.pog) lines.push(`Pot of Gold: ${g.pogWin ? `${g.fb} free bet${g.fb === 1 ? '' : 's'}, pays ${POG[Math.min(g.fb, POG.length - 1)]}:1 🪙` : 'lost'}`);
     if (g.war && sd.war) lines.push(`War: ${sd.war.res === 'win' ? 'pays 1:1' : sd.war.res === 'tie' ? 'tie, half back' : 'lost'}`);
     if (g.match && sd.match) lines.push(`Match: ${sd.match.res === 'win' ? `${sd.match.kind} pays ${sd.match.x}:1` : 'lost'}`);
+    if (g.tlx && sd.tlx) lines.push(`Trilux: ${sd.tlx.res === 'win' ? `${sd.tlx.kind} pays ${sd.tlx.x}:1 ✨` : 'lost'}`);
     if (g.bst) lines.push(`Buster: ${g.bstWin ? `dealer busted with ${g.bstN >= 8 ? '8+' : g.bstN} cards, pays ${busterOdds(g.bstN).toLocaleString('en-US')}:1 💥` : 'lost'}`);
     description = `${g.d22 ? 'Dealer hit 22, so standing hands push' : d > 21 ? 'Dealer busted with ' + d : 'Dealer has ' + d}\n${lines.join('\n')}`;
   }
@@ -553,7 +569,7 @@ function view(g, bal) {
       : isMad(g) ? 'Double as often as you like · suited blackjack 2:1 · dealer 22 pushes · dealer hits soft 17' : 'Blackjack pays 3:2 · dealer stands on 17 · split up to 6 hands')
     : `Balance ${money(bal)} (+${money(onTable)} on the table${freeOn ? `, ${money(freeOn)} free` : ''}) · only ${g.name} can press these`;
   const btn = (label, emoji, id, style, disabled = false) => ({ type: 2, style, label, emoji: { name: emoji }, custom_id: `bj:${id}:${g.id}:${g.step}`, disabled }); // the step makes a stale or repeated press harmless
-  const m = moves(g, bal), sides = (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0) + (g.bst || 0), again = g.bet + sides;
+  const m = moves(g, bal), sides = (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0) + (g.bst || 0) + (g.tlx || 0), again = g.bet + sides;
   const row = g.over ? [btn(`Play again (${money(g.bet)}${sides ? ` + ${money(sides)}` : ''})`, '🔁', 'again', 1, bal < again)]
     : isMad(g) ? [btn('Hit', '👊', 'hit', 1), btn('Stand', '✋', 'stand', 2, !m.stand), btn(`Double +${money(m.cost)}`, '💰', 'double', 3, !m.dbl)]
     : [btn('Hit', '👊', 'hit', 1), btn('Stand', '✋', 'stand', 2),
@@ -570,18 +586,20 @@ export async function newHand(me, bet, mode = '', side = 0, ex = {}) {
   const free = mode === 'free', mad = mode === 'mad', cap = (v, n) => Math.min(n, Math.max(0, Math.floor(+v || 0)));
   side = free ? cap(side, MAX_PUSH22) : 0;
   const pog = free ? cap(ex.pog, MAX_SIDE) : 0, war = mad ? cap(ex.war, MAX_SIDE) : 0, match = mad ? cap(ex.match, MAX_SIDE) : 0;
-  const bst = !free && !mad ? cap(ex.bst, MAX_SIDE) : 0;
-  const took = await takeChips(me.id, bet + side + pog + war + match + bst);
+  const bst = !free && !mad ? cap(ex.bst, MAX_SIDE) : 0, tlx = !free && !mad ? cap(ex.tlx, MAX_SIDE) : 0;
+  const took = await takeChips(me.id, bet + side + pog + war + match + bst + tlx);
   if (took.short) { const b = took.had;
     if (b === null) return { err: `You don't have any chips yet. Use **/daily** to get ${money(WEEKLY_CLAIM)} free.` };
     return { err: b < 1 ? `You're out of chips 💀 Use **/daily** for more.` : `You only have ${money(b)}. Bet that or less${side ? ' (the side bet counts too)' : ''}.` }; }
   // Free Bet + Madness deal from a six-deck shoe, shuffled every hand (classic stays one deck)
   const g = { id: randomBytes(5).toString('hex'), uid: me.id, name: me.name, bet, step: 0, deck: freshDeck(free || mad ? 6 : 1), dealer: [], hands: [{ cards: [], bet, free: 0 }], active: 0, over: false,
-    ...(free ? { mode: 'free', side, ...(pog ? { pog, fb: 0 } : {}) } : mad ? { mode: 'mad', war, match } : bst ? { bst } : {}) };
+    ...(free ? { mode: 'free', side, ...(pog ? { pog, fb: 0 } : {}) } : mad ? { mode: 'mad', war, match } : { ...(bst ? { bst } : {}), ...(tlx ? { tlx } : {}) }) };
   if (mad) { // one card to you, two to the dealer; War + Match settle right away from your card and the up card
     g.hands[0].cards.push(draw(g)); g.dealer.push(draw(g)); g.dealer.push(draw(g)); g.hands[0].doubles = 0;
     if (war || match) { g.sides = madSides(g.hands[0].cards[0], g.dealer[0], war, match); g.sidePay = (g.sides.war ? g.sides.war.pay : 0) + (g.sides.match ? g.sides.match.pay : 0); }
-  } else { g.hands[0].cards.push(draw(g)); g.dealer.push(draw(g)); g.hands[0].cards.push(draw(g)); g.dealer.push(draw(g)); }
+  } else { g.hands[0].cards.push(draw(g)); g.dealer.push(draw(g)); g.hands[0].cards.push(draw(g)); g.dealer.push(draw(g));
+    // Trilux settles right away from your two cards and the up card, whatever happens to the hand
+    if (tlx) { g.sides = { tlx: trilux([...g.hands[0].cards, g.dealer[0]], tlx) }; g.sidePay = g.sides.tlx.pay; } }
   g.nat = natural(g.hands[0]) ? 1 : 0; // a dealt blackjack, for the Natural accolade
   if (natural(g.hands[0]) || total(g.dealer).t === 21) settle(g); // the dealer peeks: a dealer blackjack ends it at once
   // the bet is already off (takeChips); this pays a hand that settled on the deal (and War / Match) and saves it
@@ -594,7 +612,7 @@ export async function newHand(me, bet, mode = '', side = 0, ex = {}) {
 async function blackjack(i, opts, s, mode = '') {
   const bet = Math.min(MAX_BET, Math.max(1, Math.floor((opts.bet && opts.bet.value) || DEFAULT_BET)));
   const o = k => opts[k] ? opts[k].value : 0;
-  const out = await newHand(whoIs(i, s), bet, mode, o('push22'), { pog: o('potofgold'), war: o('war'), match: o('match'), bst: o('buster') });
+  const out = await newHand(whoIs(i, s), bet, mode, o('push22'), { pog: o('potofgold'), war: o('war'), match: o('match'), bst: o('buster'), tlx: o('trilux') });
   if (out.err) return quiet(out.err);
   return json({ type: 4, data: view(out.g, out.bal) });
 }
@@ -655,7 +673,7 @@ export async function handAction(me, gid, action, step) {
 export function publicHand(g, bal) {
   const m = moves(g, bal);
   return { id: g.id, bet: g.bet, over: g.over, active: g.active, net: g.net, payout: g.payout, mode: g.mode || 'classic', side: g.side || 0, sideWin: g.sideWin || 0, d22: !!g.d22,
-    pog: g.pog || 0, pogWin: g.pogWin || 0, fb: g.fb || 0, war: g.war || 0, match: g.match || 0, bst: g.bst || 0, bstWin: g.bstWin || 0, bstN: g.bst && g.over ? g.dealer.length : 0, sides: g.sides || null, sidePay: g.sidePay || 0, canStand: m.stand, dblCost: m.cost || 0,
+    pog: g.pog || 0, pogWin: g.pogWin || 0, fb: g.fb || 0, war: g.war || 0, match: g.match || 0, bst: g.bst || 0, bstWin: g.bstWin || 0, bstN: g.bst && g.over ? g.dealer.length : 0, tlx: g.tlx || 0, sides: g.sides || null, sidePay: g.sidePay || 0, canStand: m.stand, dblCost: m.cost || 0,
     money: g.over ? betRows(g) : null,
     dealer: g.over ? g.dealer : [g.dealer[0], 'XX'], dealerTotal: total(g.over ? g.dealer : [g.dealer[0]]).t,
     hands: g.hands.map(h => ({ cards: h.cards, bet: h.bet, free: h.free || 0, doubled: !!h.doubled, doubles: h.doubles || 0, freeDbl: !!h.freeDbl, res: h.res || null, total: total(h.cards).t, soft: total(h.cards).soft })),
@@ -683,7 +701,7 @@ export async function blackjackButton(i, s) {
         const n = nRaw && JSON.parse(nRaw);
         if (n && n.uid === me.id && !n.over) return json({ type: 4, data: view(n, +nBal || 0) });
       }
-      const out = await newHand(me, g.bet, g.mode, g.side, { pog: g.pog, war: g.war, match: g.match, bst: g.bst });
+      const out = await newHand(me, g.bet, g.mode, g.side, { pog: g.pog, war: g.war, match: g.match, bst: g.bst, tlx: g.tlx });
       if (out.err) return quiet(out.err);
       g.next = out.g.id; await kv(['SET', 'bj:g:' + g.id, JSON.stringify(g), 'KEEPTTL']);
       return json({ type: 4, data: view(out.g, out.bal) });

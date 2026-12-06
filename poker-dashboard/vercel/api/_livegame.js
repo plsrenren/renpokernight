@@ -24,7 +24,7 @@ import { featuredGame } from './_featured.js';
 import { settle as uthSettle, best, CAT, MAX_ANTE, MAX_TRIPS, betRows as uthRows } from './_uth.js';
 
 export const SEATS = 5;
-export const MIN_BET = 5, MAX_BET = 500;  // every table: $5 to $500, UTH ante capped at $100 like /uth (MAX_ANTE), no host setting (by request)
+export const MIN_BET = 5, MAX_BET = 2000;  // every table: $5 to $2,000 (was $500 until Dec 6 2026), UTH ante capped at $100 like /uth (MAX_ANTE), no host setting (by request)
 export const CLOCK = 15; // seconds for both clocks, deciding and betting (fixed by request: no host setting); side bets always on
 export const GAMES = { bj: 'Blackjack', fb: 'Free Bet', mad: 'Double Down Madness', uth: "Ultimate Texas Hold'em", bac: 'Baccarat' };
 export const FEED = { bj: 'blackjack', fb: 'free bet', mad: 'madness', uth: 'UTH', bac: 'baccarat' }; // names in the casino feed + house books (HOUSE_GAMES)
