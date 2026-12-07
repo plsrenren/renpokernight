@@ -1002,8 +1002,7 @@ document.addEventListener('click', e => {
   b.setAttribute('aria-expanded', vsOpen); b.innerHTML = `${vsOpen ? 'Less' : 'More'} ${VS_CHEV}`;
 });
 function lobby() {
-  if (!S.me) return `<section class="hero"><div><h2>Same chips as Discord</h2>
-      <p>Play with your Discord chips. Wins show up on Discord too.</p></div>
+  if (!S.me) return `<section class="hero"><div><h2>Sign in to play</h2></div>
       <div><a class="dbtn" href="/api/login">${DISCORD_SVG}Sign in with Discord</a><div class="fine">We only get your Discord name, pfp and ID.</div></div></section>
     ${jackpot()}${lottery()}<div class="cols">${board()}${feed()}</div>`;
   const me = S.me, d = me.daily, b = plateOf(me.id), L = S.lottery, O = S.open || {};
@@ -1031,7 +1030,7 @@ function lobby() {
   const nx = me.next;
   const next = nx ? `<div class="cnext"><b>Next unlock: a secret ${esc(nx.slot.toLowerCase())}</b> · ${esc(nx.why)}${/in a row/.test(nx.why) ? `, best so far ${nx.have}` : ` · ${nx.have.toLocaleString()} of ${nx.need.toLocaleString()}`}<div class="bar"><i style="width:${Math.round(100 * nx.have / nx.need)}%"></i></div></div>` : '';
   const club = `<aside class="club"><div class="ctop${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
-    <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players} · ` : ''}same chips as Discord</div></div>
+    <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players}` : ''}</div></div>
     ${day}<div class="ckv">${rows.join('')}</div>${next}</aside>`;
   // pick up where you left off: an unfinished hand, or the last table you dealt at with the bet still on it
   const R = { bj: ['blackjack', 'Blackjack', () => pv('bj')], fb: ['freebet', 'Free Bet', () => pv('fb') + pv('p22') + pv('pog')], mad: ['madness', 'Double Down Madness', () => pv('mad') + pv('war') + pv('match')], uth: ['uth', "Ultimate Hold'em", () => pv('ante') * 3 + pv('trips')], bac: ['baccarat', 'Baccarat', () => pv('bac')] };
@@ -1095,7 +1094,7 @@ function rackHTML(mainKey, sideKey, dealAttr, dealLabel, ok, hint) {
     ${btn(dealAttr, dealLabel, 'gold deal', ok && !busy)}</div><p class="rhint">${hint}</p>`;
 }
 const btn = (attr, label, cls, ok = true) => `<button class="cbtn ${cls}${pressed === attr ? ' pressed' : ''}" ${attr}${ok ? '' : ' disabled'}>${label}</button>`;
-const syncLine = '<div class="sync">🔗 Uses your Discord chips. Your balance and /chips on Discord update straight away.</div>';
+const syncLine = '';
 
 // ---------- blackjack: mode 'bj' (#blackjack), 'fb' (Free Bet, #freebet, mode 'free'), 'mad' (Double Down Madness, #madness, mode 'mad'); same game code ----------
 const BUSTER = { 3: 1, 4: 2, 5: 10, 6: 60, 7: 250, 8: 1000 }; // same as api/_blackjack.js
