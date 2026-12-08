@@ -4,7 +4,7 @@
 // ticket number rolls live in that message, then the winner card (/api/wrap?lottery=<quarter>) drops. The winner gets
 // the jackpot and the "Lucky Ticket" role until the next draw. Only players with a Discord ID on the Members tab are in the draw.
 // Redis keys: lt:draw:<quarter> (the draw, JSON, written once), lt:last (the latest drawn quarter), lt:lock.
-import { randomInt, createHmac } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { kv, FEED_KEEP } from './_blackjack.js';
 import { nightRows } from './_rewards.js';
 
@@ -43,31 +43,24 @@ export function pickTicket(b, rnd = randomInt) {
   return null;
 }
 
-/** Test runs (/lottery test, host only): the record a real draw of b would store, for a picked ticket. Never saved or paid. */
-export function testDraw(b, ticket, ids, at) {
-  const h = b.holders.find(x => x.in && x.from <= ticket && ticket <= x.to);
-  return h ? { quarter: b.quarter, name: h.name, id: ids[h.name], ticket, total: b.total, tickets: h.t, jackpot: b.jackpot, at, test: true } : null;
-}
-/** Signs a test ticket for the picture links, so only the bot can make a test wheel/card. null without the bot token. */
-export function testSig(q, ticket, at) {
-  const key = process.env.DISCORD_BOT_TOKEN;
-  return key ? createHmac('sha256', key).update(`lottery-test|${q}|${ticket}|${at}`).digest('hex').slice(0, 20) : null;
-}
-
 export const nextQuarter = q => { const [n, y] = q.split(' '); const k = +n.slice(1); return k === 4 ? `Q1 ${+y + 1}` : `Q${k + 1} ${y}`; };
 export const prevQuarter = q => { const [n, y] = q.split(' '); const k = +n.slice(1); return k === 1 ? `Q4 ${+y - 1}` : `Q${k - 1} ${y}`; };
 
-/** The quarter /lottery draw would draw now: the last finished one (calendar), or why not: { q } | { err }. */
-export async function drawable(rows, ids, now = new Date()) {
+/** The quarter /lottery draw would draw now, or why not: { q, early? } | { err, early?, done? }.
+ *  Normally the last finished quarter. Once that one is drawn (or had no tickets), the host can draw THIS quarter
+ *  early with early = true (Renato, Dec 7 2026); nights saved after an early draw don't count for anything. */
+export async function drawable(rows, ids, now = new Date(), early = false) {
   const cur = quarterOf(now), q = prevQuarter(cur);
-  if (qKey(q) < qKey(FIRST_QUARTER)) {
-    const [n, y] = cur.split(' '), end = new Date(Date.UTC(+y, +n.slice(1) * 3, 0));
-    return { err: `${cur} isn't over yet. The draw opens after ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.` };
-  }
-  if (await drawOf(q)) return { err: `${q} was already drawn.`, done: true, q };
-  if (!pickTicket(board(rows, q, ids))) return { err: `Nobody has tickets for ${q}.` };
-  return { q };
+  if (qKey(q) >= qKey(FIRST_QUARTER) && pickTicket(board(rows, q, ids)) && !(await drawOf(q))) return { q };
+  if (await drawOf(cur)) return { err: `${cur} was already drawn.`, done: true, q: cur };
+  const [n, y] = cur.split(' '), end = new Date(Date.UTC(+y, +n.slice(1) * 3, 0)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  if (!pickTicket(board(rows, cur, ids))) return { err: `Nobody has tickets for ${cur} yet.` };
+  if (!early) return { err: `${cur} isn't over yet (it ends ${end}). To draw it now anyway, run \`/lottery draw early:True\`. Tickets from nights after the draw won't count.`, early: true };
+  return { q: cur, early: true };
 }
+
+/** A drawn quarter's board as it was at the draw (early draws: later nights don't change the wheel or card). */
+export const frozen = (b, d) => d && d.holders ? { ...b, holders: d.holders, total: d.total, jackpot: d.jackpot } : b;
 
 /** Draws quarter q once and pays the winner. Returns { d } (the draw record) or { err }. */
 export async function drawQuarter(csv, ids, q, rnd = randomInt) {
@@ -79,7 +72,8 @@ export async function drawQuarter(csv, ids, q, rnd = randomInt) {
     const b = board(rows, q, ids), pick = pickTicket(b, rnd);
     if (!pick) return { err: `Nobody has tickets for ${q}.` };
     const id = ids[pick.name];
-    const d = { quarter: q, name: pick.name, id, ticket: pick.ticket, total: b.total, tickets: b.holders.find(h => h.name === pick.name).t, jackpot: b.jackpot, at: Date.now(), paid: b.jackpot };
+    const d = { quarter: q, name: pick.name, id, ticket: pick.ticket, total: b.total, tickets: b.holders.find(h => h.name === pick.name).t, jackpot: b.jackpot, at: Date.now(), paid: b.jackpot,
+      holders: b.holders, early: q === quarterOf() || undefined };
     const [ok] = await kv(['SET', 'lt:draw:' + q, JSON.stringify(d), 'NX']);
     if (!ok) return { err: `${q} was already drawn.` };
     await kv(['SET', 'lt:last', q], ['HINCRBYFLOAT', 'bj:bal', id, d.jackpot], ['HSETNX', 'bj:name', id, d.name],
@@ -105,14 +99,14 @@ export async function lotteryView(csv, quarter, ids = null) {
   let last = null; try { last = raw ? JSON.parse(raw) : null; } catch (e) {}
   const past = lastQ ? await pastDraws(lastQ) : [];
   // a draw from the last 2 weeks: its board too, so the lobby can spin that quarter's wheel to the winner
-  const lastBoard = last && last.quarter !== b.quarter && Date.now() - last.at < 14 * 864e5 ? board(rows, last.quarter, ids).holders.map(({ name, t, in: i, from }) => ({ name, t, in: i, from })) : null;
+  const lastBoard = last && last.quarter !== b.quarter && Date.now() - last.at < 14 * 864e5 ? (last.holders || board(rows, last.quarter, ids).holders).map(({ name, t, in: i, from }) => ({ name, t, in: i, from })) : null;
   return { ...b, ticket: TICKET, last, past, lastBoard, pending: qKey(b.quarter) < qKey(quarterOf()) };
 }
 /** The quarter to show: this calendar quarter, except that last quarter stays up (pending: waiting for the first night
  *  of the new quarter, which runs its draw) until it has been drawn and the new quarter has tickets. */
 export async function shownQuarter(rows, now = new Date()) {
   const q = quarterOf(now);
-  if (board(rows, q).total) return q;
+  if (board(rows, q).total) return (await drawOf(q)) ? nextQuarter(q) : q; // drawn early: the next quarter's (empty) board
   const [n, y] = q.split(' '), k = +n.slice(1), prev = k === 1 ? `Q4 ${+y - 1}` : `Q${k - 1} ${y}`;
   if (qKey(prev) < qKey(FIRST_QUARTER) || !board(rows, prev).total) return q;
   return (await drawOf(prev)) ? q : prev;
