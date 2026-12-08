@@ -20,6 +20,7 @@
 //   /baccarat               bet Player, Banker or Tie (see _baccarat.js)
 //   /lottery odds           this quarter's lottery: jackpot, your tickets and everyone's odds (see _lottery.js)
 //   /lottery draw           the host draws last quarter's winner live in the channel (host only)
+//   /lottery test           the host practises the draw: same wheel + card, only they see it, nothing saved or paid
 //   /seats                  random seat order for everyone in on the latest invite (see _seats.js)
 //   /pack /loadout /tip     Study Cards (cosmetics for your player card) and giving chips to someone (see _shop.js)
 // Casino commands only run in #casino and poker commands only in #the-table; elsewhere they point there (_channels.js).
@@ -48,7 +49,7 @@ import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
 import { withPicture, warmPictures, attachPicture, discordBody } from './_attach.js';
-import { board as lotteryBoard, quarterOf, shownQuarter, drawable, drawQuarter, TICKET, LUCKY_ROLE, nextQuarter } from './_lottery.js';
+import { board as lotteryBoard, quarterOf, shownQuarter, drawable, drawQuarter, pickTicket, testDraw, testSig, TICKET, LUCKY_ROLE, nextQuarter } from './_lottery.js';
 import { nightRows } from './_rewards.js';
 import { INFO_COMMAND, postInfo } from './_info.js';
 import { LIVE_COMMAND, liveCommand } from './_live.js';
@@ -90,7 +91,8 @@ const COMMANDS = [
   BEG_COMMAND,
   { name: 'lottery', description: 'The quarter lottery', type: 1, options: [
     { type: 1, name: 'odds', description: "The jackpot, your tickets and everyone's odds" },
-    { type: 1, name: 'draw', description: "Draw last quarter's winner, live (host only)" }] },
+    { type: 1, name: 'draw', description: "Draw last quarter's winner, live (host only)" },
+    { type: 1, name: 'test', description: 'Practice the draw: only you see it, nothing is saved or paid (host only)' }] },
   { name: 'earn', description: 'Every way to get chips', type: 1 },
   { name: 'jackpot', description: 'How big the casino jackpot is', type: 1 },
   { name: 'house', description: 'Players vs the house this week', type: 1 },
@@ -271,7 +273,7 @@ async function answer(i) {
     catch (e) { console.error('house', e); return say("Couldn't reach the chip storage just now."); }
   }
   if (!s) return say("Couldn't reach the poker sheet just now. Try again in a minute.");
-  if (i.data.name === 'lottery' && (i.data.options || [])[0] && i.data.options[0].name === 'draw') return lotteryDraw(i, s, waitUntil);
+  if (i.data.name === 'lottery' && (i.data.options || [])[0] && ['draw', 'test'].includes(i.data.options[0].name)) return lotteryDraw(i, s, waitUntil, i.data.options[0].name === 'test');
   if (i.data.name === 'roles') { // can take a few seconds, so answer "thinking…" and finish in the background
     waitUntil((async () => {
       let r; try { r = await syncRoles(s.recs, s.ids); } catch (e) { r = { changes: [], errors: ['Something went wrong: ' + e.message], holders: {} }; }
@@ -443,30 +445,42 @@ async function lottery(i, opts, s) {
 // The draw itself is stored (and paid) before anything is shown.
 const HOST_ID = '147939795400654848';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function lotteryDraw(i, s, waitUntil) {
+// /lottery test = the same messages, wheel and card, but only the host sees them (ephemeral), and nothing is stored, paid
+// or given: the ticket is picked the same way (pickTicket) and travels in the picture links, signed (testSig).
+// Before a quarter is over it practises on the quarter so far.
+function lotteryDraw(i, s, waitUntil, test = false) {
   const uid = (i.member && i.member.user || i.user || {}).id;
-  if (uid !== HOST_ID && uid !== s.ids.Renato) return say('Only the host can run the lottery draw.');
+  if (uid !== HOST_ID && uid !== s.ids.Renato) return say(`Only the host can run the lottery ${test ? 'test' : 'draw'}.`);
   const rows = nightRows(s.csv);
   return drawable(rows, s.ids).then(ok => {
-    if (ok.err) return say(ok.err);
-    const q = ok.q, b = lotteryBoard(rows, q, s.ids), jp = '$' + b.jackpot.toLocaleString('en-US');
+    if (ok.err && !test) return say(ok.err);
+    const q = (!ok.err || (ok.q && !ok.done)) ? ok.q : quarterOf(), b = lotteryBoard(rows, q, s.ids), jp = '$' + b.jackpot.toLocaleString('en-US');
+    if (test && !pickTicket(b)) return say(`Nobody has tickets for ${q} yet.`);
     const edit = body => fetch(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }) }).catch(() => {});
-    const head = `🎟️ **${q} lottery draw** · ${b.total} tickets in the drum · **${jp}** jackpot`;
+    const head = (test ? `🧪 **Test run** · only you can see this · nothing is saved, paid or given\n` : '') + `🎟️ **${q} lottery draw** · ${b.total} tickets in the drum · **${jp}** jackpot`;
     waitUntil((async () => {
-      const r = await drawQuarter(s.csv, s.ids, q);
-      if (r.err) { await edit({ content: `${head}\n⚠️ ${r.err}` }); return; }
-      const d = r.d, num = String(d.ticket).padStart(3, '0'), v = `&v=${d.at}`;
+      let r, v;
+      if (test) {
+        const at = Date.now(), pick = pickTicket(b), k = testSig(q, pick.ticket, at);
+        if (!k) { await edit({ content: `${head}\n⚠️ DISCORD_BOT_TOKEN is missing, so the test pictures can't be signed.` }); return; }
+        r = { d: testDraw(b, pick.ticket, s.ids, at) }; r.id = r.d.id; v = `&t=${pick.ticket}&at=${at}&k=${k}`;
+      } else {
+        r = await drawQuarter(s.csv, s.ids, q);
+        if (r.err) { await edit({ content: `${head}\n⚠️ ${r.err}` }); return; }
+        v = `&v=${r.d.at}`;
+      }
+      const d = r.d, num = String(d.ticket).padStart(3, '0');
       // the GIF embed gets its own url, so Discord stacks it above the card instead of merging the two into one gallery
       const spin = { color: 0x8f78f0, url: `${SITE}/casino?wheel=1`, image: { url: `${SITE}/api/wrap?lottery=${encodeURIComponent(q)}&spin=1${v}` } };
       await edit({ content: `${head}\n\n🎡 Spinning the wheel…`, embeds: [spin] });
       // Discord fetches + renders the GIF (about 1-2s), then it spins for about 3.5s
       await sleep(7500);
       await edit({ content: `${head}\n\n🎉 Ticket **#${num}** belongs to <@${r.id}>! **${jp}** in chips and the ${LUCKY_ROLE} role are yours. Tickets start over for ${nextQuarter(q)}. Watch it again at ${SITE}/casino`,
-        embeds: [spin, { color: 0xf1c75b, url: `${SITE}/casino`, image: { url: `${SITE}/api/wrap?lottery=${encodeURIComponent(q)}${v}` } }], allowed_mentions: { users: [r.id] } });
-      try { await syncRoles(s.recs, s.ids); } catch (e) { console.error('lucky role', e); }
+        embeds: [spin, { color: 0xf1c75b, url: `${SITE}/casino`, image: { url: `${SITE}/api/wrap?lottery=${encodeURIComponent(q)}${v}` } }], allowed_mentions: { users: test ? [] : [r.id] } });
+      if (!test) try { await syncRoles(s.recs, s.ids); } catch (e) { console.error('lucky role', e); }
     })());
-    return json({ type: 5 });
+    return json(test ? { type: 5, data: { flags: 64 } } : { type: 5 });
   });
 }
 

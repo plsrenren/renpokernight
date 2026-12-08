@@ -4,7 +4,7 @@
 // ticket number rolls live in that message, then the winner card (/api/wrap?lottery=<quarter>) drops. The winner gets
 // the jackpot and the "Lucky Ticket" role until the next draw. Only players with a Discord ID on the Members tab are in the draw.
 // Redis keys: lt:draw:<quarter> (the draw, JSON, written once), lt:last (the latest drawn quarter), lt:lock.
-import { randomInt } from 'node:crypto';
+import { randomInt, createHmac } from 'node:crypto';
 import { kv, FEED_KEEP } from './_blackjack.js';
 import { nightRows } from './_rewards.js';
 
@@ -41,6 +41,17 @@ export function pickTicket(b, rnd = randomInt) {
   let k = rnd(count);
   for (const h of ok) { if (k < h.t) return { name: h.name, ticket: h.from + k }; k -= h.t; }
   return null;
+}
+
+/** Test runs (/lottery test, host only): the record a real draw of b would store, for a picked ticket. Never saved or paid. */
+export function testDraw(b, ticket, ids, at) {
+  const h = b.holders.find(x => x.in && x.from <= ticket && ticket <= x.to);
+  return h ? { quarter: b.quarter, name: h.name, id: ids[h.name], ticket, total: b.total, tickets: h.t, jackpot: b.jackpot, at, test: true } : null;
+}
+/** Signs a test ticket for the picture links, so only the bot can make a test wheel/card. null without the bot token. */
+export function testSig(q, ticket, at) {
+  const key = process.env.DISCORD_BOT_TOKEN;
+  return key ? createHmac('sha256', key).update(`lottery-test|${q}|${ticket}|${at}`).digest('hex').slice(0, 20) : null;
 }
 
 export const nextQuarter = q => { const [n, y] = q.split(' '); const k = +n.slice(1); return k === 4 ? `Q1 ${+y + 1}` : `Q${k + 1} ${y}`; };
