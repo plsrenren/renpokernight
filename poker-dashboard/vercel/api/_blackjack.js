@@ -55,6 +55,21 @@ const DEFAULT_BET = 20, DAY = 24 * 3600e3;
  *  Thursday-to-Thursday stretch. A brand-new player's first claim is that bigger one too. Renato moved it off Monday on Nov 28 2026, so
  *  Monday (team bonus) and Wednesday (rakeback) aren't all the free chips at once. The casino week itself still starts Monday. */
 export const WEEKLY_CLAIM = 100, DAILY = 50, PAYDAY = 4;
+/** Pay envelope (Dec 8 2026, Renato's pick, mockup https://claude.ai/artifact/SkN1JQMm7Kuyzw2mmuoojv): each claim opens a random
+ *  envelope (ENVELOPES, chances add up to 1), then may hit double or triple time (CRITS). Payday doubles the roll (in place of the old
+ *  flat WEEKLY_CLAIM), buffs multiply what's left. Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50. */
+export const ENVELOPES = [
+  { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.50, lo: 35, hi: 49 },
+  { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.44, lo: 50, hi: 60 },
+  { k: 'fat', name: 'Fat envelope', icon: '💌', p: 0.05, lo: 100, hi: 100 },
+  { k: 'gold', name: 'Golden envelope', icon: '🧧', p: 0.01, lo: 250, hi: 250 }];
+export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }];
+/** One roll: { k, name, icon, v (envelope $), x (1/2/3), crit (name or ''), amt (v * x) }. crypto randomInt, in 1/10,000ths. */
+export function rollEnvelope() {
+  const pick = list => { let u = randomInt(10000) / 10000; for (const e of list) { if (u < e.p) return e; u -= e.p; } return null; };
+  const e = pick(ENVELOPES) || ENVELOPES[0], c = pick(CRITS), v = e.lo + randomInt(e.hi - e.lo + 1), x = c ? c.x : 1;
+  return { k: e.k, name: e.name, icon: e.icon, v, x, crit: c ? c.name : '', critIcon: c ? c.icon : '', amt: v * x };
+}
 /** The daily claim resets once a day at this hour (UTC), instead of 24 hours after your last claim. */
 export const DAILY_RESET_UTC = 16;
 /** The most recent reset time (ms) at or before now. */
@@ -74,7 +89,7 @@ export const bankedDays = (last, now = Date.now()) => {
 };
 
 export const BLACKJACK_COMMANDS = [
-  { name: 'daily', description: 'Claim free chips: $100 on payday (Thursday), $50 the other days (resets 16:00 UTC)', type: 1 },
+  { name: 'daily', description: 'Open your pay envelope: random chips, doubled on payday (Thursday). Resets 16:00 UTC', type: 1 },
   { name: 'blackjack', description: 'Play a hand of blackjack', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
       { type: 4, name: 'buster', description: `Buster side bet: the dealer busts, pays 1:1 up to 1,000:1 by the dealer's cards ($0 to $${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false },
@@ -285,26 +300,25 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const [last, got, bfRaw, rsRaw, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id), ...(names ? [['HGETALL', 'bj:name']] : []));
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
-  if (wait) { const later = activeBuffs(bfRaw, rsRaw, me.id, now + wait); return { wait, amt: boosted(claimAmt(last, now + wait), later), buffs: later, others }; }
+  if (wait) return { wait, payday: claimAmt(last, now + wait) === WEEKLY_CLAIM, others };
   const buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
   const bank = bankedDays(last, now), bankAmt = bank.length * DAILY;
-  if (!got) return { wait: 0, busy: true, amt: boosted(claimAmt(last, now), buffs) + bankAmt };
-  const base = claimAmt(last, now), today = boosted(base, buffs), amt = Math.round((today + bankAmt) * 100) / 100;
+  if (!got) return { wait: 0, busy: true };
+  const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope();
+  const base = env.amt * (weekly ? 2 : 1), today = boosted(base, buffs), amt = Math.round((today + bankAmt) * 100) / 100;
   const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
-  const at = lastReset(now) + DAY, later = activeBuffs(bfRaw, rsRaw, me.id, at);
-  return { amt, today, base, buffs, bank, bankAmt, bal: +bal, weekly: base === WEEKLY_CLAIM, next: boosted(claimAmt(now, at), later), others };
+  return { amt, today, base, env, buffs, bank, bankAmt, bal: +bal, weekly, others };
 }
 /** What a claim at `at` pays: WEEKLY_CLAIM if it's the first since the last payday (Thursday) reset (or ever), else DAILY. */
 export const claimAmt = (last, at = Date.now()) => !last || +last < paydayStart(at) ? WEEKLY_CLAIM : DAILY;
-/** '6 days left' / 'last day' / 'until game night' (RSVP) */
-export const buffLeft = (b, now = Date.now()) => { if (b.k === 'rsvp') return 'until game night'; const n = Math.ceil((b.until - now) / DAY); return n <= 1 ? 'last day' : `${n} days left`; };
-/** When the next daily is ready (ms from now, 0 = ready) and how much it gives. bf/rs/id = the buffReads() answers, to count buffs in. */
+/** When the next daily is ready (ms from now, 0 = ready), whether it's payday and the back pay waiting. bf/rs/id = the buffReads() answers, to count buffs in. */
 export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = null) => {
-  const wait = dailyWait(last, now), base = claimAmt(last, now + wait), buffs = activeBuffs(bf, rs, id, now + wait);
-  const bank = wait ? 0 : bankedDays(last, now).length, today = boosted(base, buffs);
-  return { wait, amt: Math.round((today + bank * DAILY) * 100) / 100, today, base, bank, bankMax: BANK_MAX, buffs: buffView(activeBuffs(bf, rs, id, now)) };
+  // the envelope is a surprise, so there's no amount for today any more: back = flat back pay waiting, payday = the roll will be doubled
+  const wait = dailyWait(last, now), payday = claimAmt(last, now + wait) === WEEKLY_CLAIM;
+  const bank = wait ? 0 : bankedDays(last, now).length;
+  return { wait, env: true, payday, back: bank * DAILY, bank, bankMax: BANK_MAX, buffs: buffView(activeBuffs(bf, rs, id, now)) };
 };
 export async function dailyStatus(id) {
   const [last, bf, rs] = await kv(['HGET', 'bj:last', id], ...buffReads(id));
@@ -312,41 +326,41 @@ export async function dailyStatus(id) {
 }
 
 // Funny lines for /daily (one picked at random per reply, like /beg). /daily is your pay from a day job, never the casino handing
-// out chips. $X = the amount, {P} = a random other casino player's name in bold (see otherNames).
+// out chips. No amounts in the event lines (the pay envelope total sits at the bottom). {P} = a random other casino player's name in bold (see otherNames).
 export const DAILY_LINES = [
-  '💼 Clocked in. Clocked out. $X richer.',
-  '🧾 Payday! Your boss handed over $X and asked if you\'re "still doing the poker thing."',
-  '☕ Eight hours of meetings that should have been emails: $X.',
-  '🚚 You delivered 40 packages and only lost one. $X earned.',
-  '🍔 Flipped burgers all shift. $X and you smell like fries.',
-  '📊 Made a spreadsheet nobody will read. $X.',
-  '🧹 Mopped the floors, took out the trash, $X in your pocket.',
-  '🚗 Drove rideshare all day. Five stars, $X, zero respect.',
+  '💼 Clocked in. Clocked out.',
+  '🧾 Your boss asked if you\'re "still doing the poker thing."',
+  '☕ Eight hours of meetings that should have been emails.',
+  '🚚 You delivered 40 packages and only lost one.',
+  '🍔 Flipped burgers all shift. You smell like fries.',
+  '📊 Made a spreadsheet nobody will read.',
+  '🧹 Mopped the floors and took out the trash.',
+  '🚗 Drove rideshare all day. Five stars, zero respect.',
   '🪑 You showed up to work, so you get paid. Wild concept.',
-  '🧠 A full day of honest work, about to be lost in one hand: $X.',
-  '🔧 Fixed the printer. Became a legend. $X.',
-  '📞 Said "per my last email" three times today. $X earned.',
-  '🧾 Payday! {P} already asked to borrow $X.',
-  '🚗 You drove {P} to work all week. Gas money: $X.',
-  '💼 Covered {P}\'s shift again. $X, and they owe you one.',
-  '📞 {P} called in sick, so you worked a double. $X.',
-  '🍔 Flipped burgers next to {P} all day. $X and you both smell like fries.',
-  '👀 {P} watched you clock in like it was a magic trick. $X.',
-  '☕ You fetched coffee for {P} all day. $X and zero thanks.',
-  '🧑‍💼 {P} is somehow your manager now. Still got paid $X.',
-  '🤝 {P} tried to split your paycheck "for the group." You kept all $X.',
-  '🪪 {P} borrowed your badge again. You still got your $X.'];
+  '🧠 A full day of honest work, about to be lost in one hand.',
+  '🔧 Fixed the printer. Became a legend.',
+  '📞 Said "per my last email" three times today.',
+  '🧾 {P} already asked to borrow some.',
+  '🚗 You drove {P} to work all week. Gas money.',
+  '💼 Covered {P}\'s shift again. They owe you one.',
+  '📞 {P} called in sick, so you worked a double.',
+  '🍔 Flipped burgers next to {P} all day. You both smell like fries.',
+  '👀 {P} watched you clock in like it was a magic trick.',
+  '☕ You fetched coffee for {P} all day. Zero thanks.',
+  '🧑‍💼 {P} is somehow your manager now. Still got paid.',
+  '🤝 {P} tried to split your paycheck "for the group." You kept it all.',
+  '🪪 {P} borrowed your badge again. You still got paid.'];
 export const WEEKLY_LINES = [
-  '🗓️ Weekly paycheck cleared: $X. Overtime counts.',
-  '💸 Direct deposit hit: $X. Thursday money hits different.',
-  '🏆 Employee of the week bonus: $X.',
-  '📅 Payday Thursday, and the boss paid double: $X.',
-  '🧼 Payday, clean slate, $X to ruin it with before the weekend.',
-  '🎉 Weekend is almost here. Payday: $X.',
-  '🏆 Employee of the week: you. {P} is demanding a recount. $X.',
-  '🗓️ Weekly paycheck: $X. {P} has already planned how you\'ll lose it.',
-  '🎉 Payday before the weekend. {P} is already making plans for your $X.',
-  '💸 Direct deposit hit: $X. {P} is suddenly being very nice to you.'];
+  '🗓️ Weekly paycheck cleared. Overtime counts.',
+  '💸 Direct deposit hit. Thursday money hits different.',
+  '🏆 Employee of the week bonus.',
+  '📅 Payday Thursday, and the boss paid double.',
+  '🧼 Payday, clean slate, a whole weekend to ruin it.',
+  '🎉 Weekend is almost here. Payday.',
+  '🏆 Employee of the week: you. {P} is demanding a recount.',
+  '🗓️ Weekly paycheck. {P} has already planned how you\'ll lose it.',
+  '🎉 Payday before the weekend. {P} is already making plans for your money.',
+  '💸 Direct deposit hit. {P} is suddenly being very nice to you.'];
 /** Extra line when a claim also pays banked (skipped) days. $N = '2 days' / '1 day'. */
 export const BACKPAY_LINES = [
   '📂 HR found your missing timesheets. Back pay for $N.',
@@ -389,22 +403,20 @@ async function daily(i, s) {
   if (r.busy) return quiet('One moment, that claim is already going through.');
   if (r.wait !== undefined) {
     const left = Math.ceil(r.wait / 60e3), hrs = Math.floor(left / 60), mins = left % 60;
-    return quiet(`${lineFor(CLAIMED_LINES, r.others)}\nNext **+${money(r.amt)}** in ${hrs}h ${mins}m.`);
+    return quiet(`${lineFor(CLAIMED_LINES, r.others)}\nNext ${r.payday ? 'payday ' : ''}envelope in ${hrs}h ${mins}m.`);
   }
-  const { amt, bal, base } = r;
-  const line = lineFor(r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others).replace('$X', `**${money(base)}**`);
-  // buffs: one line each, then the total (nothing at all when there are none)
-  const pc = n => `+${Math.round(n * 100)}%`;
-  const buffs = r.buffs.length ? '\n\n' + r.buffs.map(b => `${b.icon} **${b.name}** ${pc(b.pct)} · ${buffLeft(b)}`).join('\n') + `\nBuffs **${pc(r.buffs.pct)}**: ~~${money(base)}~~ → **${money(r.today)}**` : '';
+  // Dec 8 2026 (Renato's order): event line, envelope (+ double/triple time, payday), buffs, back pay, total; balance in the footer
+  const { amt, bal, env } = r;
   const nb = r.bank.length, nd = `${nb} day${nb === 1 ? '' : 's'}`;
-  const dayName = t => new Date(t).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const back = nb ? `\n${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)}` : '';
-  const backRow = nb ? `\n\n🗂️ **Back pay** ${r.bank.map(dayName).join(' + ')} · ${nb > 1 ? `${nb} × ${money(DAILY)} = ` : ''}**${money(r.bankAmt)}**` : '';
   const extra = +bal < DAILY_BROKE ? lineFor(BROKE_LINES, r.others) : +bal > DAILY_RICH ? lineFor(RICH_LINES, r.others) : '';
-  return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0x8ee0b0,
-    title: (r.weekly ? `💼 ${me.name} got the payday paycheck: ${money(amt)}` : `💼 ${me.name} got paid ${money(amt)}`) + (nb ? ` for ${nb + 1} days` : ''),
-    description: `${line}${back}${extra ? '\n' + extra : ''}${buffs}${backRow}\n\n**+${money(amt)}** in chips · Balance **${money(+bal)}**`,
-    footer: { text: `Next +${money(r.next)} after ${DAILY_RESET_UTC}:00 UTC · Miss a day and it waits (up to ${BANK_MAX + 1})` } }] } });
+  const ups = [env.crit ? `${env.critIcon} **${env.crit} ×${env.x}**` : '', r.weekly ? '🧾 **Payday ×2**' : ''].filter(Boolean);
+  const rows = [`${env.icon} **${env.name}** ${money(env.v)}${ups.length ? ` · ${ups.join(' · ')} → **${money(r.base)}**` : ''}`];
+  if (r.buffs.length) rows.push(`🎟️ **Buffs +${Math.round(r.buffs.pct * 100)}%** (${r.buffs.map(b => b.name).join(', ')})`);
+  if (nb) rows.push(`${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)} **+${money(r.bankAmt)}**`);
+  const color = env.k === 'gold' || env.k === 'fat' ? 0xf1c75b : env.crit ? 0xff8a3d : 0x8ee0b0;
+  return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color,
+    description: `${lineFor(r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others)}${extra ? '\n' + extra : ''}\n\n${rows.join('\n')}\n\n### Total +${money(amt)}`,
+    footer: { text: `${me.name} · Balance ${money(+bal)} · Next envelope after ${DAILY_RESET_UTC}:00 UTC · Miss a day and it waits (up to ${BANK_MAX + 1})` } }] } });
 }
 
 // ---------- /chips ----------
@@ -589,7 +601,7 @@ export async function newHand(me, bet, mode = '', side = 0, ex = {}) {
   const bst = !free && !mad ? cap(ex.bst, MAX_SIDE) : 0, tlx = !free && !mad ? cap(ex.tlx, MAX_SIDE) : 0;
   const took = await takeChips(me.id, bet + side + pog + war + match + bst + tlx);
   if (took.short) { const b = took.had;
-    if (b === null) return { err: `You don't have any chips yet. Use **/daily** to get ${money(WEEKLY_CLAIM)} free.` };
+    if (b === null) return { err: `You don't have any chips yet. Use **/daily** to get some free.` };
     return { err: b < 1 ? `You're out of chips 💀 Use **/daily** for more.` : `You only have ${money(b)}. Bet that or less${side ? ' (the side bet counts too)' : ''}.` }; }
   // Free Bet + Madness deal from a six-deck shoe, shuffled every hand (classic stays one deck)
   const g = { id: randomBytes(5).toString('hex'), uid: me.id, name: me.name, bet, step: 0, deck: freshDeck(free || mad ? 6 : 1), dealer: [], hands: [{ cards: [], bet, free: 0 }], active: 0, over: false,

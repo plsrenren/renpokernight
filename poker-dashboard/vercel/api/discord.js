@@ -43,7 +43,7 @@ import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
 import { BUFFS } from './_buffs.js';
-import { WEEKLY_CLAIM, DAILY, BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
+import { BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
 import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
@@ -293,7 +293,7 @@ function earnEmbed() {
   const night = (REWARD_LIST[0] || { items: [] }).items.map(x => `${x.what} **${x.amt}**`).join(' · ');
   return { color: 0xf1c75b, title: '💰 How to earn chips', url: `${SITE}/casino`,
     fields: [
-      { name: '🎁 /daily', value: `$${DAILY} a day, $${WEEKLY_CLAIM} on Thursdays. Poker nights boost it, and Headliner gets +${Math.round(BUFFS.head.pct * 100)}% all week. Missed days wait for you (up to ${BANK_MAX}).` },
+      { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Poker nights boost it, and Headliner gets +${Math.round(BUFFS.head.pct * 100)}% all week. Missed days wait for you (up to ${BANK_MAX}).` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, ${RAKE.loss * 100}% of last week's losses + ${RAKE.volume * 100}% of everything you bet, back` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },
