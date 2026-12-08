@@ -19,6 +19,7 @@
 // Redis: gw:<week> (id -> net on the featured game), gw:n:<week> (id -> hands), gw:pk:<week> (id -> peak net), 30 days; gw:done:<week> (award paid once).
 import { kv, money, weekKey, weekStart, paydayStart, expFirst } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
+import { BUFFS } from './_buffs.js';
 
 export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
 export const PUNCH = { every: 25, max: 4, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
@@ -122,13 +123,16 @@ export async function awardWeek(now = Date.now(), pot = null) {
   const ok = list.filter(r => r.ok).map(r => r.id), broke = (runs || []).filter(id => !ok.includes(id));
   const cmds = [...ok.flatMap(id => [['EVAL', RUN, 1, 'ac:n:' + id], ['SADD', 'ac:dirty', id]]), ...broke.map(id => ['HSET', 'ac:n:' + id, 'gwrun', 0]),
     ['DEL', 'gw:run'], ...(ok.length ? [['SADD', 'gw:run', ...ok]] : [])];
-  if (w) cmds.push(['HINCRBY', 'ac:n:' + w.id, 'gwwin', 1], ['SADD', 'ac:dirty', w.id]);
+  // Headliner buff (Dec 8 2026, Renato's pick): +50% on every /daily claim until next Monday's reset (see _buffs.js)
+  const until = featuredEnds(now);
+  if (w) cmds.push(['HINCRBY', 'ac:n:' + w.id, 'gwwin', 1], ['SADD', 'ac:dirty', w.id],
+    ['SET', 'bf:head', JSON.stringify({ id: w.id, name: w.name, until, week: last, game: GAME_INFO[lastGame].short }), 'PXAT', until]);
   await kv(...cmds);
   const lines = [];
-  if (w) lines.push(`🏆 **Headliner:** <@${w.id}>, peaked at **+${money(w.peak)}** on ${GAME_INFO[lastGame].short} over ${w.hands} hands. New title unlocked.`);
+  if (w) lines.push(`🏆 **Headliner:** <@${w.id}>, peaked at **+${money(w.peak)}** on ${GAME_INFO[lastGame].short} over ${w.hands} hands. New title unlocked, plus ⭐ **Headliner** +${Math.round(BUFFS.head.pct * 100)}% on \`/daily\` all week.`);
   const embed = { color: G.color, title: `⭐ Game of the Week: ${G.name}`, url: `${SITE}/casino#${G.route}`,
     description: `${G.short} hands are twice as likely to drop the jackpot this week.\n`
-      + `Best ${G.short} peak by Monday (${GOTW.minHands}+ hands) wins **Headliner**.`,
+      + `Best ${G.short} peak by Monday (${GOTW.minHands}+ hands) wins **Headliner** and +${Math.round(BUFFS.head.pct * 100)}% on \`/daily\` next week.`,
     fields: [...(pot != null ? [{ name: 'Jackpot now', value: money(pot), inline: true }] : []),
       { name: 'Ends', value: `<t:${Math.floor(featuredEnds(now) / 1000)}:F>`, inline: true },
       { name: 'Play', value: `\`${G.cmd}\` or the site`, inline: true }] };
