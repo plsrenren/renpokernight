@@ -213,8 +213,8 @@ async function act(req, me) {
       await sweepDuels().catch(e => console.error('duel sweep', e)); // refunds rock paper scissors duels stuck for 30+ min
       const r = await claimDaily(who);
       if (r.busy) return out({ busy: true });
-      if (r.wait !== undefined) return out({ err: 'Already claimed today.', daily: { wait: r.wait, amt: r.amt } });
-      return out({ bal: r.bal, got: r.amt, bank: r.bank.length, base: r.base, buffs: buffView(r.buffs), weekly: r.weekly, daily: await dailyStatus(me.id) });
+      if (r.wait !== undefined) return out({ err: 'Already claimed today.', daily: { wait: r.wait, env: true, payday: r.payday, back: 0, bank: 0 } });
+      return out({ bal: r.bal, got: r.amt, env: r.env, bank: r.bank.length, base: r.base, buffs: buffView(r.buffs), weekly: r.weekly, daily: await dailyStatus(me.id) });
     }
     case 'bj': {
       const free = b.mode === 'free', mad = b.mode === 'mad'; // mad = Double Down Madness

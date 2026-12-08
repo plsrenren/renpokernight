@@ -823,9 +823,9 @@ function rewards() {
 }
 function dailyTile() {
   const d = S.me.daily;
-  if (!d.wait) return `<div class="tl" style="border-left-color:var(--up)"><div class="k">Daily chips</div><div style="margin-top:8px"><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Claim ${money(d.amt)}</button></div><div class="s">shared with /daily</div></div>`;
+  if (!d.wait) return `<div class="tl" style="border-left-color:var(--up)"><div class="k">Daily chips</div><div style="margin-top:8px"><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Open envelope</button></div><div class="s">shared with /daily</div></div>`;
   const m = Math.ceil(d.wait / 60e3);
-  return `<div class="tl" style="border-left-color:var(--up)"><div class="k">Daily chips</div><div class="v" style="font-size:34px">${Math.floor(m / 60)}h ${m % 60}m</div><div class="s">until +${money(d.amt)} · resets 16:00 UTC</div></div>`;
+  return `<div class="tl" style="border-left-color:var(--up)"><div class="k">Daily chips</div><div class="v" style="font-size:34px">${Math.floor(m / 60)}h ${m % 60}m</div><div class="s">until your next envelope · resets 16:00 UTC</div></div>`;
 }
 // ---------- quarter lottery panel (data from /api/casino, see api/_lottery.js) ----------
 const WHEEL_COLORS = ['#f1c75b', '#e0507f', '#8f78f0', '#8ee0b0', '#7fb6ff', '#ff9f6b', '#c9a2ff', '#5fd3c6', '#f59bb0', '#b8e986', '#d7d3ef', '#e39a68'];
@@ -1006,20 +1006,22 @@ function lobby() {
       <div><a class="dbtn" href="/api/login">${DISCORD_SVG}Sign in with Discord</a><div class="fine">We only get your Discord name, pfp and ID.</div></div></section>
     ${jackpot()}${lottery()}<div class="cols">${board()}${feed()}</div>`;
   const me = S.me, d = me.daily, b = plateOf(me.id), L = S.lottery, O = S.open || {};
-  const msg = T.got ? `<div class="note ok">+${money(T.got)} added${T.weekly ? ' (payday bonus)' : ''}${T.gotBuff ? ` (buffs +${T.gotBuff}%)` : ''}${T.gotBank ? ` (incl. ${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay)` : ''}. Good luck.</div>` : '';
+  // pay envelope (Dec 8 2026): what you opened, then any double/triple time, payday, buffs and back pay, then the total
+  const E = T.env, envBits = E ? [`${E.icon} ${esc(E.name)} ${money(E.v)}`, E.crit ? `${E.critIcon} ${esc(E.crit.toLowerCase())} ×${E.x}` : '', T.weekly ? 'payday ×2' : '', T.gotBuff ? `buffs +${T.gotBuff}%` : '', T.gotBank ? `${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay` : ''].filter(Boolean) : [];
+  const msg = T.got ? `<div class="note ok">${envBits.length ? envBits.join(' · ') + ' · ' : ''}<b>Total +${money(T.got)}</b>. Good luck.</div>` : '';
   // you
   // buffs from poker nights (api/_buffs.js) make the day job pay more: total + struck-out base, then one chip each (nothing when none)
   const bf = d.buffs && d.buffs.list && d.buffs.list.length ? d.buffs : null;
   const bfLeft = x => x.k === 'rsvp' ? 'until game night' : (n => n <= 1 ? 'last day' : n + ' days left')(Math.ceil((x.until - Date.now()) / 864e5));
   const bfChips = bf ? `<div class="cbf">${bf.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${Math.round(x.pct * 100)}%</small></span>`).join('')}</div>` : '';
-  const today = d.today !== undefined ? d.today : d.amt;
-  const bfLine = bf && d.base && d.base !== today ? `Buffs +${Math.round(bf.pct * 100)}%: <s>${money(d.base)}</s> → ${money(today)}` : '';
+  // the pay envelope is a surprise: no amount until it's opened, only payday / buffs / back pay that will multiply or add to it
+  const bfLine = [d.payday ? 'Payday ×2' : '', bf ? `Buffs +${Math.round(bf.pct * 100)}%` : ''].filter(Boolean).join(' · ');
   // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; pips = days of pay waiting (today + banked)
   const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
   const pips = bank ? `<span class="cpips" aria-label="${bank + 1} of ${max} days waiting">${Array.from({ length: max }, (_, i) => `<i${i <= bank ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
   const bankLine = bank ? `${bank + 1} days of pay waiting${bank + 1 >= max ? ' (max)' : ''}` : '';
-  const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${[bankLine, bfLine].filter(Boolean).join(' · ') || 'Your pay is ready. Same as /daily.'}${pips}</span><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Collect ${money(d.amt)}</button></div>`
-    : `<div class="cday"><span class="t"><b>Day job</b>next pay +${money(d.amt)} · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + bfChips;
+  const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${[bankLine, bfLine].filter(Boolean).join(' · ') || 'Your pay envelope is ready.'}${pips}</span><button class="cbtn up" data-do="daily"${busy ? ' disabled' : ''}>Open envelope${d.back ? ` + ${money(d.back)}` : ''}</button></div>`
+    : `<div class="cday"><span class="t"><b>Day job</b>next ${d.payday ? 'payday ' : ''}envelope · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + bfChips;
   const mineL = L && L.holders.find(x => x.name === me.name && x.in !== false), lotTot = L ? L.total || 0 : 0;
   // rakeback hover (Dec 2026, Renato's ask): what you've bet this week + the 0.25% part + the 10%-of-a-down-week part, adding up to the total (your own numbers, only you see them)
   const vol = +me.vol || 0, rk = +me.rake || 0, rkVol = Math.min(rk, Math.round(vol * 0.25) / 100), rkDown = Math.max(0, Math.round((rk - rkVol) * 100) / 100);   // the two parts add up to the total (only you see yours)
@@ -1458,7 +1460,7 @@ function wire() {
   document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
-    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; T.gotBank = j.bank || 0; load(); });
+    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; T.gotBank = j.bank || 0; load(); });
     if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20), tlx: pref('tlx', 0), bst: pref('bst', 0) }, j => { T.bj = j.hand; });
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });
