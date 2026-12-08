@@ -6,7 +6,7 @@
 //                               Lives here because the Hobby plan allows only 12 functions.
 import { SHEET_URL, MEMBERS_URL, gameRecords, wrapStats, wrapDefault, memberIds } from '../recap-core.js';
 import { draw, wrapCardTree, lotteryCardTree } from './_late.js';
-import { drawOf, board, quarterOf, shownQuarter } from './_lottery.js';
+import { drawOf, board, quarterOf, shownQuarter, frozen } from './_lottery.js';
 import { nightRows } from './_rewards.js';
 import { avatarPng } from './_discord.js';
 import { wheelGif } from './_wheelgif.js';
@@ -27,7 +27,7 @@ export async function render(csv, q, membersCsv = '', getPic = avatarPng) {
 /** The lottery card for quarter q (default this quarter): odds before the draw, the winner once drawn. */
 export async function renderLottery(csv, q, membersCsv = '', getPic = avatarPng) {
   const rows = nightRows(csv), quarter = /^Q[1-4] \d{4}$/.test(q || '') ? q : await shownQuarter(rows).catch(() => quarterOf());
-  const ids = memberIds(membersCsv), b = board(rows, quarter, ids), d = await drawOf(quarter).catch(() => null);
+  const ids = memberIds(membersCsv), d = await drawOf(quarter).catch(() => null), b = frozen(board(rows, quarter, ids), d);
   const people = [...new Set([...b.holders.filter(x => x.in !== false).map(x => x.name), d && d.name])].filter(p => p && ids[p]);
   const pics = Object.fromEntries((await Promise.all(people.map(async p => {
     try { const x = await getPic(ids[p]); return x ? [p, 'data:image/png;base64,' + Buffer.from(x).toString('base64')] : null; } catch (e) { return null; }
@@ -39,7 +39,7 @@ export async function renderLottery(csv, q, membersCsv = '', getPic = avatarPng)
 export async function renderSpin(csv, q, membersCsv = '', getPic = avatarPng) {
   const d = /^Q[1-4] \d{4}$/.test(q || '') ? await drawOf(q).catch(() => null) : null;
   if (!d) return null;
-  const ids = memberIds(membersCsv), b = board(nightRows(csv), q, ids), inDraw = b.holders.filter(x => x.in !== false && x.from);
+  const ids = memberIds(membersCsv), b = frozen(board(nightRows(csv), q, ids), d), inDraw = b.holders.filter(x => x.in !== false && x.from);
   const pics = Object.fromEntries((await Promise.all(inDraw.map(async x => {
     try { const p = await getPic(ids[x.name]); return p ? [x.name, 'data:image/png;base64,' + Buffer.from(p).toString('base64')] : null; } catch (e) { return null; }
   }))).filter(Boolean));

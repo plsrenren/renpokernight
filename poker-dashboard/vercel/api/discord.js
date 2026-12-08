@@ -19,7 +19,7 @@
 //   /roulette               shared roulette table, 30 seconds to bet, then it spins (see _roulette.js)
 //   /baccarat               bet Player, Banker or Tie (see _baccarat.js)
 //   /lottery odds           this quarter's lottery: jackpot, your tickets and everyone's odds (see _lottery.js)
-//   /lottery draw           the host draws last quarter's winner live in the channel (host only)
+//   /lottery draw [early]   the host draws last quarter's winner live in the channel (host only); early:True draws this quarter now
 //   /seats                  random seat order for everyone in on the latest invite (see _seats.js)
 //   /pack /loadout /tip     Study Cards (cosmetics for your player card) and giving chips to someone (see _shop.js)
 // Casino commands only run in #casino and poker commands only in #the-table; elsewhere they point there (_channels.js).
@@ -90,7 +90,8 @@ const COMMANDS = [
   BEG_COMMAND,
   { name: 'lottery', description: 'The quarter lottery', type: 1, options: [
     { type: 1, name: 'odds', description: "The jackpot, your tickets and everyone's odds" },
-    { type: 1, name: 'draw', description: "Draw last quarter's winner, live (host only)" }] },
+    { type: 1, name: 'draw', description: "Draw last quarter's winner, live (host only)", options: [
+      { type: 5, name: 'early', description: "Draw this quarter now, before it's over (later nights won't count)" }] }] },
   { name: 'earn', description: 'Every way to get chips', type: 1 },
   { name: 'jackpot', description: 'How big the casino jackpot is', type: 1 },
   { name: 'house', description: 'Players vs the house this week', type: 1 },
@@ -447,12 +448,13 @@ function lotteryDraw(i, s, waitUntil) {
   const uid = (i.member && i.member.user || i.user || {}).id;
   if (uid !== HOST_ID && uid !== s.ids.Renato) return say('Only the host can run the lottery draw.');
   const rows = nightRows(s.csv);
-  return drawable(rows, s.ids).then(ok => {
+  const early = !!((i.data.options[0].options || []).find(o => o.name === 'early') || {}).value;
+  return drawable(rows, s.ids, new Date(), early).then(ok => {
     if (ok.err) return say(ok.err);
     const q = ok.q, b = lotteryBoard(rows, q, s.ids), jp = '$' + b.jackpot.toLocaleString('en-US');
     const edit = body => fetch(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }) }).catch(() => {});
-    const head = `🎟️ **${q} lottery draw** · ${b.total} tickets in the drum · **${jp}** jackpot`;
+    const head = `🎟️ **${q} lottery draw**${ok.early ? ' (early)' : ''} · ${b.total} tickets in the drum · **${jp}** jackpot`;
     waitUntil((async () => {
       const r = await drawQuarter(s.csv, s.ids, q);
       if (r.err) { await edit({ content: `${head}\n⚠️ ${r.err}` }); return; }
