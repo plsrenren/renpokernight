@@ -8,6 +8,8 @@
 //   Team Spirit   +25%  bet $50+ at the house games in a week the players beat the house, until the next Monday settle (Nov 27 2026, see _team.js)
 //   <Name>'s round +25% someone hit the casino jackpot: everyone else gets it until the daily reset after next (so today's claim if not
 //                       taken yet + tomorrow's), shown as "<winner>'s round" (Dec 3 2026, Renato's pick "flat splash"; a new drop replaces it, never stacks)
+//   Headliner     +50%  won last week's Game of the Week Headliner race: every claim for the next casino week, until the next Monday
+//                       16:00 UTC (7 claims), shown as "⭐ Headliner" (Dec 8 2026, Renato's pick; written by awardWeek in _featured.js)
 // They add up (no cap) and multiply the claim, weekly paycheck included: +35% turns $50 into $67.50.
 // "N days" = until the daily reset (16:00 UTC) N+1 days after the night's date, so a night gives N boosted claims after it.
 // Stored in Redis so a claim never waits on Google:
@@ -15,6 +17,7 @@
 //   bf:rsvp  string JSON { ids: [...], end: ms, at: ms } of the newest invite (written by refreshInvite when the reactions change; expires with it)
 //   bf:team  string JSON { ids: [...], until: ms, net } of last week's winning team (written by teamWeek on Monday when the players won; expires at until)
 //   bf:jp    string JSON { id, name, until, at } of the latest jackpot winner (written by the jackpot Lua in _jackpot.js on a win; expires at until)
+//   bf:head  string JSON { id, name, until, week, game } of last week's Headliner (written by awardWeek on Monday; expires at until)
 // Only players with a Discord ID on the Members tab get the poker ones (same as the name-based chip rewards). Pure functions only.
 
 export const BUFFS = {
@@ -27,10 +30,11 @@ export const BUFFS = {
   full: { name: 'Full House', icon: '♣', pct: 0.15, days: 14 },  // was +25% for 7 days
   team: { name: 'Team Spirit', icon: '♦', pct: 0.25 },           // until the next Monday settle (bf:team)
   jp: { name: 'Jackpot Round', icon: '🍻', pct: 0.25 },           // shown as "<winner>'s round"; everyone but the winner (bf:jp)
+  head: { name: 'Headliner', icon: '⭐', pct: 0.5 },              // last week's Game of the Week winner, for the whole next week (bf:head)
 };
 export const FULL = 8;   // players at one night for Full House
 export const AURA = 4;   // buffs running at once on a claim for the Aura Farmer title (Nov 27 2026)
-const ORDER = ['rsvp', 'show', 'reg', 'back', 'plus', 'full', 'team', 'jp'];
+const ORDER = ['head', 'rsvp', 'show', 'reg', 'back', 'plus', 'full', 'team', 'jp'];
 const DAY = 864e5;
 /** When a buff from the night dated `key` ('YYYY-MM-DD') runs out: the daily reset days+1 after it (7 days unless the buff says otherwise). */
 export const buffEnd = (key, k) => { const [y, m, d] = String(key).split('-').map(Number); return Date.UTC(y, m - 1, d + ((BUFFS[k] && BUFFS[k].days) || 7) + 1, 16); };
@@ -67,16 +71,17 @@ export function buffsFrom(rows, ids = {}, now = Date.now()) {
 /** Redis commands that replace the stored poker buffs with `all` (from buffsFrom). */
 export const saveBuffCmds = all => [['DEL', 'bf'], ...(Object.keys(all).length ? [['HSET', 'bf', ...Object.entries(all).flatMap(([id, b]) => [id, JSON.stringify(b)])]] : [])];
 /** The two reads a claim or a page needs for one player (put them in the same pipeline as everything else). */
-export const buffReads = id => [['HGET', 'bf', id || '-'], ['MGET', 'bf:rsvp', 'bf:team', 'bf:jp']];   // 2nd answer = [rsvp, team, jackpot]
+export const buffReads = id => [['HGET', 'bf', id || '-'], ['MGET', 'bf:rsvp', 'bf:team', 'bf:jp', 'bf:head']];   // 2nd answer = [rsvp, team, jackpot, headliner]
 
 /** Buffs running for one player at time `at`, from the two reads above: [{ k, name, icon, pct, until, why }], plus .pct = the total. */
 export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
-  let b = {}, rs = null, tm = null, jp = null;
-  const [rsRaw, tmRaw, jpRaw] = Array.isArray(rsvpRaw) ? rsvpRaw : [rsvpRaw, null, null];
+  let b = {}, rs = null, tm = null, jp = null, hd = null;
+  const [rsRaw, tmRaw, jpRaw, hdRaw] = Array.isArray(rsvpRaw) ? rsvpRaw : [rsvpRaw, null, null, null];
   try { b = raw ? JSON.parse(raw) : {}; } catch (e) {}
   try { rs = rsRaw ? JSON.parse(rsRaw) : null; } catch (e) {}
   try { tm = tmRaw ? JSON.parse(tmRaw) : null; } catch (e) {}
   try { jp = jpRaw ? JSON.parse(jpRaw) : null; } catch (e) {}
+  try { hd = hdRaw ? JSON.parse(hdRaw) : null; } catch (e) {}
   const list = [];
   const add = (k, until, why, extra) => { if (until > at) list.push({ k, ...BUFFS[k], until, why, ...extra }); };
   if (b.show) add('show', buffEnd(b.show, 'show'), `Played ${nice(b.show)}`);
@@ -87,6 +92,7 @@ export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
   if (tm && id && (tm.ids || []).includes(id)) add('team', tm.until, 'The players beat the house');
   // the jackpot winner's round: everyone except the winner
   if (jp && id && jp.id && jp.id !== id && +jp.until) add('jp', +jp.until, `${jp.name || 'Someone'} hit the jackpot`, { name: `${jp.name || 'Someone'}'s round` });
+  if (hd && id && hd.id === id && +hd.until) add('head', +hd.until, `Won last week's Game of the Week${hd.game ? ` (${hd.game})` : ''}`);
   // RSVP turns into Showed Up: once you have a Showed Up from a night since the invite went out, the RSVP one stops
   const showSince = b.show && Date.UTC(...b.show.split('-').map((v, k) => k === 1 ? v - 1 : +v)) >= (rs ? rs.at : 0) - DAY;
   if (rs && id && (rs.ids || []).includes(id) && !showSince) add('rsvp', rs.end, "RSVP'd to the next game");

@@ -44,7 +44,7 @@ export const REWARD_LIST = [
   ['Daily buffs (more /daily for a while)', [['RSVP (until game night)', pct('rsvp')], ['Showed up (14 days)', pct('show')], ['Regular, last 3 nights (21 days)', pct('reg')],
     ['Comeback Kid, missed 3+ (3 days)', pct('back')], ['Plus One, brought someone new (28 days)', pct('plus')],
     [`Full House, ${FULL}+ players (14 days)`, pct('full')], ['Team Spirit, players beat the house (1 week)', pct('team')],
-    ["Jackpot round, someone else hit the jackpot (to tomorrow's reset)", pct('jp')]]],
+    ["Jackpot round, someone else hit the jackpot (to tomorrow's reset)", pct('jp')], ["Headliner, won the Game of the Week (next week)", pct('head')]]],
 ].map(([group, items]) => ({ group, items: items.map(([what, amt]) => ({ what, amt: typeof amt === 'number' ? '$' + amt.toLocaleString('en-US') : amt })) }));
 const r2 = n => Math.round(n * 100) / 100;
 const money = s => { const n = parseFloat(String(s).replace(/[$,\s]/g, '')); return isNaN(n) ? 0 : n; };
