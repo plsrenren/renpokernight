@@ -366,6 +366,11 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .club .cbfx[open] summary i { transform: rotate(180deg); }
 .club .cbfx .cbf { margin: 8px 0 0; }
 .club .cbf { margin: -8px 16px 14px; display: flex; flex-wrap: wrap; gap: 5px; }
+.club .lkodds { display: flex; height: 20px; margin: 8px 0 0; overflow: hidden; }
+.club .lkodds span { min-width: 0; display: flex; align-items: center; padding: 0 5px; overflow: hidden; }
+.club .lkodds i { font: 600 10px var(--mono); font-style: normal; white-space: nowrap; color: #fff; }
+.club .lkodds .o-thin { background: #5a5390; } .club .lkodds .o-pay { background: #8f78f0; } .club .lkodds .o-fat { background: #e0507f; } .club .lkodds .o-gold { background: #f1c75b; } .club .lkodds .o-gold i { color: #15132a; }
+.club .cbfx .lkn { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
 .club .cday .t s { color: var(--soft); opacity: .7; }
 .club .ckv { padding: 0 16px 10px; }
 .club .ckv > * { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); text-decoration: none; background: none; width: 100%; text-align: left; font-family: var(--body); }
@@ -1029,13 +1034,16 @@ function lobby() {
     ${jackpot()}${lottery()}<div class="cols">${board()}${feed()}</div>`;
   const me = S.me, d = me.daily, b = plateOf(me.id), L = S.lottery, O = S.open || {};
   // pay envelope (Dec 8 2026): what you opened, then any double/triple time, payday, buffs and back pay, then the total
-  const E = T.env, envBits = E ? [`${E.icon} ${esc(E.name)} ${money(E.v)}`, E.crit ? `${E.critIcon} ${esc(E.crit.toLowerCase())} ×${E.x}` : '', T.weekly ? 'payday ×2' : '', T.gotBuff ? `buffs +${T.gotBuff}%` : '', T.gotBank ? `${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay` : ''].filter(Boolean) : [];
+  const E = T.env, envBits = E ? [`${E.icon} ${esc(E.name)} ${money(E.v)}`, E.crit ? `${E.critIcon} ${esc(E.crit.toLowerCase())} ×${E.x}` : '', T.weekly ? 'payday ×2' : '', T.gotLuck ? `luck ${T.gotLuck > 0 ? '+' : ''}${T.gotLuck}` : '', T.gotBank ? `${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay` : ''].filter(Boolean) : [];
   const msg = T.got ? `<div class="note ok"><b>+${money(T.got)}</b>${envBits.length ? ' &nbsp;' + envBits.join(' · ') : ''}</div>` : '';
   // you
-  // buffs from poker nights (api/_buffs.js) make the day job pay more: total + struck-out base, then one chip each (nothing when none)
-  const bf = d.buffs && d.buffs.list && d.buffs.list.length ? d.buffs : null;
+  // luck (Dec 9 2026, api/_luck.js): buffs from poker nights + /beg events + tip karma make a Fat or Golden envelope more likely.
+  // One folded bar: Luck +N, opens to a chip per buff (+N each), any one-off luck, and the envelope odds at that luck.
+  const bf = d.buffs && d.buffs.list && d.buffs.list.length ? d.buffs : null, lk = +d.luck || 0, one = +d.one || 0;
   const bfLeft = x => x.k === 'rsvp' ? 'until game night' : (n => n <= 1 ? 'last day' : n + ' days left')(Math.ceil((x.until - Date.now()) / 864e5));
-  const bfChips = bf ? `<details class="cbfx"><summary><span class="ic">${bf.list.slice(0, 4).map(x => esc(x.icon)).join(' ')}</span><b>${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}</b> +${Math.round(bf.pct * 100)}%<i>▾</i></summary><div class="cbf">${bf.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${Math.round(x.pct * 100)}%</small></span>`).join('')}</div></details>` : '';
+  const sg = n => (n > 0 ? '+' : '') + n, od = d.odds;
+  const oddsBar = od ? `<div class="lkodds" aria-label="Envelope odds">${[['thin', 'Thin'], ['pay', 'Pay'], ['fat', 'Fat'], ['gold', 'Golden']].filter(([k]) => od[k] > 0).map(([k, n]) => `<span class="o-${k}" style="flex:${od[k]}" title="${n} ${Math.round(od[k] * 10) / 10}%"><i>${od[k] >= 15 ? n + ' ' : ''}${Math.round(od[k] * 10) / 10}%</i></span>`).join('')}</div>` : '';
+  const bfChips = bf || one ? `<details class="cbfx"><summary><span class="ic">🎲</span><b>Luck ${sg(lk)}</b>${bf ? `${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}` : ''}<i>▾</i></summary><div class="cbf">${(bf ? bf.list : []).map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('')}${one ? `<span class="bf-chip" title="From /beg or tipping, used up by your next envelope">${one > 0 ? '🍀 GOOD LUCK' : '🐈‍⬛ BAD LUCK'} <small>${sg(one)}</small></span>` : ''}</div>${oddsBar}<p class="lkn">${lk > 0 ? 'Better odds of a Fat or Golden envelope.' : lk < 0 ? 'More Thin envelopes until your luck turns.' : 'Normal envelope odds.'}</p></details>` : '';
   // the pay envelope is a surprise: no amount until it's opened, only payday / buffs / back pay that will multiply or add to it
   // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; the envelope stack shows one envelope per day of pay waiting (today + banked)
   const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
@@ -1480,7 +1488,7 @@ function wire() {
   document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
-    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.weekly = j.weekly; T.gotBuff = j.buffs && j.buffs.pct ? Math.round(j.buffs.pct * 100) : 0; T.gotBank = j.bank || 0; load(); });
+    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.weekly = j.weekly; T.gotLuck = +j.luck || 0; T.gotBank = j.bank || 0; load(); });
     if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20), tlx: pref('tlx', 0), bst: pref('bst', 0) }, j => { T.bj = j.hand; });
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });

@@ -25,7 +25,7 @@ export function infoEmbeds(chan = {}) {
       ].join('\n') },
     { color: 0x3ba55c, title: '💵 Get chips',
       description: [
-        '`/daily` A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Coming to poker nights boosts it.',
+        '`/daily` A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Poker night buffs add luck, which makes a Fat or Golden envelope more likely.',
         '`/earn` every way to get more',
       ].join('\n') },
     { color: 0xe8b44a, title: '🎰 Play',

@@ -270,7 +270,7 @@ function showcase() {
 function mine(P) {
   if (!D.self) return `<div class="lock">🔒 Other players never see anyone's net, bets or rakeback.</div>`;
   const M = D.mine, k = per, net = M.net[k], b = M.buffs;
-  return `<div class="mine"><span class="lb">ONLY YOU SEE THIS</span><span>${esc(P.label)} net <b class="${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${signed(net)}</b></span>${P.vol != null ? `<span>Bet <b>${money(P.vol)}</b></span>` : ''}<span>Rakeback${k === 'wk' ? ' so far' : ''} <b>${money(M.rake[k])}</b></span>${b && b.list.length ? `<span>Buffs <b>${b.list.map(x => esc(x.name) + ' +' + Math.round(x.pct * 100) + '%').join(', ')}</b></span>` : ''}${M.next ? `<span>Next unlock: a secret ${esc(M.next.slot.toLowerCase())} <b>${M.next.have} / ${M.next.need}</b></span>` : ''}</div>`;
+  return `<div class="mine"><span class="lb">ONLY YOU SEE THIS</span><span>${esc(P.label)} net <b class="${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${signed(net)}</b></span>${P.vol != null ? `<span>Bet <b>${money(P.vol)}</b></span>` : ''}<span>Rakeback${k === 'wk' ? ' so far' : ''} <b>${money(M.rake[k])}</b></span>${b && b.list.length ? `<span>Buffs <b>${b.list.map(x => esc(x.name) + ' +' + x.luck).join(', ') + ' luck'}</b></span>` : ''}${M.next ? `<span>Next unlock: a secret ${esc(M.next.slot.toLowerCase())} <b>${M.next.have} / ${M.next.need}</b></span>` : ''}</div>`;
 }
 
 function render() {

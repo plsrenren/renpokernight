@@ -242,7 +242,7 @@ async function answer(i) {
   }
   // chip commands answer from the sheet copy already in memory (names only) instead of waiting on Google: a slow sheet read
   // could push the reply past Discord's 3 seconds after the bet was already taken. The copy refreshes in the background.
-  const CHIP = ['daily', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy'];
+  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy'];
   const chipCmd = CHIP.includes(i.data.name);
   if (chipCmd && (i.data.name === 'daily' || i.data.name === 'duel')) waitUntil(sweepDuels().catch(e => console.error('duel sweep', e))); // refunds stuck duels
   const s = chipCmd ? (cache.recs ? cache : null) : await sheet();
@@ -293,7 +293,7 @@ function earnEmbed() {
   const night = (REWARD_LIST[0] || { items: [] }).items.map(x => `${x.what} **${x.amt}**`).join(' · ');
   return { color: 0xf1c75b, title: '💰 How to earn chips', url: `${SITE}/casino`,
     fields: [
-      { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Poker nights boost it, and Headliner gets +${Math.round(BUFFS.head.pct * 100)}% all week. Missed days wait for you (up to ${BANK_MAX}).` },
+      { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Poker night buffs add luck for better envelopes, and Headliner gets +${BUFFS.head.luck} luck all week. Missed days wait for you (up to ${BANK_MAX}).` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, ${RAKE.loss * 100}% of last week's losses + ${RAKE.volume * 100}% of everything you bet, back` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },

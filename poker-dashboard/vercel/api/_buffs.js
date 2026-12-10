@@ -1,16 +1,17 @@
 // Buffs (Nov 26 2026, Renato's picks): coming to the home poker game makes your /daily pay more for a while.
-//   RSVP          +25%  reacted to the latest /game invite; lasts until game night ends, and turns into Showed Up once you played
-//   Showed Up     +25%  played the last poker night you were at, for 14 days
-//   Regular       +10%  played the last 3 game nights in a row (on top of Showed Up), for 21 days
-//   Comeback Kid  +75%  played after missing 3+ game nights in a row, for 3 days (Nov 27 2026: a welcome-back burst, was 7)
-//   Plus One      +50%  brought a first-timer (their note says "brought by <you>"), for 28 days (the prize buff)
-//   Full House    +15%  played a night with FULL (8)+ players at the table, for 14 days (Nov 27 2026)
-//   Team Spirit   +25%  bet $50+ at the house games in a week the players beat the house, until the next Monday settle (Nov 27 2026, see _team.js)
-//   <Name>'s round +25% someone hit the casino jackpot: everyone else gets it until the daily reset after next (so today's claim if not
+//   RSVP          +3 luck  reacted to the latest /game invite; lasts until game night ends, and turns into Showed Up once you played
+//   Showed Up     +3 luck  played the last poker night you were at, for 14 days
+//   Regular       +1 luck  played the last 3 game nights in a row (on top of Showed Up), for 21 days
+//   Comeback Kid  +5 luck  played after missing 3+ game nights in a row, for 3 days (Nov 27 2026: a welcome-back burst, was 7)
+//   Plus One      +4 luck  brought a first-timer (their note says "brought by <you>"), for 28 days (the prize buff)
+//   Full House    +2 luck  played a night with FULL (8)+ players at the table, for 14 days (Nov 27 2026)
+//   Team Spirit   +3 luck  bet $50+ at the house games in a week the players beat the house, until the next Monday settle (Nov 27 2026, see _team.js)
+//   <Name>'s round +3 luck someone hit the casino jackpot: everyone else gets it until the daily reset after next (so today's claim if not
 //                       taken yet + tomorrow's), shown as "<winner>'s round" (Dec 3 2026, Renato's pick "flat splash"; a new drop replaces it, never stacks)
-//   Headliner     +50%  won last week's Game of the Week Headliner race: every claim for the next casino week, until the next Monday
+//   Headliner     +4 luck  won last week's Game of the Week Headliner race: every claim for the next casino week, until the next Monday
 //                       16:00 UTC (7 claims), shown as "⭐ Headliner" (Dec 8 2026, Renato's pick; written by awardWeek in _featured.js)
-// They add up (no cap) and multiply the claim, weekly paycheck included: +35% turns $50 into $67.50.
+// Dec 9 2026 (Renato): buffs give LUCK points instead of a % (see _luck.js): each running buff adds BUFFS[k].luck to the luck the
+// next pay envelope rolls with. They add up, no cap. (Before: +% multiplied the claim; the comments above still name the old %.)
 // "N days" = until the daily reset (16:00 UTC) N+1 days after the night's date, so a night gives N boosted claims after it.
 // Stored in Redis so a claim never waits on Google:
 //   bf       hash   Discord ID -> JSON { show, reg, back, plus: night date 'YYYY-MM-DD', friend: name } (rewritten by roles.js after every save)
@@ -21,16 +22,16 @@
 // Only players with a Discord ID on the Members tab get the poker ones (same as the name-based chip rewards). Pure functions only.
 
 export const BUFFS = {
-  rsvp: { name: 'RSVP', icon: '✉', pct: 0.25 },
+  rsvp: { name: 'RSVP', icon: '✉', luck: 3 },
   // Nov 27 2026 (Renato): lower % for longer, since game nights are ~20 days apart; same total value as before, but it carries to the next game
-  show: { name: 'Showed Up', icon: '★', pct: 0.25, days: 14 },   // was +50% for 7 days
-  reg: { name: 'Regular', icon: '♠', pct: 0.1, days: 21 },       // was +25% for 7 days
-  back: { name: 'Comeback Kid', icon: '↺', pct: 0.75, days: 3 }, // a short welcome-back burst
-  plus: { name: 'Plus One', icon: '+1', pct: 0.5, days: 28 },    // was +100% for 14 days
-  full: { name: 'Full House', icon: '♣', pct: 0.15, days: 14 },  // was +25% for 7 days
-  team: { name: 'Team Spirit', icon: '♦', pct: 0.25 },           // until the next Monday settle (bf:team)
-  jp: { name: 'Jackpot Round', icon: '🍻', pct: 0.25 },           // shown as "<winner>'s round"; everyone but the winner (bf:jp)
-  head: { name: 'Headliner', icon: '⭐', pct: 0.5 },              // last week's Game of the Week winner, for the whole next week (bf:head)
+  show: { name: 'Showed Up', icon: '★', luck: 3, days: 14 },   // was +50% for 7 days
+  reg: { name: 'Regular', icon: '♠', luck: 1, days: 21 },       // was +25% for 7 days
+  back: { name: 'Comeback Kid', icon: '↺', luck: 5, days: 3 }, // a short welcome-back burst
+  plus: { name: 'Plus One', icon: '+1', luck: 4, days: 28 },    // was +100% for 14 days
+  full: { name: 'Full House', icon: '♣', luck: 2, days: 14 },  // was +25% for 7 days
+  team: { name: 'Team Spirit', icon: '♦', luck: 3 },           // until the next Monday settle (bf:team)
+  jp: { name: 'Jackpot Round', icon: '🍻', luck: 3 },           // shown as "<winner>'s round"; everyone but the winner (bf:jp)
+  head: { name: 'Headliner', icon: '⭐', luck: 4 },              // last week's Game of the Week winner, for the whole next week (bf:head)
 };
 export const FULL = 8;   // players at one night for Full House
 export const AURA = 4;   // buffs running at once on a claim for the Aura Farmer title (Nov 27 2026)
@@ -73,7 +74,7 @@ export const saveBuffCmds = all => [['DEL', 'bf'], ...(Object.keys(all).length ?
 /** The two reads a claim or a page needs for one player (put them in the same pipeline as everything else). */
 export const buffReads = id => [['HGET', 'bf', id || '-'], ['MGET', 'bf:rsvp', 'bf:team', 'bf:jp', 'bf:head']];   // 2nd answer = [rsvp, team, jackpot, headliner]
 
-/** Buffs running for one player at time `at`, from the two reads above: [{ k, name, icon, pct, until, why }], plus .pct = the total. */
+/** Buffs running for one player at time `at`, from the two reads above: [{ k, name, icon, luck, until, why }], plus .luck = the total. */
 export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
   let b = {}, rs = null, tm = null, jp = null, hd = null;
   const [rsRaw, tmRaw, jpRaw, hdRaw] = Array.isArray(rsvpRaw) ? rsvpRaw : [rsvpRaw, null, null, null];
@@ -97,10 +98,8 @@ export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
   const showSince = b.show && Date.UTC(...b.show.split('-').map((v, k) => k === 1 ? v - 1 : +v)) >= (rs ? rs.at : 0) - DAY;
   if (rs && id && (rs.ids || []).includes(id) && !showSince) add('rsvp', rs.end, "RSVP'd to the next game");
   list.sort((x, y) => ORDER.indexOf(x.k) - ORDER.indexOf(y.k));
-  list.pct = Math.round(list.reduce((a, x) => a + x.pct, 0) * 100) / 100;
+  list.luck = list.reduce((a, x) => a + x.luck, 0);
   return list;
 }
-/** A claim of `base` with these buffs. */
-export const boosted = (base, list) => Math.round(base * (1 + ((list && list.pct) || 0)) * 100) / 100;
 /** What the site gets: plain objects (no functions), for the badge card and the casino lobby. */
-export const buffView = list => ({ pct: list.pct || 0, list: list.map(({ k, name, icon, pct, until, why }) => ({ k, name, icon, pct, until, why })) });
+export const buffView = list => ({ luck: list.luck || 0, list: list.map(({ k, name, icon, luck, until, why }) => ({ k, name, icon, luck, until, why })) });
