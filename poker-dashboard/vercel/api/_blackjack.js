@@ -24,7 +24,8 @@ import { randomInt, randomBytes } from 'node:crypto';
 const SITE = 'https://www.thepoker.study';
 import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
-import { buffReads, activeBuffs, boosted, buffView, AURA } from './_buffs.js';
+import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
+import { oddsFor, luckReads, playedSince, snapCmd, diceFor, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
 export const MAX_BET = 2000;
 /** Most hands one deal can be split into (both games). */
 export const MAX_HANDS = 6;
@@ -57,17 +58,20 @@ const DEFAULT_BET = 20, DAY = 24 * 3600e3;
 export const WEEKLY_CLAIM = 100, DAILY = 50, PAYDAY = 4;
 /** Pay envelope (Dec 8 2026, Renato's pick, mockup https://claude.ai/artifact/SkN1JQMm7Kuyzw2mmuoojv): each claim opens a random
  *  envelope (ENVELOPES, chances add up to 1), then may hit double or triple time (CRITS). Payday doubles the roll (in place of the old
- *  flat WEEKLY_CLAIM), buffs multiply what's left. Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50. */
+ *  flat WEEKLY_CLAIM). Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50.
+ *  Luck (Dec 9 2026, _luck.js): the chances below are for luck 0; rollEnvelope(L) uses oddsFor(L) instead (buffs, beg events, tip karma
+ *  and hidden bet luck move Thin into Pay/Fat/Golden). Crits don't change with luck. */
 export const ENVELOPES = [
   { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.50, lo: 35, hi: 49 },
   { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.44, lo: 50, hi: 60 },
   { k: 'fat', name: 'Fat envelope', icon: '💌', p: 0.05, lo: 100, hi: 100 },
   { k: 'gold', name: 'Golden envelope', icon: '🧧', p: 0.01, lo: 250, hi: 250 }];
 export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }];
-/** One roll: { k, name, icon, v (envelope $), x (1/2/3), crit (name or ''), amt (v * x) }. crypto randomInt, in 1/10,000ths. */
-export function rollEnvelope() {
+/** One roll at luck L: { k, name, icon, v (envelope $), x (1/2/3), crit (name or ''), amt (v * x) }. crypto randomInt, in 1/10,000ths. */
+export function rollEnvelope(L = 0) {
   const pick = list => { let u = randomInt(10000) / 10000; for (const e of list) { if (u < e.p) return e; u -= e.p; } return null; };
-  const e = pick(ENVELOPES) || ENVELOPES[0], c = pick(CRITS), v = e.lo + randomInt(e.hi - e.lo + 1), x = c ? c.x : 1;
+  const o = oddsFor(L), envs = ENVELOPES.map(e => ({ ...e, p: o[e.k] / 100 }));
+  const e = pick(envs) || envs[envs.length - 1], c = pick(CRITS), v = e.lo + randomInt(e.hi - e.lo + 1), x = c ? c.x : 1;
   return { k: e.k, name: e.name, icon: e.icon, v, x, crit: c ? c.name : '', critIcon: c ? c.icon : '', amt: v * x };
 }
 /** The daily claim resets once a day at this hour (UTC), instead of 24 hours after your last claim. */
@@ -90,6 +94,7 @@ export const bankedDays = (last, now = Date.now()) => {
 
 export const BLACKJACK_COMMANDS = [
   { name: 'daily', description: 'Open your pay envelope: random chips, doubled on payday (Thursday). Resets 16:00 UTC', type: 1 },
+  { name: 'luck', description: 'Your luck for the next /daily envelope (buffs, /beg events, tips)', type: 1 },
   { name: 'blackjack', description: 'Play a hand of blackjack', type: 1,
     options: [{ type: 4, name: 'bet', description: `How much to bet ($1 to $${MAX_BET}, default $${DEFAULT_BET})`, min_value: 1, max_value: MAX_BET, required: false },
       { type: 4, name: 'buster', description: `Buster side bet: the dealer busts, pays 1:1 up to 1,000:1 by the dealer's cards ($0 to $${MAX_SIDE})`, min_value: 0, max_value: MAX_SIDE, required: false },
@@ -297,32 +302,41 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const now = Date.now();
   // a short lock so two taps (or Discord and the site at once) can't both claim; Discord also reads the player list for the @ lines.
   // Buffs (_buffs.js) come in the same trip: poker night attendance makes the claim pay more.
-  const [last, got, bfRaw, rsRaw, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id), ...(names ? [['HGETALL', 'bj:name']] : []));
+  // Luck (_luck.js) too: one-shot luck waiting, the bet snapshot from the last claim and the bets since (hidden luck).
+  const wk = weekKey(now), prevWk = weekKey(now - 7 * DAY);
+  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
+    ...luckReads(me.id, wk, prevWk), ...(names ? [['HGETALL', 'bj:name']] : []));
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
   if (wait) return { wait, payday: claimAmt(last, now + wait) === WEEKLY_CLAIM, others };
   const buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
   const bank = bankedDays(last, now), bankAmt = bank.length * DAILY;
   if (!got) return { wait: 0, busy: true };
-  const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope();
-  const base = env.amt * (weekly ? 2 : 1), today = boosted(base, buffs), amt = Math.round((today + bankAmt) * 100) / 100;
+  // luck = buffs + one-shots (shown) + hidden dice from bets since the last claim (never shown or mentioned to players)
+  const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
+  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0), L = Math.max(LUCK_MIN, luck + hidden);
+  const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope(L);
+  const base = env.amt * (weekly ? 2 : 1), today = base, amt = Math.round((today + bankAmt) * 100) / 100;
   const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
+    ...(oneShot ? [['HDEL', 'lk', me.id]] : []), snapCmd(me.id, wk, volNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
-  return { amt, today, base, env, buffs, bank, bankAmt, bal: +bal, weekly, others };
+  return { amt, today, base, env, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
 }
 /** What a claim at `at` pays: WEEKLY_CLAIM if it's the first since the last payday (Thursday) reset (or ever), else DAILY. */
 export const claimAmt = (last, at = Date.now()) => !last || +last < paydayStart(at) ? WEEKLY_CLAIM : DAILY;
-/** When the next daily is ready (ms from now, 0 = ready), whether it's payday and the back pay waiting. bf/rs/id = the buffReads() answers, to count buffs in. */
-export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = null) => {
+/** When the next daily is ready (ms from now, 0 = ready), whether it's payday and the back pay waiting. bf/rs/id = the buffReads() answers, to count buffs in;
+ *  one = one-shot luck waiting (HGET lk). luck = what players see (buffs + one-shots), odds = envelope chances at that luck (hidden luck never included). */
+export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = null, one = 0) => {
   // the envelope is a surprise, so there's no amount for today any more: back = flat back pay waiting, payday = the roll will be doubled
   const wait = dailyWait(last, now), payday = claimAmt(last, now + wait) === WEEKLY_CLAIM;
   const bank = wait ? 0 : bankedDays(last, now).length;
-  return { wait, env: true, payday, back: bank * DAILY, bank, bankMax: BANK_MAX, buffs: buffView(activeBuffs(bf, rs, id, now)) };
+  const list = activeBuffs(bf, rs, id, now), luck = shownLuck(list, one);
+  return { wait, env: true, payday, back: bank * DAILY, bank, bankMax: BANK_MAX, buffs: buffView(list), one: +one || 0, luck, odds: oddsFor(luck) };
 };
 export async function dailyStatus(id) {
-  const [last, bf, rs] = await kv(['HGET', 'bj:last', id], ...buffReads(id));
-  return dailyFrom(last, Date.now(), bf, rs, id);
+  const [last, bf, rs, one] = await kv(['HGET', 'bj:last', id], ...buffReads(id), ['HGET', 'lk', id || '-']);
+  return dailyFrom(last, Date.now(), bf, rs, id, one);
 }
 
 // Funny lines for /daily (one picked at random per reply, like /beg). /daily is your pay from a day job, never the casino handing
@@ -411,12 +425,26 @@ async function daily(i, s) {
   const extra = +bal < DAILY_BROKE ? lineFor(BROKE_LINES, r.others) : +bal > DAILY_RICH ? lineFor(RICH_LINES, r.others) : '';
   const ups = [env.crit ? `${env.critIcon} **${env.crit} ×${env.x}**` : '', r.weekly ? '🧾 **Payday ×2**' : ''].filter(Boolean);
   const rows = [`${env.icon} **${env.name}** ${money(env.v)}${ups.length ? ` · ${ups.join(' · ')} → **${money(r.base)}**` : ''}`];
-  if (r.buffs.length) rows.push(`🎟️ **Buffs +${Math.round(r.buffs.pct * 100)}%** (${r.buffs.map(b => b.name).join(', ')})`);
+  // luck players see (buffs + beg events + tip karma); the hidden bet luck is never mentioned
+  const lparts = [...r.buffs.map(b => `${b.name} +${b.luck}`), ...(r.oneShot ? [`${r.oneShot > 0 ? 'good' : 'bad'} luck ${r.oneShot > 0 ? '+' : ''}${r.oneShot}`] : [])];
+  if (r.luck || lparts.length) rows.push(`${r.luck < 0 ? '🐈‍⬛' : '🎲'} **Luck ${r.luck > 0 ? '+' : ''}${r.luck}**${lparts.length ? ` (${lparts.join(', ')})` : ''}`);
   if (nb) rows.push(`${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)} **+${money(r.bankAmt)}**`);
   const color = env.k === 'gold' || env.k === 'fat' ? 0xf1c75b : env.crit ? 0xff8a3d : 0x8ee0b0;
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color,
     description: `${lineFor(r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others)}${extra ? '\n' + extra : ''}\n\n${rows.join('\n')}\n\n### Total +${money(amt)}`,
     footer: { text: `${me.name} · Balance ${money(+bal)} · Next envelope after ${DAILY_RESET_UTC}:00 UTC · Miss a day and it waits (up to ${BANK_MAX + 1})` } }] } });
+}
+
+// ---------- /luck (Dec 9 2026, _luck.js) ----------
+// Only you see it. Shows the luck players can see (buffs + one-shots) and the envelope odds at it; the hidden bet luck is never mentioned.
+async function luckCmd(i, opts, s) {
+  const me = whoIs(i, s), d = await dailyStatus(me.id), L = d.luck, o = d.odds, sg = n => (n > 0 ? '+' : '') + n;
+  const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** +${b.luck} · ${b.why}`);
+  if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
+  const odds = ['thin', 'pay', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
+  return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0, title: `${L < 0 ? '🐈‍⬛' : '🎲'} Your luck: ${sg(L)}`,
+    description: `${rows.length ? rows.join('\n') : 'No luck running right now. Poker night buffs, /beg and tipping can change that.'}\n\n**Next envelope:** ${odds}`,
+    footer: { text: L > 0 ? 'Luck makes a Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
 }
 
 // ---------- /chips ----------
@@ -730,7 +758,7 @@ export async function blackjackButton(i, s) {
 
 /** Slash commands: returns a Response, or null when the command isn't a blackjack one. */
 export async function blackjackCommand(i, opts, s) {
-  const run = { daily, blackjack, freebet, madness, chips }[i.data.name];
+  const run = { daily, luck: luckCmd, blackjack, freebet, madness, chips }[i.data.name];
   if (!run) return null;
   if (!kvUrl() || !kvToken()) return noStorage();
   try { return await run(i, opts, s); }

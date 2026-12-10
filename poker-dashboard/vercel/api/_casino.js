@@ -131,12 +131,12 @@ async function fixNames(names, sn) {
 
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, bfRaw, rsRaw, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ...(me ? [...buffReads(me.id), ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh);
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -153,7 +153,7 @@ async function state(me, sheet) {
   if (!me) return body;
   const mine = board.find(r => r.id === me.id), wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
-  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
+  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // an unfinished hand started on the site comes back after a reload
   const c = {}; for (let k = 0; k < (cur || []).length; k += 2) c[cur[k]] = cur[k + 1];
@@ -214,7 +214,7 @@ async function act(req, me) {
       const r = await claimDaily(who);
       if (r.busy) return out({ busy: true });
       if (r.wait !== undefined) return out({ err: 'Already claimed today.', daily: { wait: r.wait, env: true, payday: r.payday, back: 0, bank: 0 } });
-      return out({ bal: r.bal, got: r.amt, env: r.env, bank: r.bank.length, base: r.base, buffs: buffView(r.buffs), weekly: r.weekly, daily: await dailyStatus(me.id) });
+      return out({ bal: r.bal, got: r.amt, env: r.env, bank: r.bank.length, base: r.base, buffs: buffView(r.buffs), luck: r.luck, weekly: r.weekly, daily: await dailyStatus(me.id) });
     }
     case 'bj': {
       const free = b.mode === 'free', mad = b.mode === 'mad'; // mad = Double Down Madness

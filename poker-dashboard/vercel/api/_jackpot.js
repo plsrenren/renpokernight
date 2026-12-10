@@ -95,7 +95,7 @@ export function jackpotEmbed(v) {
 const winEmbed = w => ({ color: 0xf1c75b, title: `💥 JACKPOT! ${w.name} wins ${usd(w.net)}`, url: `${SITE}/casino`,
   description: `<@${w.id}> lost a ${String(w.why).replace('mystery drop · ', '')} hand and hit the mystery drop. **${usd(w.net)}** is already in their balance.`,
   thumbnail: { url: `${SITE}/api/avatar?id=${w.id}` },
-  fields: [{ name: `🍻 ${w.name}'s round`, value: `Everyone else gets **+${Math.round(BUFFS.jp.pct * 100)}%** on /daily until tomorrow's reset.` }],
+  fields: [{ name: `🍻 ${w.name}'s round`, value: `Everyone else gets **+${BUFFS.jp.luck} luck** on /daily until tomorrow's reset.` }],
   footer: { text: `Next pot starts at ${money(JP.seed)} · must drop by ${money(JP.cap)} · /jackpot` } });
 
 /** Posts any new jackpot wins in #casino.

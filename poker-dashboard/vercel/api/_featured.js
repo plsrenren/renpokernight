@@ -129,10 +129,10 @@ export async function awardWeek(now = Date.now(), pot = null) {
     ['SET', 'bf:head', JSON.stringify({ id: w.id, name: w.name, until, week: last, game: GAME_INFO[lastGame].short }), 'PXAT', until]);
   await kv(...cmds);
   const lines = [];
-  if (w) lines.push(`🏆 **Headliner:** <@${w.id}>, peaked at **+${money(w.peak)}** on ${GAME_INFO[lastGame].short} over ${w.hands} hands. New title unlocked, plus ⭐ **Headliner** +${Math.round(BUFFS.head.pct * 100)}% on \`/daily\` all week.`);
+  if (w) lines.push(`🏆 **Headliner:** <@${w.id}>, peaked at **+${money(w.peak)}** on ${GAME_INFO[lastGame].short} over ${w.hands} hands. New title unlocked, plus ⭐ **Headliner** +${BUFFS.head.luck} luck on \`/daily\` all week.`);
   const embed = { color: G.color, title: `⭐ Game of the Week: ${G.name}`, url: `${SITE}/casino#${G.route}`,
     description: `${G.short} hands are twice as likely to drop the jackpot this week.\n`
-      + `Best ${G.short} peak by Monday (${GOTW.minHands}+ hands) wins **Headliner** and +${Math.round(BUFFS.head.pct * 100)}% on \`/daily\` next week.`,
+      + `Best ${G.short} peak by Monday (${GOTW.minHands}+ hands) wins **Headliner** and +${BUFFS.head.luck} luck on \`/daily\` next week.`,
     fields: [...(pot != null ? [{ name: 'Jackpot now', value: money(pot), inline: true }] : []),
       { name: 'Ends', value: `<t:${Math.floor(featuredEnds(now) / 1000)}:F>`, inline: true },
       { name: 'Play', value: `\`${G.cmd}\` or the site`, inline: true }] };

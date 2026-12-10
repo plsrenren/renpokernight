@@ -67,9 +67,10 @@ function signedOut(msg) {
   host.innerHTML = `<a class="sb-out" href="/api/login?to=${page()}" title="Sign in with Discord">${DC}<span>SIGN IN</span></a>${msg ? `<div class="sb-msg" role="status">${esc(msg)}</div>` : ''}`;
 }
 
-/** /daily buffs from poker nights (api/_buffs.js): a full-width row with the total + one chip each; nothing when there are none. */
-const buffChips = b => b.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${Math.round(x.pct * 100)}%</small></span>`).join('');
-const buffRow = b => b && b.list && b.list.length ? `<div class="w"><span>BUFFS</span><strong class="g">+${Math.round(b.pct * 100)}% <small>on dailies</small></strong><em class="bf-chips">${buffChips(b)}</em></div>` : '';
+/** /daily buffs from poker nights (api/_buffs.js): a full-width row with the total luck + one chip each; nothing when there are none. */
+const buffChips = b => b.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('');
+// Dec 9 2026: buffs give luck points (better /daily envelopes, api/_luck.js) instead of a %
+const buffRow = b => b && b.list && b.list.length ? `<div class="w"><span>BUFFS</span><strong class="g">🎲 +${b.luck} <small>luck on dailies</small></strong><em class="bf-chips">${buffChips(b)}</em></div>` : '';
 window.SBbuffChips = buffChips;   // the casino lobby draws the same chips
 function plate(m, L, bits) {
   const b = bits(L, m.eq || {}), t = L.itemFor((m.eq || {})['Title']);

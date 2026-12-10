@@ -13,9 +13,10 @@
 // or the site picks it back up); once its sh:pk key runs out, whatever was still face down simply shows up.
 // Chips come off with one storage script (DEBIT) so two taps can never spend chips you don't have.
 import { randomBytes, randomInt } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, nameCmd } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, nameCmd, lastReset } from './_blackjack.js';
 import { ITEMS, BY_ID, PRICE, REFUND, ODDS, TIERS, SLOT_NAMES, PACKS, rollPack, itemFor, tierRank, championsFrom, RETIRED } from '../loot.js';
 import { earnedIds } from './_accolades.js';
+import { tipKarma, karmaNote } from './_luck.js';
 
 const SITE = 'https://www.thepoker.study';
 const MAX_TIP = 100000;
@@ -277,6 +278,9 @@ export async function shopCommand(i, opts, s) {
     if (r.busy) return quiet('Hang on, your last move is still going through.');
     if (r.err) return quiet(r.err);
     const note = opts.note && String(opts.note.value).trim().replace(/[\r\n]+/g, ' ').slice(0, 120);
+    // tip karma (_luck.js): a $10+ tip can earn +1 luck on the next /daily (one roll a day, not for tipping straight back), told privately
+    const now = Date.now(), k = await tipKarma(kv, me.id, id, amount, lastReset(now), lastReset(now) + 864e5).catch(() => ({ luck: 0 }));
+    if (k.luck) karmaNote(i, '😇 **Good karma!** That tip earned you **+1 luck** on your next /daily.');
     return json({ type: 4, data: { content: `💸 **${me.name}** tipped <@${id}> **${money(amount)}**${note ? `\n> ${note.replace(/[<@>*_~`|]/g, '')}` : ''}`, allowed_mentions: { users: [id] } } });
   } catch (e) { console.error('shop', e); return quiet("Couldn't reach the chip storage just now. Try again in a moment."); }
 }

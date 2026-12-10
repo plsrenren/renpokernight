@@ -12,6 +12,8 @@
 // bg:a:<ask id> (an ask, JSON, a day), bg:open:<id> (their open ask id, 10 min), bg:lock:<id> (double taps), bg:done:<ask id>.
 import { randomBytes, randomInt } from 'node:crypto';
 import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, lastReset, weekKey, nameCmd, otherNames, otherPlayers } from './_blackjack.js';
+import { buffReads, activeBuffs } from './_buffs.js';
+import { begEvent, addLuckCmd, shownLuck, tipKarma, karmaNote, NAH_BAD, BEG_LUCK_MAX } from './_luck.js';
 
 export const BEG = { cooldown: 3600e3, perDay: 3, under: 250, def: 10, max: 100, answer: 600e3, pairPerDay: 3 };
 const DAY = 86400e3, KEEP_WEEKS = 120 * 86400;
@@ -76,14 +78,22 @@ const NAH = ['🙅 {G} looked {B} dead in the eye and said no.', '🚪 {G} prete
 // ---------- the house beg ----------
 const pick = a => a[randomInt(0, a.length)];
 const between = (lo, hi) => randomInt(lo, hi + 1);
-/** One roll: { kind, amt } (amt is what the beggar gets, negative for the pickpocket). Odds in percent: 50 nothing,
- *  33 $1-5, 12 $6-12, 3 $20, 1 $50, 1 pickpocket $1-5 (half of those a player takes it: thief = 1, see begHouse). Average about $3. */
-export function roll(r = randomInt(0, 100), coin = randomInt(0, 2)) {
-  if (r < 50) return { kind: 'nothing', amt: 0 };
-  if (r < 83) return { kind: 'crumbs', amt: between(1, 5) };
-  if (r < 95) return { kind: 'crumbs', amt: between(6, 12) };
-  if (r < 98) return { kind: 'regular', amt: 20 };
-  if (r < 99) return { kind: 'whale', amt: 50 };
+/** Odds in percent at luck L (Dec 9 2026, _luck.js; read up to BEG_LUCK_MAX): each point = nothing -3, $6-12 +2, $20 +1; 5+ = no pickpocket.
+ *  Bad luck works the other way. Luck 0 = 50 nothing, 33 $1-5, 12 $6-12, 3 $20, 1 $50, 1 pickpocket. */
+export function begOdds(L = 0) {
+  L = Math.max(-3, Math.min(BEG_LUCK_MAX, Math.round(+L || 0)));
+  if (L >= 0) return { no: 50 - 3 * L, s: 33 + (L >= 5 ? 1 : 0), m: 12 + 2 * L, b: 3 + L, w: 1, pk: L >= 5 ? 0 : 1 };
+  const n = -L; return { no: 50 + 2 * n, s: 33, m: 12 - 2 * n, b: 3 - n, w: 1, pk: 1 + n };
+}
+/** One roll: { kind, amt } (amt is what the beggar gets, negative for the pickpocket). Odds from begOdds(L) (luck 0: 50 nothing,
+ *  33 $1-5, 12 $6-12, 3 $20, 1 $50, 1 pickpocket $1-5; half of the pickpockets a player takes it: thief = 1, see begHouse). Average about $3 at luck 0. */
+export function roll(r = randomInt(0, 100), coin = randomInt(0, 2), L = 0) {
+  const o = begOdds(L);
+  if ((r -= o.no) < 0) return { kind: 'nothing', amt: 0 };
+  if ((r -= o.s) < 0) return { kind: 'crumbs', amt: between(1, 5) };
+  if ((r -= o.m) < 0) return { kind: 'crumbs', amt: between(6, 12) };
+  if ((r -= o.b) < 0) return { kind: 'regular', amt: 20 };
+  if ((r -= o.w) < 0) return { kind: 'whale', amt: 50 };
   return { kind: 'pickpocket', amt: -between(1, 5), ...(coin ? { thief: 1 } : {}) };
 }
 /** fills {P}/{P1..3} with random other players' names (bold); null when there aren't enough players for that line */
@@ -107,13 +117,17 @@ export async function begHouse(me, s, now = Date.now()) {
   if (!(await lock(me.id))) return quiet('Hang on, your last beg is still going through.');
   try {
     const day = lastReset(now), nKey = 'bg:n:' + day;
-    const [bal, last, n, names] = await kv(['HGET', 'bj:bal', me.id], ['HGET', 'bg:last', me.id], ['HGET', nKey, me.id], ['HGETALL', 'bj:name']);
+    const [bal, last, n, names, bfRaw, rsRaw, one] = await kv(['HGET', 'bj:bal', me.id], ['HGET', 'bg:last', me.id], ['HGET', nKey, me.id], ['HGETALL', 'bj:name'],
+      ...buffReads(me.id), ['HGET', 'lk', me.id]);   // luck (buffs + one-shots) moves the odds (_luck.js)
     const b = +bal || 0;
     if (b >= BEG.under) return quiet(`🧐 You have **${money(b)}**. The house doesn't hand out chips to people in a nicer coat than the dealer. (Begging works under ${money(BEG.under)}.)`);
     if ((+n || 0) >= BEG.perDay) return quiet(`⏳ You've begged ${BEG.perDay} times today. The house opens its heart again ${rel(day + DAY)}.`);
     const wait = (+last || 0) + BEG.cooldown - now;
     if (wait > 0) return quiet(`⏳ The dealer still remembers your face. Try again ${rel(now + wait)}. (${BEG.perDay} begs a day, resets with /daily.)`);
-    let r = roll();
+    const luck = shownLuck(activeBuffs(bfRaw, rsRaw, me.id, now), one);
+    let r = roll(randomInt(0, 100), randomInt(0, 2), luck);
+    // a good or bad luck event (~18% of begs): one-shot luck on the next /daily envelope
+    const ev = begEvent(), evLine = ev ? `\n${ev.luck > 0 ? '🍀' : '🐈‍⬛'} **${ev.name}!** ${ev.line} **${ev.luck > 0 ? '+' : ''}${ev.luck} luck** on your next /daily.` : '';
     if (r.kind === 'pickpocket' && b < -r.amt) r = { kind: 'nothing', amt: 0 }; // nothing to steal
     const players = otherPlayers(names, me.id, s), others = [...new Set(players.map(p => p.name))];
     // the player pickpocket: a random other casino player gets the chips (no players yet = the house takes them as before)
@@ -125,16 +139,17 @@ export async function begHouse(me, s, now = Date.now()) {
     else line = pick(r.kind === 'crumbs' ? CRUMBS : r.kind === 'regular' ? REGULAR : r.kind === 'whale' ? WHALE : PICKPOCKET).replace('$X', amtTxt);
     const cmds = [['HSET', 'bg:last', me.id, now], ['HINCRBY', nKey, me.id, 1], ['EXPIRE', nKey, 2 * 86400], nameCmd(me),
       ...stat(me.id, 'beg'), ['HSET', 'ac:n:' + me.id, 'beglast', now],
-      ...(r.kind === 'nothing' ? stat(me.id, 'begzero') : r.kind === 'whale' ? stat(me.id, 'begwhale') : r.kind === 'pickpocket' ? stat(me.id, 'begpick') : [])];
+      ...(r.kind === 'nothing' ? stat(me.id, 'begzero') : r.kind === 'whale' ? stat(me.id, 'begwhale') : r.kind === 'pickpocket' ? stat(me.id, 'begpick') : []),
+      ...(ev ? [addLuckCmd(me.id, ev.luck)] : [])];
     if (thief) cmds.push(['HINCRBYFLOAT', 'bj:bal', me.id, r.amt], ['HINCRBYFLOAT', 'bj:bal', thief.id, -r.amt],   // chips move player to player, house books untouched
       ...feedCmds(me, 'beg', r.amt), ...feedCmds({ id: thief.id, name: thief.name.replace(/\\(.)/g, '$1') }, 'pickpocket', -r.amt));
     else if (r.amt) cmds.push(['HINCRBYFLOAT', 'bj:bal', me.id, r.amt], ...bookCmds('beg', -r.amt), ...feedCmds(me, 'beg', r.amt));
     await kv(...cmds);
     const left = BEG.perDay - (+n || 0) - 1;
     const foot = r.amt ? `\n-# You have ${money(Math.round((b + r.amt) * 100) / 100)} now · ${left ? `${left} beg${left === 1 ? '' : 's'} left today` : 'no begs left today'}` : '';
-    if (r.kind === 'whale') return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, title: '🐋 A whale tossed you a chip', description: line,
+    if (r.kind === 'whale') return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, title: '🐋 A whale tossed you a chip', description: line + evLine,
       footer: { text: `${me.name} has ${money(b + r.amt)} now · next beg in 1h` } }] } });
-    return json({ type: 4, data: { content: `**${me.name}** begged the house.\n${line}${foot}`, allowed_mentions: { parse: [] } } });
+    return json({ type: 4, data: { content: `**${me.name}** begged the house.\n${line}${evLine}${foot}`, allowed_mentions: { parse: [] } } });
   } finally { await unlock(me.id); }
 }
 
@@ -208,13 +223,20 @@ export async function begButton(i, s, now = Date.now()) {
   const release = () => kv(['DEL', 'bg:done:' + a.id]).catch(() => {});
   try {
     if (now - a.at > BEG.answer) return await finish(`⌛ ${G} left **${a.from.name}** on read.`, 'late', stat(a.from.id, 'begread'));
-    if (act === 'no') return await finish(pick(NAH).replace('{G}', G).replace('{B}', `**${a.from.name}**`), 'no', stat(me.id, 'begnah'));
+    if (act === 'no') {   // bad karma (_luck.js): NAH_BAD% chance of -1 luck on their next /daily, told only to them
+      const bad = randomInt(0, 100) < NAH_BAD;
+      const res = await finish(pick(NAH).replace('{G}', G).replace('{B}', `**${a.from.name}**`), 'no', [...stat(me.id, 'begnah'), ...(bad ? [addLuckCmd(me.id, -1)] : [])]);
+      if (bad) karmaNote(i, '😈 **Bad karma!** Leaving them hanging cost you **1 luck** on your next /daily.');
+      return res;
+    }
     if (act === 'give' || act === 'toss') {
       const amt = act === 'toss' ? 1 : a.amt;
       const [r] = await kv(['EVAL', MOVE, 1, 'bj:bal', a.to.id, a.from.id, amt]);
       if (String(r[0]) === '-1') { await release(); return quiet(`You only have ${money(+r[1])}.`); }
       const feed = [...feedCmds(me, 'tip to ' + a.from.name, -amt), ...feedCmds(a.from, 'tip from ' + a.to.name, amt), ...stat(a.from.id, 'begin', amt),
         ...(act === 'give' ? stat(me.id, 'begave') : [])];
+      if (act === 'give') { const k = await tipKarma(kv, me.id, a.from.id, amt, lastReset(now), lastReset(now) + DAY).catch(() => ({ luck: 0 }));
+        if (k.luck) karmaNote(i, '😇 **Good karma!** Giving earned you **+1 luck** on your next /daily.'); }
       return await finish(act === 'toss' ? `🪙 ${G} flicked a single **$1** chip at ${B}. Brutal.` : `💸 ${G} came through. ${B} got **${money(amt)}**. Say thank you.`, act, feed);
     }
     if (act === 'gamble') {
