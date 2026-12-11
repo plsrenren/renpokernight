@@ -332,6 +332,12 @@ export const ACC = [
   { k: 'kingmaker', slot: 'Title', name: 'Kingmaker', why: '$500 won riding', need: 'win $500 in total from rides' },
   { k: 'coattails', slot: 'Title', name: 'Coattails', why: 'Rode a 10-win streak', need: 'ride someone through 10 wins in a row' },
   { k: 'hypeman', slot: 'Title', name: 'Hype Man', why: '5 riding you at once', need: 'have 5 people riding you at once' },
+  // Fading (Dec 11 2026, Renato's picks; ac:n fades, fadewon, jinx, snake, bear)
+  { k: 'hater', slot: 'Title', name: 'Hater', why: 'Faded 25 sessions', need: 'fade 25 sessions' },
+  { k: 'bigshort', slot: 'Title', name: 'The Big Short', why: '$500 won fading', need: 'win $500 in total from fades' },
+  { k: 'jinx', slot: 'Title', name: 'Jinx', why: 'Faded a 10-loss skid', need: 'fade someone through 10 losses in a row' },
+  { k: 'snake', slot: 'Title', name: 'Snake', why: 'Faded who you backed', need: 'fade someone you backed earlier that day' },
+  { k: 'bearmarket', slot: 'Title', name: 'Bear Market', why: '3 fading one player', need: 'be one of 3 people fading the same player at once' },
 ];
 // the earned bars' Discord looks sit in LOOK.bar like the pack bars (key acc-<k>)
 for (const a of ACC) if (a.look) LOOK.bar['acc-' + a.k] = a.look;
