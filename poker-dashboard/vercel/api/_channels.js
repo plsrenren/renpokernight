@@ -6,7 +6,7 @@
 const API = 'https://discord.com/api/v10';
 export const HOME = {
   casino: { label: 'casino', test: n => /casino/i.test(n),
-    commands: ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'duel', 'uth', 'roulette', 'baccarat', 'lottery', 'pack', 'loadout', 'tip', 'jackpot', 'beg', 'live', 'house', 'trophy'] },
+    commands: ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'duel', 'uth', 'roulette', 'baccarat', 'lottery', 'pack', 'loadout', 'tip', 'jackpot', 'beg', 'live', 'house', 'trophy', 'board'] },
   table: { label: 'the-table', test: n => /table/i.test(n),
     commands: ['player', 'standings', 'recap', 'h2h', 'hall', 'wrap', 'game', 'tourney', 'cash', 'seats', 'roles'] },
 };

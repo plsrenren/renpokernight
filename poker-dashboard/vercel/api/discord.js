@@ -52,7 +52,8 @@ import { board as lotteryBoard, quarterOf, shownQuarter, drawable, drawQuarter, 
 import { nightRows } from './_rewards.js';
 import { INFO_COMMAND, postInfo } from './_info.js';
 import { LIVE_COMMAND, liveCommand } from './_live.js';
-import { rideButton } from './_ride.js';   // also sets kvHooks.onRide / onStreak (Back them rides + heater posts)
+import { rideButton } from './_ride.js';
+import { BOARD_COMMAND, boardCommand } from './_board.js';   // also sets kvHooks.onRide / onStreak (Back them rides + heater posts)
 import { SHEET_URL, MEMBERS_URL, gameRecords, findPlayer, latestQuarter, memberIds, toNights, hallOfFame, usd, wrapDefault, quartersWithGames } from '../recap-core.js';
 
 const SITE = 'https://www.thepoker.study';
@@ -67,6 +68,7 @@ const COMMANDS = [
     options: [PLAYER('name', 'Player name (leave empty for your own)'), { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
       { type: 3, name: 'period', description: 'This year (default), this quarter, this week, or last week', required: false,
         choices: [{ name: 'This year', value: 'y' }, { name: 'This quarter', value: 'q' }, { name: 'This week', value: 'wk' }, { name: 'Last week', value: 'lw' }] }] },
+  BOARD_COMMAND,
   { name: 'standings', description: "The Study's leaderboard", type: 1, options: [{ ...SEASON, description: 'This quarter (default) or the whole year' }] },
   { name: 'recap', description: 'Show the recap card for the latest night', type: 1,
     options: [{ type: 3, name: 'night', description: 'Pick an older night', autocomplete: true, required: false }] },
@@ -246,7 +248,7 @@ async function answer(i) {
   }
   // chip commands answer from the sheet copy already in memory (names only) instead of waiting on Google: a slow sheet read
   // could push the reply past Discord's 3 seconds after the bet was already taken. The copy refreshes in the background.
-  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy'];
+  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy', 'board'];
   const chipCmd = CHIP.includes(i.data.name);
   if (chipCmd && (i.data.name === 'daily' || i.data.name === 'duel')) waitUntil(sweepDuels().catch(e => console.error('duel sweep', e))); // refunds stuck duels
   const s = chipCmd ? (cache.recs ? cache : null) : await sheet();
@@ -271,6 +273,11 @@ async function answer(i) {
     catch (e) { console.error('jackpot', e); return say("Couldn't reach the chip storage just now."); }
   }
   if (i.data.name === 'trophy') return trophy(i, opts, s);
+  if (i.data.name === 'board') { // The Board (see _board.js): the market, or one player's stock
+    const me = (i.member && i.member.user || i.user || {}).id, nm = opts.name && String(opts.name.value).trim();
+    try { return json({ type: 4, data: await boardCommand(opts.user ? { id: opts.user.value } : nm ? { name: nm } : null, me) }); }
+    catch (e) { console.error('board', e); return say("Couldn't reach the chip storage just now."); }
+  }
   if (i.data.name === 'house') { // public since Nov 27 2026: players vs the house this week (see _team.js), #casino only
     try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [await houseEmbed()] } }); }
     catch (e) { console.error('house', e); return say("Couldn't reach the chip storage just now."); }
