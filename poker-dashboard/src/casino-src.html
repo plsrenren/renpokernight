@@ -890,7 +890,7 @@ function ridePicker() {
   const R = S.rides || { amts: [10, 25, 50, 100] }, d = document.createElement('div'), nm = esc(rpick.name), f = !!rpick.fade, fee = Math.round((1 - (R.fee || .05)) * 100);
   d.className = 'rpick' + (f ? ' fade' : '');
   d.innerHTML = `<div class="bx" role="dialog" aria-label="${f ? 'Fade' : 'Back'} ${nm}"><div class="sd"><button data-rside="b" class="${f ? '' : 'on'}">BACK</button><button data-rside="f" class="${f ? 'on f' : ''}">FADE</button></div>
-    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. Winning hands pay ${fee}%. Nobody sees you fading.`
+    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. Winning hands pay ${fee}%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. ${nm} gets 5% of what you win.`}</p>
     <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
     ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25)</button>` : ''}

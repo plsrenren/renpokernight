@@ -658,7 +658,7 @@ function rideBox(p) {
   if (!p) return;
   const d = document.createElement('div'), nm = esc(p.name), f = !!p.fade; d.className = 'rpick' + (f ? ' fade' : '');
   d.innerHTML = `<div class="bx" role="dialog" aria-label="${f ? 'Fade' : 'Back'} ${nm}"><div class="sd"><button data-lside="b" class="${f ? '' : 'on'}">BACK</button><button data-lside="f" class="${f ? 'on f' : ''}">FADE</button></div>
-    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or 40 hands. Winning hands pay 95%. Nobody sees you fading.`
+    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or 40 hands. Winning hands pay 95%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until they stop for 10 minutes or 40 hands. ${nm} gets 5% of what you win.`} Your rides show in the casino lobby.</p>
     <div class="am">${[10, 25, 50, 100].map(a => `<button data-lamt="${a}"${p.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
     ${f ? '' : `<button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride ($25, once a week)</button>`}
