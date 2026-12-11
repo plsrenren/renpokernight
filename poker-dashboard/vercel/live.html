@@ -293,6 +293,12 @@ html button.chip, html button.bspot { border-radius: 50%; } /* lateshow.css squa
 .rpick .fr { width: 100%; margin-top: 8px; font: 400 18px var(--title); letter-spacing: .08em; padding: 9px 0 7px; border: 2px dashed var(--pink); background: #33193a; color: var(--pink); cursor: pointer; }
 .rpick .x { width: 100%; margin-top: 8px; background: none; border: 1px solid #3a3566; color: #a49fd0; font: 400 15px var(--title); letter-spacing: .08em; padding: 6px 0 4px; cursor: pointer; }
 .rpick .er { font-size: 13px; margin-top: 8px; line-height: 1.45; }
+.rpick .sd { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 10px; border: 1px solid #3a3566; }
+.rpick .sd button { font: 400 17px var(--title); letter-spacing: .08em; padding: 7px 0 5px; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.rpick .sd button.on { background: var(--gold); color: #1a1530; }
+.rpick .sd button.on.f { background: var(--pink); }
+.rpick.fade .bx { border-color: var(--pink); }
+.rpick.fade .am button:hover { border-color: var(--pink); }
 </style>
 <link rel="stylesheet" href="/badge.css">
 <link rel="stylesheet" href="/lateshow.css">
@@ -650,20 +656,23 @@ const rideOn = new Set();
 function rideBox(p) {
   document.querySelector('.rpick')?.remove();
   if (!p) return;
-  const d = document.createElement('div'); d.className = 'rpick';
-  d.innerHTML = `<div class="bx" role="dialog" aria-label="Back ${esc(p.name)}"><h3>Back ${esc(p.name)}</h3><p>You ride a tenth of it on each of ${esc(p.name)}'s hands, with the same result as their main bet, until they stop for 10 minutes or 40 hands. ${esc(p.name)} gets 5% of what you win. Your rides show in the casino lobby.</p>
+  const d = document.createElement('div'), nm = esc(p.name), f = !!p.fade; d.className = 'rpick' + (f ? ' fade' : '');
+  d.innerHTML = `<div class="bx" role="dialog" aria-label="${f ? 'Fade' : 'Back'} ${nm}"><div class="sd"><button data-lside="b" class="${f ? '' : 'on'}">BACK</button><button data-lside="f" class="${f ? 'on f' : ''}">FADE</button></div>
+    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or 40 hands. Winning hands pay 95%. Nobody sees you fading.`
+      : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until they stop for 10 minutes or 40 hands. ${nm} gets 5% of what you win.`} Your rides show in the casino lobby.</p>
     <div class="am">${[10, 25, 50, 100].map(a => `<button data-lamt="${a}"${p.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    <button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride ($25, once a week)</button>
+    ${f ? '' : `<button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride ($25, once a week)</button>`}
     ${p.msg ? `<div class="er" style="color:${p.ok ? 'var(--up)' : 'var(--down, #f59bb0)'}">${esc(p.msg)}</div>` : ''}<button class="x" data-lclose>${p.ok ? 'Done' : 'Cancel'}</button></div>`;
   d.addEventListener('click', async e => {
-    const t = e.target.closest('[data-lamt],[data-lclose]');
+    const t = e.target.closest('[data-lamt],[data-lclose],[data-lside]');
     if (e.target === d || (t && t.dataset.lclose !== undefined)) return rideBox(null);
     if (!t || p.busy || p.ok) return;
+    if (t.dataset.lside) { p.fade = t.dataset.lside === 'f'; p.msg = ''; return rideBox(p); }
     p.busy = true; rideBox(p);
-    let j = {}; try { const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'ride', p: p.id, amt: t.dataset.lamt }), credentials: 'same-origin' }); j = await r.json(); } catch (err) { j = { err: "Couldn't reach the casino. Try again." }; }
+    let j = {}; try { const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'ride', p: p.id, amt: t.dataset.lamt, fade: f && t.dataset.lamt !== 'free' ? 1 : 0 }), credentials: 'same-origin' }); j = await r.json(); } catch (err) { j = { err: "Couldn't reach the casino. Try again." }; }
     p.busy = false;
-    if (j.err) { p.msg = j.err; if (/already riding/.test(j.err)) rideOn.add(p.id); }
-    else { p.ok = true; rideOn.add(p.id); const r = (j.rides && j.rides.rides || []).find(x => x.pid === p.id); p.msg = `You're riding ${p.name}${r ? `: ${money(r.p)} a hand, up to ${money(r.a)}` : ''}.`; if (typeof j.bal === 'number' && window.SB) window.SB.bal(j.bal); render(); }
+    if (j.err) { p.msg = j.err; if (/already have a ride/.test(j.err)) rideOn.add(p.id); }
+    else { p.ok = true; rideOn.add(p.id); const r = (j.rides && j.rides.rides || []).find(x => x.pid === p.id); p.msg = `You're ${f ? 'fading' : 'backing'} ${p.name}${r ? `: ${money(r.p)} a hand, up to ${money(r.a)}` : ''}.`; if (typeof j.bal === 'number' && window.SB) window.SB.bal(j.bal); render(); }
     rideBox(p);
   });
   document.body.append(d);
