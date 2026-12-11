@@ -1124,6 +1124,8 @@ function lobby() {
   const me = S.me, d = me.daily, b = plateOf(me.id), L = S.lottery, O = S.open || {};
   // pay envelope (Dec 8 2026): what you opened, then any double/triple time, payday, buffs and back pay, then the total
   const E = T.env, envBits = E ? [`${E.icon} ${esc(E.name)} ${money(E.v)}`, E.crit ? `${E.critIcon} ${esc(E.crit.toLowerCase())} ×${E.x}` : '', T.weekly ? 'payday ×2' : '', T.gotLuck ? `luck ${T.gotLuck > 0 ? '+' : ''}${T.gotLuck}` : '', T.gotBank ? `${T.gotBank} day${T.gotBank === 1 ? '' : 's'} of back pay` : ''].filter(Boolean) : [];
+  // payroll trouble (Dec 11 2026): what happened to the envelope and what it took (it went into the jackpot)
+  const TR = T.trouble; if (TR && E) envBits.splice(1, 0, `${TR.icon} ${esc(TR.name.toLowerCase())} -${money(TR.take)}${TR.tax ? ` · back taxes -${money(TR.tax)}` : ''}`);
   const msg = T.got ? `<div class="note ok"><b>+${money(T.got)}</b>${envBits.length ? ' &nbsp;' + envBits.join(' · ') : ''}</div>` : '';
   // you
   // luck (Dec 9 2026, api/_luck.js): buffs from poker nights + /beg events + tip karma make a Fat or Golden envelope more likely.
@@ -1136,7 +1138,8 @@ function lobby() {
   // the pay envelope is a surprise: no amount until it's opened, only payday / buffs / back pay that will multiply or add to it
   // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; the envelope stack shows one envelope per day of pay waiting (today + banked)
   const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
-  const tags = [d.payday ? '<em class="tg">PAYDAY ×2</em>' : '', bank ? `<em class="tg">+${money(d.back)} BACK PAY</em>` : ''].join('');
+  // payroll trouble (Dec 11 2026): the bigger your balance, the more likely something happens to the envelope; the tag shows the chance
+  const tags = [d.payday ? '<em class="tg">PAYDAY ×2</em>' : '', bank ? `<em class="tg">+${money(d.back)} BACK PAY</em>` : '', d.risk ? `<em class="tg" title="The more chips you hold, the more likely something happens to your envelope. Never more than half, never your back pay.">🧾 ${Math.round(d.risk * 100)}% TROUBLE</em>` : ''].join('');
   const day = (!d.wait ? `<div class="cday"><span class="t"><b>Day job</b>${tags || 'Your pay envelope is ready.'}</span><button class="envb" data-do="daily"${busy ? ' disabled' : ''} aria-label="Open your pay envelope${bank ? ` (${bank + 1} days of pay)` : ''}">${envStack(bank + 1, max)}<span>Tap to open</span></button></div>`
     : `<div class="cday"><span class="t"><b>Day job</b>next ${d.payday ? 'payday ' : ''}envelope · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + (d.wait ? '' : bfChips);
   const mineL = L && L.holders.find(x => x.name === me.name && x.in !== false), lotTot = L ? L.total || 0 : 0;
@@ -1577,7 +1580,7 @@ function wire() {
   document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
-    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.weekly = j.weekly; T.gotLuck = +j.luck || 0; T.gotBank = j.bank || 0; load(); });
+    if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.trouble = j.trouble || null; T.weekly = j.weekly; T.gotLuck = +j.luck || 0; T.gotBank = j.bank || 0; load(); });
     if (d === 'bj-deal') play({ a: 'bj', bet: pref('bj', 20), tlx: pref('tlx', 0), bst: pref('bst', 0) }, j => { T.bj = j.hand; });
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });

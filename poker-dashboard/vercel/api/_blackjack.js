@@ -74,6 +74,40 @@ export function rollEnvelope(L = 0) {
   const e = pick(envs) || envs[envs.length - 1], c = pick(CRITS), v = e.lo + randomInt(e.hi - e.lo + 1), x = c ? c.x : 1;
   return { k: e.k, name: e.name, icon: e.icon, v, x, crit: c ? c.name : '', critIcon: c ? c.icon : '', amt: v * x };
 }
+/** Payroll trouble (Dec 11 2026, Renato's pick, mockup https://claude.ai/artifact/EAq3eR43DDJNGEJsbnAPjS): so players don't just sit on
+ *  chips and claim, the bigger your balance when you open the envelope, the more likely something happens to it (TROUBLE.tiers, by
+ *  balance; under $1,000 never). One event (TROUBLE_EVENTS by weight) takes a share of TODAY's envelope (after payday x2 and double/triple
+ *  time), never more than half and never the back pay. The IRS only comes from TROUBLE.irsFrom up (anyone else gets pickpocketed) and
+ *  adds back taxes: 1% of the balance, at most $50. Everything taken goes into the jackpot pot (jp), not the house books. */
+export const TROUBLE = { tiers: [[10000, 0.20], [5000, 0.15], [2000, 0.10], [1000, 0.05]], irsFrom: 5000, irsPct: 0.01, irsMax: 50 };
+export const TROUBLE_EVENTS = [
+  { k: 'bar', name: 'Bar tab', icon: '🍺', w: 35, cut: 0.25, lines: ['🍺 {P} ordered bottle service and put it on your tab.', '🍺 Somebody opened a tab in your name. It was not a cheap night.', '🍺 You bought a round for the bar. You don\'t remember why.'] },
+  { k: 'spill', name: 'Coffee spill', icon: '☕', w: 25, shrink: true, lines: ['☕ {P} spilled coffee on your envelope. A few bills are unreadable.', '☕ Someone spilled coffee on your envelope. A few bills are unreadable.'] },
+  { k: 'pick', name: 'Pickpocketed', icon: '👛', w: 30, cut: 0.5, lines: ['👛 The envelope was opened before it got to you. Half of it is gone.', '👛 Someone lifted your envelope on the walk over. {P} swears it wasn\'t them.'] },
+  { k: 'irs', name: 'IRS audit', icon: '🧾', w: 10, cut: 0.5, irs: true, lines: ['🧾 The IRS noticed how many chips you\'re sitting on and took their cut, plus back taxes.'] }];
+/** % chance (0-1) of payroll trouble at this balance. */
+export const troubleChance = bal => (TROUBLE.tiers.find(([m]) => +bal >= m) || [0, 0])[1];
+/** Maybe roll payroll trouble on an opened envelope (env from rollEnvelope, mult = 2 on payday): null, or
+ *  { k, name, icon, lines, take (off today's envelope), tax (IRS back taxes off the balance) }. */
+export function rollTrouble(bal, env, mult = 1) {
+  const p = troubleChance(bal);
+  if (!p || randomInt(10000) >= p * 10000) return null;
+  let u = randomInt(TROUBLE_EVENTS.reduce((a, e) => a + e.w, 0)), e = TROUBLE_EVENTS[0];
+  for (const x of TROUBLE_EVENTS) { if (u < x.w) { e = x; break; } u -= x.w; }
+  if (e.irs && +bal < TROUBLE.irsFrom) e = TROUBLE_EVENTS.find(x => x.k === 'pick');
+  return { k: e.k, name: e.name, icon: e.icon, lines: e.lines, ...troubleCost(e, env, mult, bal) };
+}
+/** What an event takes: { take, tax }. Coffee spill = the envelope one size smaller (same spot in the smaller range; a Thin one loses $10). */
+export function troubleCost(e, env, mult, bal) {
+  const x = env.x || 1, tot = env.v * x * mult, r2 = n => Math.round(n * 100) / 100;
+  let take;
+  if (e.shrink) {
+    const i = ENVELOPES.findIndex(z => z.k === env.k), cur = ENVELOPES[i], down = ENVELOPES[i - 1];
+    const nv = !down ? env.v - 10 : down.lo + Math.round((env.v - cur.lo) / Math.max(1, cur.hi - cur.lo) * (down.hi - down.lo));
+    take = (env.v - nv) * x * mult;
+  } else take = tot * e.cut;
+  return { take: r2(Math.min(tot / 2, Math.max(0, take))), tax: e.irs ? r2(Math.min(TROUBLE.irsMax, +bal * TROUBLE.irsPct)) : 0 };
+}
 /** The daily claim resets once a day at this hour (UTC), instead of 24 hours after your last claim. */
 export const DAILY_RESET_UTC = 16;
 /** The most recent reset time (ms) at or before now. */
@@ -334,8 +368,9 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   // Buffs (_buffs.js) come in the same trip: poker night attendance makes the claim pay more.
   // Luck (_luck.js) too: one-shot luck waiting, the bet snapshot from the last claim and the bets since (hidden luck).
   const wk = weekKey(now), prevWk = weekKey(now - 7 * DAY);
-  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
-    ...luckReads(me.id, wk, prevWk), ...(names ? [['HGETALL', 'bj:name']] : []));
+  // payroll trouble needs the balance before the claim (one more read in the same trip)
+  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, balNow, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
+    ...luckReads(me.id, wk, prevWk), ['HGET', 'bj:bal', me.id], ...(names ? [['HGETALL', 'bj:name']] : []));
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
   if (wait) return { wait, payday: claimAmt(last, now + wait) === WEEKLY_CLAIM, others };
@@ -346,12 +381,16 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
   const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0), L = Math.max(LUCK_MIN, luck + hidden);
   const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope(L);
-  const base = env.amt * (weekly ? 2 : 1), today = base, amt = Math.round((today + bankAmt) * 100) / 100;
-  const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
+  const base = env.amt * (weekly ? 2 : 1), trouble = rollTrouble(+balNow || 0, env, weekly ? 2 : 1);
+  // trouble takes a share of today's envelope (never the back pay) and, for the IRS, back taxes off the balance; all of it goes into the jackpot pot
+  const lost = trouble ? Math.round((trouble.take + trouble.tax) * 100) / 100 : 0, today = Math.round((base - (trouble ? trouble.take : 0)) * 100) / 100;
+  const amt = Math.round((today + bankAmt) * 100) / 100, move = Math.round((amt - (trouble ? trouble.tax : 0)) * 100) / 100;
+  const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, move], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
+    ...(lost > 0 ? [['HINCRBYFLOAT', 'jp', 'pot', lost]] : []),
     ...(oneShot ? [['HDEL', 'lk', me.id]] : []), snapCmd(me.id, wk, volNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
-  return { amt, today, base, env, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
+  return { amt, today, base, env, trouble, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
 }
 /** What a claim at `at` pays: WEEKLY_CLAIM if it's the first since the last payday (Thursday) reset (or ever), else DAILY. */
 export const claimAmt = (last, at = Date.now()) => !last || +last < paydayStart(at) ? WEEKLY_CLAIM : DAILY;
@@ -364,6 +403,8 @@ export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = nul
   const list = activeBuffs(bf, rs, id, now), luck = shownLuck(list, one);
   return { wait, env: true, payday, back: bank * DAILY, bank, bankMax: BANK_MAX, buffs: buffView(list), one: +one || 0, luck, odds: oddsFor(luck) };
 };
+/** dailyFrom plus the payroll trouble chance at this balance (the lobby card's risk tag). */
+export const withRisk = (d, bal) => ({ ...d, risk: troubleChance(+bal || 0) });
 export async function dailyStatus(id) {
   const [last, bf, rs, one] = await kv(['HGET', 'bj:last', id], ...buffReads(id), ['HGET', 'lk', id || '-']);
   return dailyFrom(last, Date.now(), bf, rs, id, one);
@@ -455,13 +496,16 @@ async function daily(i, s) {
   const extra = +bal < DAILY_BROKE ? lineFor(BROKE_LINES, r.others) : +bal > DAILY_RICH ? lineFor(RICH_LINES, r.others) : '';
   const ups = [env.crit ? `${env.critIcon} **${env.crit} ×${env.x}**` : '', r.weekly ? '🧾 **Payday ×2**' : ''].filter(Boolean);
   const rows = [`${env.icon} **${env.name}** ${money(env.v)}${ups.length ? ` · ${ups.join(' · ')} → **${money(r.base)}**` : ''}`];
+  // payroll trouble (Dec 11 2026): its line replaces the opening joke, and a row shows what it took (all of it went into the jackpot)
+  const tr = r.trouble;
+  if (tr) rows.push(`${tr.icon} **${tr.name}** -${money(tr.take)}${tr.tax ? ` · back taxes -${money(tr.tax)}` : ''} → jackpot`);
   // luck players see (buffs + beg events + tip karma); the hidden bet luck is never mentioned
   const lparts = [...r.buffs.map(b => `${b.name} +${b.luck}`), ...(r.oneShot ? [`${r.oneShot > 0 ? 'good' : 'bad'} luck ${r.oneShot > 0 ? '+' : ''}${r.oneShot}`] : [])];
   if (r.luck || lparts.length) rows.push(`${r.luck < 0 ? '🐈‍⬛' : '🎲'} **Luck ${r.luck > 0 ? '+' : ''}${r.luck}**${lparts.length ? ` (${lparts.join(', ')})` : ''}`);
   if (nb) rows.push(`${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)} **+${money(r.bankAmt)}**`);
-  const color = env.k === 'gold' || env.k === 'fat' ? 0xf1c75b : env.crit ? 0xff8a3d : 0x8ee0b0;
+  const color = tr ? 0xff6b6b : env.k === 'gold' || env.k === 'fat' ? 0xf1c75b : env.crit ? 0xff8a3d : 0x8ee0b0;
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color,
-    description: `${lineFor(r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others)}${extra ? '\n' + extra : ''}\n\n${rows.join('\n')}\n\n### Total +${money(amt)}`,
+    description: `${lineFor(tr ? tr.lines : r.weekly ? WEEKLY_LINES : DAILY_LINES, r.others)}${extra ? '\n' + extra : ''}\n\n${rows.join('\n')}\n\n### Total +${money(amt)}`,
     footer: { text: `${me.name} · Balance ${money(+bal)} · Next envelope after ${DAILY_RESET_UTC}:00 UTC · Miss a day and it waits (up to ${BANK_MAX + 1})` } }] } });
 }
 
