@@ -58,7 +58,9 @@ poker-dashboard/
                        a hand; keys ix:lp:<q>, ix:c:<q> daily closes, ix:h:<q> last 3,000 hands). Table rides = PRICE BETS (_tables.js): $5-500, one per table, value = amount x
                        (1 + 5 x price move, fade inverted), wins pay 95%, worth $0 = rugged (sweep ~every 25 min via ix:sw), quarter close settles them; ix:on hash '<id>|<key>'.
                        Titles Index Fund, Team Player, The House Always Wins, Diamond Hands, Paper Hands, Rug Pulled, Bull Run (Monday cron tablesWeek, ix:wk). TABLES|PLAYERS
-                       toggle on the page (localStorage bd:view); POST /api/casino {a:'ix-ride'|'ix-stop'}; Discord /board market shows $STUDY.
+                       toggle on the page (PLAYERS first + default, localStorage bd:view2); POST /api/casino {a:'ix-ride'|'ix-stop'}; Discord /board market shows $STUDY.
+                       Same Quick/Advanced ticket as players (Renato): Advanced = amount, MOVES 2x/5x/10x (in place of per hand), no end/session/10/20/40 table hands,
+                       TP/SL; those close on the crossing hand via ix:trg (INDEX_LUA HMGETs it, kvHooks.onIndex -> checkTables). Table symbols = the lobby's game rows (VS ♠ ♦ 2× ♣ ♥).
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:

@@ -157,7 +157,7 @@ export const kvMarks = { n: 0 };
 export const jpSink = new AsyncLocalStorage();
 // kvHooks.onJackpot (Dec 3 2026, saves Redis commands): set by discord.js, called whenever kv() sees a jackpot EVAL pay out, on any
 // route (Discord, site, live tables, roulette), so the #casino win post goes out right away instead of every request checking jp:news.
-export const kvHooks = { onJackpot: null, onRide: null, onStreak: null };
+export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null };
 // Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
 // result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
@@ -206,6 +206,8 @@ export async function kv(...cmds) {
         const jpAt = cmds.findIndex((x, k) => x && x[0] === 'EVAL' && x[3] === 'jp' && x[4] === 'bj:bal' && x[11] === id && out[k] && +out[k].result > 0);
         try { await kvHooks.onRide(id, res, { ...info, jp: jpAt >= 0 ? +out[jpAt].result : 0 }); } catch (e) { console.error('ride hook', e); }
       }
+    } else if (c && c[0] === 'EVAL' && c[1] === INDEX_LUA && +res > 0 && kvHooks.onIndex) {   // Tables: a table ride may need closing (take profit, stop loss, $0, hands done)
+      try { await kvHooks.onIndex([...(+res & 1 ? ['all'] : []), ...(+res & 2 ? [c[7]] : [])]); } catch (e) { console.error('table hook', e); }
     } else if (c && c[0] === 'EVAL' && c[1] === STREAK && c[4] === 'bjrun' && +res === 5 && kvHooks.onStreak) {
       try { await kvHooks.onStreak(String(c[3]).slice(5), 5); } catch (e) { console.error('heater hook', e); }
     }
@@ -345,7 +347,12 @@ export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$B
 export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : INDEX.edge[game] || 0)));
 const INDEX_LUA = "local a=redis.call('HINCRBYFLOAT',KEYS[1],'all',ARGV[1]) local g=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[2],ARGV[1]) "
   + "redis.call('HSET',KEYS[2],ARGV[5]..'|all',a,ARGV[5]..'|'..ARGV[2],g) redis.call('LPUSH',KEYS[3],ARGV[3]..'|'..a..'|'..g..'|'..ARGV[4]) "
-  + "if ARGV[6]=='1' then redis.call('LTRIM',KEYS[3],0," + 2999 + ") redis.call('EXPIRE',KEYS[1],10368000) redis.call('EXPIRE',KEYS[2],10368000) redis.call('EXPIRE',KEYS[3],10368000) end return a";
+  + "if ARGV[6]=='1' then redis.call('LTRIM',KEYS[3],0," + 2999 + ") redis.call('EXPIRE',KEYS[1],10368000) redis.call('EXPIRE',KEYS[2],10368000) redis.call('EXPIRE',KEYS[3],10368000) end "
+  // ix:trg '<key>' -> 'lo|hi|f' written by _tables.js: a table ride closes at or past these log prices, f = 1 checks every hand (hands-limited rides).
+  // Returns 1 (all) + 2 (the game's table) when one crossed, so kv() runs the onIndex hook. One more call a hand.
+  + "local t=redis.call('HMGET','ix:trg','all',ARGV[2]) local function chk(s,v) if not s then return 0 end local lo,hi,f=string.match(s,'([^|]*)|([^|]*)|([^|]*)') "
+  + "lo=tonumber(lo) hi=tonumber(hi) if f=='1' or (lo and v<=lo) or (hi and v>=hi) then return 1 end return 0 end "
+  + "return chk(t[1],tonumber(a))+2*chk(t[2],tonumber(g))";
 function indexCmd(me, game, x, tie, now, q, day) {
   const k = INDEX.key[game];
   if (!k) return [];
