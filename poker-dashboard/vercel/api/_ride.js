@@ -33,6 +33,7 @@
 // RIDE.week (7 days); tp / sl = take profit / stop loss on the ride's net). Quick picks (Discord, lobby, /live, the Board's Quick tab) = no end.
 // Older rides (no v) keep the session + RIDE.hands rules. rd:act = zset player -> when the next of their rides could time out (the sweep).
 // rd:held hash rider -> chips sitting in open v2 rides (count toward the chip leaders). rd:wire = the Board's wire (last 30 ride posts).
+// Tables (index stocks, price-bet rides) live in _tables.js; the sweep runs sweepTables ~every 25 minutes (ix:sw) and the quarter close closeTables.
 // Quarter close: the first sweep after a new quarter's first 4 PM reset (sk:q) settles every ride quietly (why 'q') and posts a recap
 // (stock of the quarter, rough quarter, top backer / fader from sk:qw:<q> / sk:qf:<q>, most backed from sk:qb:<q>).
 // Cost: feedCmds adds one HGETALL rd:on:<player> to every ridden-game hand (the only per-hand cost); everything else runs only
@@ -40,6 +41,7 @@
 import { randomInt } from 'node:crypto';
 import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
+import { sweepTables, closeTables } from './_tables.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
@@ -52,7 +54,7 @@ const maxOf = r => r.v ? +r.mx || 0 : RIDE.hands;         // 0 = no hand limit
 const limitOf = r => isSes(r) ? RIDE.idle : RIDE.week;    // how long the player can skip before it closes
 const QKEEP = 120 * 86400;
 /** #casino post + the Board's wire. */
-function say(content, extra = {}) {
+export function say(content, extra = {}) {
   kv(['LPUSH', 'rd:wire', JSON.stringify({ t: Date.now(), s: content })], ['LTRIM', 'rd:wire', 0, 29]).catch(() => {});
   return postCasino({ content, allowed_mentions: { parse: [] }, ...extra }).catch(e => console.error('ride post', e));
 }
@@ -89,7 +91,7 @@ const LUCK = "local c=redis.call('HINCRBY',KEYS[1],ARGV[1],1) redis.call('EXPIRE
 const luckCmd = id => ['EVAL', LUCK, 1, luckKey(), id, RIDE.luckDay];
 
 /** House books + rakeback for a finished ride: the rider's net and what they had riding. */
-function bookCmds(rid, net, wager) {
+export function bookCmds(rid, net, wager) {
   const wk = weekKey(), out = [];
   if (net) out.push(['HINCRBYFLOAT', 'rb:wk:' + wk, rid, net], ...expOnce('rb:wk:' + wk, KEEP_WEEKS));
   if (wager) out.push(['HINCRBYFLOAT', 'rb:vol:' + wk, rid, wager], ...expOnce('rb:vol:' + wk, KEEP_WEEKS));
@@ -221,10 +223,11 @@ export async function stopRide(me, pid) {
 /** The 5-minute scheduler: ends rides whose player stopped playing (RIDE.idle for session rides, RIDE.week for no-end ones), and runs the
  *  quarter close once a new quarter starts. One pipeline (2 commands) when nothing is waiting. */
 export async function sweepRides(now = Date.now()) {
-  const [due, cur] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['GET', 'sk:q']);
+  const [due, cur, tbl] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['GET', 'sk:q'], ['SET', 'ix:sw', '1', 'NX', 'EX', 1500]);
   const q = quarterOf(now);
   if (!cur) await kv(['SET', 'sk:q', q]);
   else if (cur !== q) { const [got] = await kv(['SET', 'sk:qlock:' + q, '1', 'NX', 'EX', 3600]); if (got) return closeQuarter(cur, q); }
+  if (tbl) await sweepTables(now).catch(e => console.error('table sweep', e));   // Tables (_tables.js): ~every 25 minutes
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);
@@ -256,11 +259,13 @@ export async function closeQuarter(old, q) {
   const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
   const who = id => `**${String(nm[id] || 'Someone').replace(/[*_~`|]/g, '')}**`;
   const lp = obj(lpRaw), w = obj(wRaw), f = obj(fRaw), b = obj(bRaw), lines = [];
+  const tline = await closeTables(old).catch(e => { console.error('table close', e); return ''; });   // table rides settle at the old quarter's last price
   if (lp.length) lines.push(`🏆 Stock of the quarter: ${who(lp[0][0])} ${px(lp[0][1])} (${chg(lp[0][1])})`);
   if (lp.length > 1) lines.push(`📉 Rough quarter: ${who(lp[lp.length - 1][0])} ${px(lp[lp.length - 1][1])} (${chg(lp[lp.length - 1][1])})`);
   if (w.length) lines.push(`🎯 Top backer: ${who(w[0][0])} +${money(w[0][1])}`);
   if (f.length) lines.push(`🔻 Top fader: ${who(f[0][0])} +${money(f[0][1])}`);
   if (b.length) lines.push(`💸 Most backed: ${who(b[0][0])} (${money(b[0][1])} ridden this quarter)`);
+  if (tline) lines.push(tline);
   await kv(['SET', 'sk:q', q]);
   if (lines.length || ended) await say(`📈 **${qName(old)} quarter close**\n${lines.join('\n')}${lines.length ? '\n' : ''}Every ride has been settled. All stocks are back to 100.00. Good luck in ${qName(q)}.`);
   return ended;

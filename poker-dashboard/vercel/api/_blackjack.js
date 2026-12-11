@@ -329,7 +329,28 @@ function stockCmd(me, game, ride) {
   const now = Date.now(), x = (+ride.m || 0) / +ride.b, dl = stockMove(x, game, ride.o), q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
   const hk = 'sk:h:' + q + ':' + me.id, tidy = expFirst(hk) || Math.random() < 0.04 ? '1' : '0';
   return [['EVAL', STOCK_LUA, 4, 'sk:lp:' + q, 'sk:o:' + day, 'sk:t', hk, me.id, dl.toFixed(6), now, Math.round(x * 100) / 100 + '|' + game, tidy,
-    JSON.stringify({ t: now, s: `🔔 New listing: **${String(me.name || 'Someone').replace(/[*_~`|]/g, '')}** is on the board.` })]];
+    JSON.stringify({ t: now, s: `🔔 New listing: **${String(me.name || 'Someone').replace(/[*_~`|]/g, '')}** is on the board.` })], ...indexCmd(me, game, x, ride.o, now, q, day)];
+}
+
+// ---------- Tables: index stocks on the Board (Dec 2026, Renato's "ship", mockup = the Board artifact's TABLES tab) ----------
+// $STUDY (players vs the house) moves with every hand that moves a player stock; $BJ $FREE $MAD $UTH $BAC only with their own game.
+// Same idea as STOCK at a quarter of the step (INDEX.step 0.15% a hand): x capped at +-STOCK.cap, plus INDEX.edge = the game's house edge
+// + step x variance / 2 (STOCK.edge with the variance part rescaled to this step), so average luck leaves them flat. Jackpot hands count as the
+// hand's normal result here. Rides on tables are price bets (_tables.js), so a hand costs only this one EVAL (~4 billed calls) and nothing per rider.
+// Keys: ix:lp:<q> hash key (all|bj|fb|mad|uth|bac) -> log price; ix:c:<q> hash '<day>|<key>' -> log price at the day's last hand (week / quarter
+// charts, today's open); ix:h:<q> list 't|lp all|lp game|x|game|player id' newest first (INDEX.keep kept: today's charts).
+export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC' },
+  key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' },
+  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 } };
+export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : INDEX.edge[game] || 0)));
+const INDEX_LUA = "local a=redis.call('HINCRBYFLOAT',KEYS[1],'all',ARGV[1]) local g=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[2],ARGV[1]) "
+  + "redis.call('HSET',KEYS[2],ARGV[5]..'|all',a,ARGV[5]..'|'..ARGV[2],g) redis.call('LPUSH',KEYS[3],ARGV[3]..'|'..a..'|'..g..'|'..ARGV[4]) "
+  + "if ARGV[6]=='1' then redis.call('LTRIM',KEYS[3],0," + 2999 + ") redis.call('EXPIRE',KEYS[1],10368000) redis.call('EXPIRE',KEYS[2],10368000) redis.call('EXPIRE',KEYS[3],10368000) end return a";
+function indexCmd(me, game, x, tie, now, q, day) {
+  const k = INDEX.key[game];
+  if (!k) return [];
+  const hk = 'ix:h:' + q, tidy = expFirst(hk) || Math.random() < 0.02 ? '1' : '0';
+  return [['EVAL', INDEX_LUA, 3, 'ix:lp:' + q, 'ix:c:' + q, hk, indexMove(x, game, tie).toFixed(6), k, now, Math.round(x * 100) / 100 + '|' + game + '|' + me.id, day, tidy]];
 }
 
 // ---------- counts for the casino accolades (see _accolades.js and ACC in loot.js) ----------

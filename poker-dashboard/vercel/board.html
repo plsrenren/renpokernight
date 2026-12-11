@@ -6,7 +6,8 @@
 <!-- The Board (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/1fgkRzQx75seJ6MPrS1bZ6): every casino player as a stock that starts each
      quarter at 100.00 and moves with their hands (STOCK in api/_blackjack.js), with charts, movers, the wire, and a Back/Fade ticket
      (Quick = one tap, Advanced = custom amount, per hand, length, take profit / stop loss) for Back them rides (api/_ride.js).
-     Data: GET /api/board (api/_board.js). -->
+     Data: GET /api/board (api/_board.js). TABLES view (Dec 11 2026): index stocks $STUDY (players vs the house) + $BJ $FREE $MAD $UTH $BAC
+     (INDEX in api/_blackjack.js) with price-bet rides (api/_tables.js). -->
 <title>The Board</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
@@ -135,6 +136,11 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .fr:disabled,.am button:disabled{opacity:.5;cursor:default}
 .tt button:disabled{cursor:default;opacity:.5}
 .chart svg{touch-action:pan-y}
+.vw{display:flex;margin:0 0 8px}.vw button{flex:1;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:var(--card2);border:0;color:var(--mu);cursor:pointer}.vw button.on{background:var(--gold);color:#15132a}
+.ava.ic span{color:#15132a}
+.vs{margin-top:12px;font-size:12px;color:var(--mu)}.vs .bar{display:flex;height:10px;margin:6px 0 4px}.vs .bar i{display:block;height:100%}.vs b{color:var(--tx)}
+.xr{display:flex;gap:6px;margin-top:8px}.xr .amt{flex:1}.xr .amt input,.xr .amt span{font-size:16px}.xr .go{width:auto;margin:0;padding:8px 14px 6px;font-size:16px}
+.tv{font:600 22px var(--mono);margin:6px 0 2px}
 </style>
 </head>
 <body>
@@ -144,7 +150,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p>
 <div class="card qc" id="qc"></div>
 <div class="grid">
-  <div class="card" style="padding:10px"><div class="mh"><span>PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
+  <div class="card" style="padding:10px"><div class="vw" id="vw"><button data-v="t">TABLES</button><button data-v="p">PLAYERS</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
   <div class="card">
     <div class="ph" id="head"></div>
     <div class="ctl">
@@ -155,7 +161,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
     <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
     <div class="stats" id="stats"></div>
     <div style="margin-top:12px;font-size:11px;color:var(--mu);letter-spacing:.08em">LAST 30 HANDS</div>
-    <div class="hands" id="hands"></div>
+    <div class="hands" id="hands"></div><div id="vsb"></div>
   </div>
   <div>
     <div class="card" id="trade"></div>
@@ -171,7 +177,8 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <details class="howto card"><summary>How it works</summary><ul>
 <li>Every player starts the quarter at 100.00. Each $5+ hand moves it: a win about +0.6%, a loss -0.6%, doubles and blackjacks more, a jackpot +2.4%. Bet size and side bets don't matter.</li>
 <li>Back or fade with $5-$500. A slice rides on each of their hands until you close it, or 7 days with no play.</li>
-<li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li></ul></details>
+<li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
+<li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in. Fade = bet on the house. Wins pay 95%.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -188,10 +195,19 @@ const tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2
 const lab = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 const ago = t => { const m = (Date.now() - t) / 60e3; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
 const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
-const ava = (p, size = 30) => `<div class="ava" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * .53)}px"><span>${esc(p.n[0] || '?')}</span><img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></div>`;
+const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * (p.ic.length > 1 ? .42 : .53))}px"><span>${esc(p.ic)}</span></div>`
+  : `<div class="ava" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * .53)}px"><span>${esc(p.n[0] || '?')}</span><img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></div>`;
 
 // ---------- data ----------
 const D = { at: 0, q: '', players: [], me: null, rides: null, bal: null, ride: { lo: 5, hi: 500, pers: [5, 10, 20, 50], amts: [10, 25, 50, 100], fee: .05, max: 3 }, wire: [], hidden: 0 };
+const T = new Map();          // 'ix:<key>' -> table (index stock), same shape as a player + ix, k, ic
+let IXH = [], IX = null, view = localStorage.getItem('bd:view') === 'p' ? 'p' : 't';
+const TNAME = { all: 'Players vs House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Madness', uth: "Ultimate Hold'em", bac: 'Baccarat' };
+const TGAME = { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' };
+const TCOL = { all: '#f2c14e', bj: '#4fd18b', fb: '#e0507f', mad: '#ff9f5a', uth: '#c9b6ff', bac: '#6fd6e8' };
+const TSHORT = { all: 'Vs House', uth: 'UTH' };   // the list column is narrow
+const TICON = { all: '♠', bj: '21', fb: 'F', mad: 'M', uth: 'U', bac: 'B' };
+const cur = () => P.get(sel) || T.get(sel);
 const P = new Map();          // id -> player { id, n, c, tk, lp, o, t, b, f, h: [{t, px, x, g}] oldest first }
 const FULL = new Set();       // players whose whole quarter is loaded
 let sel = null, range = 'd', kind = 'line', side = 'b', tab = 'quick', ptab = 'open', busy = false;
@@ -202,7 +218,24 @@ const qName = q => { const [y, n] = String(q).split('-'); return n + ' ' + y; };
 const dayStart = () => { const d = new Date(); d.setUTCHours(16, 0, 0, 0); if (d.getTime() > Date.now()) d.setTime(d.getTime() - DAY); return d.getTime(); };
 const pxOf = lp => 100 * Math.exp(lp);
 
-function merge(j) {
+function mergeIx(j, inc) {
+  if (!j.ix) return;
+  IX = j.ix;
+  const key = r => r[0] + '|' + r[5] + '|' + r[3];
+  if (!inc) IXH = j.ix.h.slice();
+  else { const have = new Set(IXH.slice(-600).map(key)); for (const r of j.ix.h) if (!have.has(key(r))) IXH.push(r); IXH.sort((a, b) => a[0] - b[0]); if (IXH.length > 3000) IXH.splice(0, IXH.length - 3000); }
+  const today = new Date(dayStart()).toISOString().slice(0, 10);
+  for (const k of Object.keys(IX.names)) {
+    const hs = IXH.filter(r => k === 'all' || TGAME[r[4]] === k).map(r => ({ t: r[0], px: pxOf(k === 'all' ? r[1] : r[2]), x: r[3], g: r[4], who: r[5] }));
+    const first = hs.length ? hs[0].t : Infinity, days = Object.keys(IX.c).filter(f => f.endsWith('|' + k)).map(f => f.split('|')[0]).filter(d => d < today).sort();
+    const closes = days.map(d => ({ t: Date.parse(d + 'T16:00:00Z') + DAY - 1, px: pxOf(IX.c[d + '|' + k]), x: 0, g: 'close', close: 1 })).filter(c => c.t < first);
+    const m = IX.on[k] || { b: [], f: [] }, lastT = hs.length ? hs[hs.length - 1].t : closes.length ? closes[closes.length - 1].t : 0;
+    T.set('ix:' + k, { id: 'ix:' + k, ix: 1, k, n: TNAME[k], tk: IX.names[k], ic: TICON[k], c: TCOL[k], lp: IX.lp[k] || 0, o: days.length ? IX.c[days[days.length - 1] + '|' + k] : 0, t: lastT, b: m.b, f: m.f, qd: 1, h: [...closes, ...hs] });
+  }
+}
+function merge(j, inc) {
+  if (D.q && j.q !== D.q) { IXH = []; inc = false; }
+  mergeIx(j, inc); D.tables = j.tables || null;
   D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
@@ -215,14 +248,15 @@ function merge(j) {
     P.set(s.id, p);
   }
   for (const id of [...P.keys()]) if (!seen.has(id)) P.delete(id);
-  if (!sel || !P.has(sel)) { const l = sorted(); sel = l.length ? l[0].id : null; }
+  if (!sel || !cur()) pickFirst();
 }
+function pickFirst() { if (view === 't' && T.size) { sel = 'ix:all'; return; } const l = sorted(); sel = l.length ? l[0].id : T.size ? 'ix:all' : null; }
 async function load(full) {
   const q = new URLSearchParams(); if (D.at && !full) q.set('since', D.at);
   if (full && sel) { q.set('p', sel); q.set('full', '1'); if (D.at) q.set('since', D.at); }
-  try { const r = await fetch('/api/board?' + q, { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json(); if (j.err) throw new Error(j.err); merge(j); }
+  try { const r = await fetch('/api/board?' + q, { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json(); if (j.err) throw new Error(j.err); merge(j, q.has('since')); }
   catch (e) { if (!D.at) $('list').innerHTML = `<p class="note" style="padding:6px">Couldn't load the board just now. Try again in a moment.</p>`; return; }
-  if (sel && !FULL.has(sel)) return load(true);
+  if (sel && P.has(sel) && !FULL.has(sel)) return load(true);
   all();
 }
 
@@ -244,13 +278,15 @@ function spark(p) {
   return `<svg width="${w}" height="${hh}" viewBox="0 0 ${w} ${hh}"><polyline fill="none" stroke="${pts[pts.length - 1] >= pts[0] ? '#4fd18b' : '#ff6b7a'}" stroke-width="1.4" points="${pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(hh - 1 - (v - mn) / ((mx - mn) || 1) * (hh - 2)).toFixed(1)}`).join(' ')}"/></svg>`;
 }
 function list() {
+  document.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', b.dataset.v === view)); $('mhL').textContent = view === 't' ? 'TABLE' : 'PLAYER';
+  if (view === 't') { $('list').innerHTML = [...T.values()].map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(innerWidth > 1100 && TSHORT[p.k] || p.n)}${isLive(p) ? '<span class="live" title="hands right now"></span>' : ''}</div><div class="tk">${esc(p.tk)}${p.b.length || p.f.length ? ` · ${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : ''}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('') || '<p class="note" style="padding:6px">Loading…</p>'; return; }
   const L = sorted();
   if (!L.length) { $('list').innerHTML = '<p class="note" style="padding:6px">Nobody has played a $5+ hand yet. A stock lists with its first hand.</p>'; return; }
   $('list').innerHTML = L.map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(p.n)}${isLive(p) ? '<span class="live" title="playing now"></span>' : ''}</div><div class="tk">${p.b.length || p.f.length ? `${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : p.qd ? esc(p.tk) : 'no hands yet this quarter'}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('')
     + (D.hidden ? `<p class="note" style="padding:4px 6px 0">${D.hidden} player${D.hidden > 1 ? 's' : ''} with no hands in the last 30 days ${D.hidden > 1 ? 'are' : 'is'} off the board. A stock lists again with its next hand.</p>` : '');
 }
 function tape() {
-  const L = sorted(); if (!L.length) { $('tape').innerHTML = ''; return; }
+  const L = [...T.values(), ...sorted()]; if (!L.length) { $('tape').innerHTML = ''; return; }
   const s = L.map(p => { const c = chg(p); return `<span data-p="${esc(p.id)}"><b>${esc(p.tk)}</b>${fmt(last(p))} <i class="${c >= 0 ? 'up' : 'dn'}" style="font-style:normal">${c >= 0 ? '▲' : '▼'}${Math.abs(c).toFixed(2)}%</i></span>`; }).join('');
   const reps = Math.max(2, Math.ceil(12 / L.length) * 2);
   $('tape').innerHTML = `<div class="in">${s.repeat(reps)}</div>`;
@@ -279,7 +315,7 @@ function bucketToday(p) {
 }
 let geo = null;
 function chart() {
-  const svg = $('svg'), p = P.get(sel);
+  const svg = $('svg'), p = cur();
   if (!p) { svg.innerHTML = ''; $('cap').textContent = ''; return; }
   const S = series(p), W = svg.clientWidth || 700, H = 300, pl = 8, pr = 52, pt = 14, pb = 24; $('cap').textContent = S.lab;
   let vals = []; const o = range === 'd' ? (dayStart() <= qStart(D.q) ? 100 : openToday(p)) : openOf(p, S.since);
@@ -319,7 +355,7 @@ function chart() {
   out += `<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" opacity="0"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out;
 }
-const word = h => h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
+const word = h => h.close ? 'day close' : h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
 function hover(e) {
   if (!geo) return; const svg = $('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) * (geo.W / r.width), tip = $('tip'); let html = '', cx = null;
   if (geo.kind === 'candle') {
@@ -329,7 +365,8 @@ function hover(e) {
   } else {
     const xs = geo.xs; if (!xs) return; let i = 0, b = 1e9; xs.forEach((v, k) => { if (Math.abs(v - x) < b) { b = Math.abs(v - x); i = k; } });
     const h = geo.S.pts[i]; cx = xs[i];
-    html = `<b>${fmt(h.px)}</b> · ${range === 'd' ? '' : lab(h.t) + ' '}${tm(h.t)}<br>${esc(h.g === 'madness' ? 'double down madness' : h.g)}: <span class="${h.x > 0 ? 'up' : h.x < 0 ? 'dn' : 'mu'}">${word(h)}</span>`;
+    const who = h.who && P.get(h.who) ? esc(P.get(h.who).n) + ' · ' : '';
+    html = h.close ? `<b>${fmt(h.px)}</b> · ${lab(h.t)}<br>day close` : `<b>${fmt(h.px)}</b> · ${range === 'd' ? '' : lab(h.t) + ' '}${tm(h.t)}<br>${who}${esc(h.g === 'madness' ? 'double down madness' : h.g)}: <span class="${h.x > 0 ? 'up' : h.x < 0 ? 'dn' : 'mu'}">${word(h)}</span>`;
   }
   const xh = document.getElementById('xh'); xh.setAttribute('x1', cx); xh.setAttribute('x2', cx); xh.setAttribute('opacity', .6);
   tip.innerHTML = html; tip.style.display = 'block'; const px = cx / geo.W * r.width; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, px + 10)) + 'px'; tip.style.top = '10px';
@@ -339,8 +376,10 @@ $('svg').addEventListener('touchstart', hover, { passive: true });
 $('svg').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; const xh = document.getElementById('xh'); if (xh) xh.setAttribute('opacity', 0); });
 
 function head() {
-  const p = P.get(sel);
+  const p = cur();
+  $('vsb').innerHTML = p && p.ix && p.k === 'all' ? vsHouse(p) : '';
   if (!p) { $('head').innerHTML = '<div class="nm">The Board</div>'; $('stats').innerHTML = ''; $('hands').innerHTML = ''; return; }
+  if (p.ix) return headIx(p);
   const c = chg(p), o = openToday(p), hs = p.h.filter(h => h.t >= Math.max(dayStart(), qStart(D.q))), v = hs.map(h => h.px);
   $('head').innerHTML = `${ava(p, 56)}<div><div class="nm">${esc(p.n)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · <a href="/trophy?u=${esc(p.id)}" style="color:var(--mu)">trophy room</a>${isLive(p) ? '' : ` · last hand ${ago(p.t)}`}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
   let run = 0, rk = null; for (let k = p.h.length - 1; k >= 0; k--) { const s = Math.sign(p.h[k].x); if (!s) continue; if (rk === null) rk = s; if (s !== rk) break; run++; }
@@ -349,13 +388,46 @@ function head() {
   $('hands').innerHTML = p.h.slice(-30).map(h => `<i class="${h.jp ? 'j' : h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
 }
 
+function headIx(p) {
+  const c = chg(p), o = openToday(p), hs = p.h.filter(h => !h.close && h.t >= Math.max(dayStart(), qStart(D.q))), v = hs.map(h => h.px);
+  $('head').innerHTML = `${ava(p, 56)}<div><div class="nm">${esc(p.n)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● HANDS NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · ${p.k === 'all' ? 'every $5+ hand in the casino' : 'every $5+ ' + esc(p.n.toLowerCase()) + ' hand'}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
+  const wkS = Math.max(qStart(D.q), Date.now() - 7 * DAY), wkc = (last(p) / openOf(p, wkS) - 1) * 100;
+  $('stats').innerHTML = `<div><small>TODAY HIGH / LOW</small><b>${v.length ? fmt(Math.max(o, ...v)) + ' / ' + fmt(Math.min(o, ...v)) : '—'}</b></div><div><small>HANDS TODAY</small><b>${hs.length}</b></div><div><small>PLAYERS TODAY</small><b>${new Set(hs.map(h => h.who)).size}</b></div><div><small>THIS WEEK</small><b class="${wkc >= 0 ? 'up' : 'dn'}">${wkc >= 0 ? '+' : ''}${wkc.toFixed(2)}%</b></div>`;
+  $('hands').innerHTML = p.h.filter(h => !h.close).slice(-30).map(h => `<i class="${h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${h.who && P.get(h.who) ? esc(P.get(h.who).n) + ' · ' : ''}${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
+}
+function vsHouse(p) {
+  const wk = (last(p) / openOf(p, Math.max(qStart(D.q), Date.now() - 7 * DAY)) - 1) * 100, pl = Math.max(5, Math.min(95, 50 + wk * 6));
+  return `<div class="vs">PLAYERS VS THE HOUSE · THIS WEEK<div class="bar"><i style="width:${pl}%;background:var(--up)"></i><i style="width:${100 - pl}%;background:var(--pink)"></i></div><div style="display:flex;justify-content:space-between;gap:10px"><span><b>Players</b> ${wk >= 0 ? 'running hot' : 'running cold'}</span><span class="mono">${wk >= 0 ? '+' : ''}${wk.toFixed(2)}%</span></div><div style="margin-top:4px">Luck only: the house edge is taken out, so 100.00 = average luck.</div></div>`;
+}
+
 // ---------- ticket ----------
 const R = () => D.rides || { rides: [], done: [], free: false, held: 0, max: 3 };
 const mineOn = id => R().rides.find(r => r.pid === id);
 const amtSum = a => a.reduce((t, x) => t + x.a, 0);
+const myT = k => (D.tables || []).find(x => x.k === k);
+const sentOf = (p, label) => { const bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd; return `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON ${esc(label)} RIGHT NOW</div>
+  ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">🎯 ${money(bk)} backing</span><span style="color:var(--pink)">${money(fd)} fading 🔻</span></div>
+  <div class="who">${p.b.map(x => `<span>🎯 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🔻 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody yet.</p>'}</div>`; };
+let xAmt = '';
+function tradeIx(p) {
+  const el = $('trade'), f = side === 'f', sent = sentOf(p, p.tk), lev = (IX && IX.lev) || 5, fee = Math.round((1 - ((IX && IX.fee) || .05)) * 100);
+  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(p.tk)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sent; return; }
+  const have = myT(p.k);
+  if (have) {
+    el.innerHTML = `<h2 style="color:${have.f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:2px">${have.f ? 'Fading' : 'Backing'} ${esc(p.tk)}</h2><div class="tv ${have.net > 0 ? 'up' : have.net < 0 ? 'dn' : ''}">${have.net >= 0 ? '+' : '-'}${money(Math.abs(have.net))}</div>
+    <p class="note" style="margin-top:0">${money(have.a)} in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sent; return;
+  }
+  const who = p.k === 'all' ? 'the players' : esc(p.n.toLowerCase()) + ' players';
+  el.innerHTML = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div><h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(p.tk)}</h2>
+  <div class="am">${((IX && IX.amts) || [10, 25, 50, 100]).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+  <div class="xr"><div class="amt"><span>$</span><input id="xAmt" inputmode="decimal" placeholder="other" value="${esc(xAmt)}"></div><button class="go${f ? ' f' : ''}" id="xGo"${busy ? ' disabled' : ''}>${f ? 'FADE' : 'BACK'}</button></div>
+  <p class="note">${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${lev}x the price. Close any time. Wins pay ${fee}%.</p>` + sent;
+  $('xAmt').addEventListener('input', e => { xAmt = e.target.value; });
+}
 function trade() {
-  const el = $('trade'), p = P.get(sel);
+  const el = $('trade'), p = cur();
   if (!p) { el.innerHTML = '<h2>Back or fade</h2><p class="note">Pick a player on the board.</p>'; return; }
+  if (p.ix) return tradeIx(p);
   const f = side === 'f', bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd;
   const sentHtml = `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON ${esc(p.n.toUpperCase())} RIGHT NOW</div>
   ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">🎯 ${money(bk)} backing</span><span style="color:var(--pink)">${money(fd)} fading 🔻</span></div>
@@ -407,18 +479,20 @@ function summary() {
 }
 
 // ---------- your rides ----------
-const WHY = { q: 'quarter close', idle: 'session ended', idle7: 'they skipped 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
+const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'they skipped 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
 function posCard() {
   const el = $('posCard'); if (!D.me) { el.style.display = 'none'; return; } el.style.display = '';
-  const X = R(), open = X.rides;
-  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Your rides${X.held ? `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">in rides <b style="color:var(--tx)">${money(X.held)}</b></span>` : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
+  const X = R(), open = X.rides, tb = D.tables || [], held = X.held + tb.reduce((t, x) => t + x.a, 0);
+  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Your rides${held ? `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">in rides <b style="color:var(--tx)">${money(held)}</b></span>` : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
-  if (ptab === 'open') body = open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
+  const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
+    <div class="m"><span>${money(x.a)} · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
+  if (ptab === 'open') body = tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
     <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
-    : '<p class="note">No open rides.</p>';
-  if (ptab === 'hist') body = X.done.length ? X.done.map(x => `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.n} hand${x.n === 1 ? '' : 's'} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
+    : tRows ? '' : '<p class="note">No open rides.</p>');
+  if (ptab === 'hist') body = X.done.length ? X.done.map(x => `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
     : '<p class="note">Finished rides show here.</p>';
   el.innerHTML = tabs + body;
 }
@@ -445,12 +519,26 @@ async function post(body) {
   let j = {}; try { const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' }); j = await r.json(); } catch (e) { j = { err: "Couldn't reach the casino just now. Try again." }; }
   busy = false;
   if (j.rides) D.rides = j.rides;
+  if (j.tables) D.tables = j.tables;
   if (typeof j.bal === 'number') { D.bal = j.bal; if (window.SB) window.SB.bal(j.bal); }
   return j;
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-q],#oGo,[data-cl],[data-pt]'); if (!t || t.disabled) return;
-  if (t.dataset.p !== undefined) { sel = t.dataset.p; all(); if (!FULL.has(sel)) load(true); if (t.closest('.mv,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
+  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-q],#oGo,#xGo,[data-cl],[data-cx],[data-pt],[data-v]'); if (!t || t.disabled) return;
+  if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view', view); const c = cur(); if (!c || !!c.ix !== (view === 't')) { pickFirst(); if (sel && P.has(sel) && !FULL.has(sel)) load(true); } all(); return; }
+  if (t.dataset.cx) {
+    const j = await post({ a: 'ix-stop', k: t.dataset.cx });
+    if (j.err) toast(j.err); else if (j.done) { const d = j.done; toast(`Closed ${d.pn}: ${d.profit > 0 ? '+' + money(d.profit) : d.profit < 0 ? money(d.profit) : 'even'}. ${money(d.back)} back in your chips.`); }
+    D.at = 0; return load();
+  }
+  if ((t.dataset.a || t.id === 'xGo') && cur() && cur().ix) {
+    const p = cur(), f = side === 'f', amt = t.id === 'xGo' ? +xAmt : +t.dataset.a;
+    if (!(amt >= ((IX && IX.lo) || 5) && amt <= ((IX && IX.hi) || 500))) { toast(`Pick ${money((IX && IX.lo) || 5)} to ${money((IX && IX.hi) || 500)}.`); return; }
+    const j = await post({ a: 'ix-ride', k: p.k, amt, fade: f ? 1 : 0 });
+    if (j.err) toast(j.err); else { toast(`${f ? 'Fading' : 'Backing'} ${p.tk} at ${j.at}.`); ptab = 'open'; xAmt = ''; }
+    D.at = 0; return load();
+  }
+  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mv,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
   if (t.dataset.r) { range = t.dataset.r; document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.k) { kind = t.dataset.k; document.querySelectorAll('#kind button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.s) { side = t.dataset.s; trade(); return; }
