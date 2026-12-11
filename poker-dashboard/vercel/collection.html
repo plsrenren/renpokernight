@@ -149,10 +149,11 @@ const ROOM = 'betatester keyboard bombsquad straddle nittax runitback rabbitseas
 const BEG = 'beggar whalewatch pickpocket sugardaddy coldhearted rent charity leftonread penny patch rags';
 const SHOP = 'packrat epic coll';
 const TIP = 'bigtipper makeitrain freeloader';
+const RIDE = 'glazer railbird kingmaker coattails hypeman';
 const has1 = (list, k) => list.split(' ').includes(k);
 const where = it => it.tier === 'Champion' ? 'Hall of Fame' : it.tier !== 'Earned' ? 'From packs'
   : has1(NIGHT, it.k) ? 'Earned at poker night' : has1(ROOM, it.k) ? 'Earned in the poker room' : has1(BEG, it.k) ? 'Earned with /beg'
-  : has1(TIP, it.k) ? 'Earned with /tip' : has1(SHOP, it.k) ? 'Earned in the shop' : 'Earned in the casino';
+  : has1(TIP, it.k) ? 'Earned with /tip' : has1(RIDE, it.k) ? 'Earned backing players' : has1(SHOP, it.k) ? 'Earned in the shop' : 'Earned in the casino';
 // owner counts: the server's list (up to 5 minutes old), with you added/removed by what you really have, so a fresh pull counts straight away
 const ownersOf = it => { const l = OWN ? (OWN.own[it.id] || []).filter(u => !ME || u !== ME.id) : []; if (ME && has(it)) l.unshift(ME.id); return l; };
 const PERSON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.6" r="3.2"/><path d="M1.6 15.4c0-3.6 2.9-6 6.4-6s6.4 2.4 6.4 6z"/></svg>';

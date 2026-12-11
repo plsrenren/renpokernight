@@ -215,7 +215,8 @@ export function move(T, i, act, now, paid = 0) {
     const madDone = () => { if (total(h.cards).t >= 21 || (h.cards[0][0] === 'A' && h.cards.length >= 2)) h.done = true; };
     if (T.game === 'mad' && act === 'hit') { h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; madDone(); }
     else if (T.game === 'mad' && act === 'double') { h.bet += paid; h.doubles = (h.doubles || 0) + 1; h.doubled = true; h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : `Double ${2 ** h.doubles}x`; madDone(); }
-    else if (act === 'hit') { h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; if (total(h.cards).t >= 21) h.done = true; }
+    else if (act === 'hit') { const ht = total(h.cards); if (!ht.soft && ht.t >= 18) g.thr = 1;   // an obvious throw: riders skip this hand (_ride.js)
+      h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; if (total(h.cards).t >= 21) h.done = true; }
     else if (act === 'stand') { h.done = true; s.last = 'Stand'; }
     else if (act === 'double') {
       if (paid) h.bet += g.bet; else { h.free = (h.free || 0) + g.bet; h.freeDbl = true; }
@@ -256,7 +257,7 @@ function finish(T, now) {
     for (const s of inRound(T)) {
       const back = bacPayout(s.g.pick, s.g.bet, c.winner), net = r2(back - s.g.bet), lbl = `${PICKS[s.g.pick]} $${s.g.bet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; // cents on every amount
       s.res = { net, pick: s.g.pick, money: { main: net, rows: [[lbl, net]], sides: 0, net } };
-      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: {} });
+      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: { ride: { m: net, b: s.g.bet } } });
     }
     drawn = c.p.length + c.b.length;
   } else if (T.game === 'uth') {
@@ -266,7 +267,7 @@ function finish(T, now) {
       const g = s.g; Object.assign(g, { dealer: T.dealer, board: T.board }); uthSettle(g);
       const refund = g.folded ? g.held : 0; g.held = 0;
       s.res = { net: r2(g.net), hand: g.myHand, res: g.res, money: uthRows(g) }; // money: main bet apart from Trips (the result word goes by the main bet)
-      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0 } });
+      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: uthRows(g).main, b: g.ante * 2 + g.play } } });
     }
   } else {
     const soft17 = T.game === 'fb' || T.game === 'mad', hits = () => { const t = total(T.dealer); return t.t < 17 || (soft17 && t.t === 17 && t.soft); };
@@ -280,7 +281,7 @@ function finish(T, now) {
       s.res = { net: r2(g.net), hands: g.hands.map(h => h.res), d22: !!g.d22, sideWin: g.sideWin || 0, money: bjRows(g) };
       // Madness: War + Match pay on top (g.sidePay, already in g.net); Absolute Madlad = won a hand doubled 3+ times
       const madlad = g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {};
-      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad } });
+      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad, ride: { m: bjRows(g).main, b: g.bet, t: g.thr ? 1 : 0 } } });
     }
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide

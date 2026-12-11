@@ -3,7 +3,7 @@
 //   Tie 8:1. Player and Banker bets push on a tie.
 // The buttons under a result deal a new hand for whoever presses them (same bet), so anyone can join in.
 import { randomInt } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, MAX_BET, feedCmds, takeChips, nameCmd, moneyEmbed, mainWord } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, MAX_BET, feedCmds, takeChips, nameCmd, moneyEmbed, mainWord, backButton, ridingTag } from './_blackjack.js';
 
 const SITE = 'https://www.thepoker.study';
 export const DEFAULT_BET = 20;
@@ -50,7 +50,7 @@ export async function playHand(me, side, bet) {
   if (took.short && took.had === null) return { err: "You don't have any chips yet. Use **/daily** to get some free." };
   if (took.short) return { err: `You only have ${money(took.had)}. Bet that or less.` };
   const c = coup(), back = payout(side, bet, c.winner), net = Math.round((back - bet) * 100) / 100;
-  const [bal] = await kv(back ? ['HINCRBYFLOAT', 'bj:bal', me.id, back] : ['HGET', 'bj:bal', me.id], nameCmd(me), ...feedCmds(me, 'baccarat', net, bet));
+  const [bal] = await kv(back ? ['HINCRBYFLOAT', 'bj:bal', me.id, back] : ['HGET', 'bj:bal', me.id], nameCmd(me), ...feedCmds(me, 'baccarat', net, bet, { ride: { m: net, b: bet } }));
   return { c, back, net, bal: +bal };
 }
 
@@ -66,9 +66,9 @@ async function play(me, side, bet) {
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: net > 0 ? 0x8ee0b0 : net < 0 ? 0xf59bb0 : 0x9a94c4, title,
     description: `${won} (${how}). ${me.name} bet on **${SIDES[side]}**.`,
     image: { url: `${SITE}/api/bjcards?${q}` },
-    footer: { text: 'Player 1:1 · Banker 0.95:1 · Tie 8:1 (Player/Banker push on a tie) · anyone can tap below to play' } },
+    footer: { text: 'Player 1:1 · Banker 0.95:1 · Tie 8:1 (Player/Banker push on a tie) · anyone can tap below to play' + ridingTag(me.id) } },
     moneyEmbed({ rows: [[`${SIDES[side]} ${money(bet)}`, net]], net }, +bal)],
-  components: [{ type: 1, components: ['player', 'banker', 'tie'].map(btn) }] } });
+  components: [{ type: 1, components: ['player', 'banker', 'tie'].map(btn) }, { type: 1, components: [backButton(me.id, me.name)] }] } });
 }
 
 export async function baccaratCommand(i, opts, s) {

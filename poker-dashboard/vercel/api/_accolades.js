@@ -26,14 +26,14 @@ export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 
   hotstreak: 3, iron: 10, run: 5, heavy: 1000,
   betatester: 5, rabbit: 25, afk: 10, showboat: 10,
   beggar: 50, patch: 100, penny: 25, sugardaddy: 10, coldhearted: 10, charity: 250, leftonread: 5, rags: 1000, ragsDays: 7,
-  bigtipper: 1000, makeitrain: 500, freeloader: 5 };
+  bigtipper: 1000, makeitrain: 500, freeloader: 5, railbird: 25, kingmaker: 500 };
 /** Got the Milk only counts nights from here on (Renato: not for the past; the count started 4 nights before launch) */
 export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
 export const POKER_SET = 'upgrades';
 /** the newest set of casino accolades. A new name here makes the next check go through everyone once and hand out
- *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, Dec 2026 */
-export const CASINO_SET = 'tips';
+ *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, 'rides' = the Back them titles, Dec 2026 */
+export const CASINO_SET = 'rides';
 /** the first casino week with weekly totals (the house books started then) */
 export const FIRST_WEEK = Date.UTC(2026, 10, 16, 16);
 const WEEK = 7 * 864e5, DAY_KEEP = 400 * 86400;
@@ -92,6 +92,9 @@ export function earnedFrom(st) {
   // /tip (ac:n fields counted by tipCmds in _shop.js; tips = chips received minus chips given, so passing chips back and forth earns nothing)
   const gave = -(n.tips || 0);
   add('bigtipper', gave >= NEED.bigtipper); add('makeitrain', (n.tipbig || 0) >= 1); add('freeloader', (n.tipfans || 0) >= NEED.freeloader);
+  // Back them rides (ac:n fields counted by api/_ride.js)
+  add('glazer', (n.glazer || 0) >= 1); add('railbird', (n.rides || 0) >= NEED.railbird); add('kingmaker', (n.ridewon || 0) >= NEED.kingmaker);
+  add('coattails', (n.coattails || 0) >= 1); add('hypeman', (n.hype || 0) >= 1);
   add('runitback', (n.rit2 || 0) >= 1); add('rabbitseason', (n.rabbit || 0) >= NEED.rabbit); add('afk', (n.afk || 0) >= NEED.afk); add('showboat', (n.showboat || 0) >= NEED.showboat);
   return out;
 }
@@ -107,6 +110,7 @@ export function nextAccolade(n = {}, own = []) {
   add('natural', n.naturals || 0, NEED.natural); add('clockedin', n.daily || 0, NEED.clockedin);
   add('hotshoe', n.bjbest || 0, NEED.run); add('unbeaten', n.dubest || 0, NEED.run); add('hottable', n.rlbest || 0, NEED.run);
   add('beggar', n.beg || 0, NEED.beggar); add('patch', n.beg || 0, NEED.patch); add('penny', n.begzero || 0, NEED.penny);
+  add('railbird', n.rides || 0, NEED.railbird); add('kingmaker', Math.floor(n.ridewon || 0), NEED.kingmaker);
   if (!list.length) return null;
   list.sort((a, b) => b.have / b.need - a.have / a.need || a.need - b.need);
   const top = list[0], it = accItem('a:' + top.k);

@@ -123,7 +123,16 @@ export const kvMarks = { n: 0 };
 export const jpSink = new AsyncLocalStorage();
 // kvHooks.onJackpot (Dec 3 2026, saves Redis commands): set by discord.js, called whenever kv() sees a jackpot EVAL pay out, on any
 // route (Discord, site, live tables, roulette), so the #casino win post goes out right away instead of every request checking jp:news.
-export const kvHooks = { onJackpot: null };
+export const kvHooks = { onJackpot: null, onRide: null, onStreak: null };
+// Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
+// result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
+// returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
+const rideInfo = new WeakMap();
+export const rideCount = new Map();
+export const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']);
+/** The Back button under a finished hand (Discord; pressed = rideButton in _ride.js). */
+export const backButton = (id, name) => ({ type: 2, style: 2, label: `Back ${String(name || 'them').slice(0, 30)}`, emoji: { name: '🎯' }, custom_id: `rd:pick:${id}` });
+export const ridingTag = id => { const n = rideCount.get(id) || 0; return n ? ` · 🎯 ${n} riding` : ''; };
 // EXPIRE on a weekly hash once per warm instance per key instead of on every hand (Dec 3 2026, saves ~3-7 Redis commands a hand).
 // The Monday cron sets them again on last week's keys (weeklyExpires), in case an instance's first write failed.
 const expSeen = new Set();
@@ -143,6 +152,20 @@ export async function kv(...cmds) {
   let paid = false;
   cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) { paid = true; if (sink) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); } });
   if (paid && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
+  // Back them: a ridden player's hand (see rideInfo above); a 5-win blackjack run (the STREAK script's answer) = the heater post
+  for (let i = 0; i < cmds.length; i++) {
+    const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
+    if (info) {
+      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.length / 2 : 0;
+      if (n) rideCount.set(id, n); else rideCount.delete(id);
+      if (n && kvHooks.onRide) {
+        const jpAt = cmds.findIndex((x, k) => x && x[0] === 'EVAL' && x[3] === 'jp' && x[4] === 'bj:bal' && x[11] === id && out[k] && +out[k].result > 0);
+        try { await kvHooks.onRide(id, res, { ...info, jp: jpAt >= 0 ? +out[jpAt].result : 0 }); } catch (e) { console.error('ride hook', e); }
+      }
+    } else if (c && c[0] === 'EVAL' && c[1] === STREAK && c[4] === 'bjrun' && +res === 5 && kvHooks.onStreak) {
+      try { await kvHooks.onStreak(String(c[3]).slice(5), 5); } catch (e) { console.error('heater hook', e); }
+    }
+  }
   // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize. Returns the punch number or 0.
   const ps = punchSink.getStore();
   if (ps) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0) ps.push({ id: c[11], n: +out[i].result, prize: +c[15] }); });
@@ -221,9 +244,16 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 // "Just now" feed on the site's /casino page: the last 300 finished hands, spins, duels and daily claims from Discord and the site.
 // me.src is 'site' for the website; Discord players have no src.
 // stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds).
-export const feedCmds = (me, game, net, wager = 0, stats = {}) => [
+export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, stats)];
+  ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
+/** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw }. */
+function rideCmd(me, game, ride) {
+  if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
+  const c = ['HGETALL', 'rd:on:' + me.id];
+  rideInfo.set(c, { game, m: Math.round((+ride.m || 0) * 100) / 100, b: +ride.b, t: ride.t ? 1 : 0 });
+  return [c];
+}
 
 // ---------- counts for the casino accolades (see _accolades.js and ACC in loot.js) ----------
 // Nobody sees these numbers; they only unlock titles and borders. One hash per player, ac:n:<id>:
@@ -292,7 +322,7 @@ const staked = g => g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.
  *  side bet on. Only non-zero fields are written, so most hands add nothing. The page compares them with the hands played in the
  *  same weeks (st:snap snapshots), so no denominator is stored. Shared with the live tables (_livegame.js). */
 export const styleStats = g => ({ sdbl: g.hands.length > 1 || g.hands.some(h => h.doubled) ? 1 : 0, sside: (g.side || g.pog || g.war || g.match || g.bst || g.tlx) ? 1 : 0 });
-const handStats = g => ({ naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
+const handStats = g => ({ ride: { m: betRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
 /** How many raw feed entries are kept; the lobby rolls them into session lines (see groupFeed in _casino.js). */
 export const FEED_KEEP = 300;
 
@@ -606,11 +636,11 @@ function view(g, bal) {
     description = `${g.d22 ? 'Dealer hit 22, so standing hands push' : d > 21 ? 'Dealer busted with ' + d : 'Dealer has ' + d}\n${lines.join('\n')}`;
   }
   const footer = g.over ? (isFree(g) ? 'Free doubles on 9-11 · free splits (not 10s) · dealer 22 pushes · dealer hits soft 17'
-      : isMad(g) ? 'Double as often as you like · suited blackjack 2:1 · dealer 22 pushes · dealer hits soft 17' : 'Blackjack pays 3:2 · dealer stands on 17 · split up to 6 hands')
+      : isMad(g) ? 'Double as often as you like · suited blackjack 2:1 · dealer 22 pushes · dealer hits soft 17' : 'Blackjack pays 3:2 · dealer stands on 17 · split up to 6 hands') + ridingTag(g.uid)
     : `Balance ${money(bal)} (+${money(onTable)} on the table${freeOn ? `, ${money(freeOn)} free` : ''}) · only ${g.name} can press these`;
   const btn = (label, emoji, id, style, disabled = false) => ({ type: 2, style, label, emoji: { name: emoji }, custom_id: `bj:${id}:${g.id}:${g.step}`, disabled }); // the step makes a stale or repeated press harmless
   const m = moves(g, bal), sides = (g.side || 0) + (g.pog || 0) + (g.war || 0) + (g.match || 0) + (g.bst || 0) + (g.tlx || 0), again = g.bet + sides;
-  const row = g.over ? [btn(`Play again (${money(g.bet)}${sides ? ` + ${money(sides)}` : ''})`, '🔁', 'again', 1, bal < again)]
+  const row = g.over ? [btn(`Play again (${money(g.bet)}${sides ? ` + ${money(sides)}` : ''})`, '🔁', 'again', 1, bal < again), backButton(g.uid, g.name)]
     : isMad(g) ? [btn('Hit', '👊', 'hit', 1), btn('Stand', '✋', 'stand', 2, !m.stand), btn(`Double +${money(m.cost)}`, '💰', 'double', 3, !m.dbl)]
     : [btn('Hit', '👊', 'hit', 1), btn('Stand', '✋', 'stand', 2),
        ...(m.dbl ? [m.dblFree ? btn('Free Double', '🎟️', 'double', 3) : btn('Double', '💰', 'double', 3)] : []),
@@ -678,7 +708,8 @@ export async function handAction(me, gid, action, step) {
     const h = active(g), m = moves(g, bal);
     // Madness: 21 or a bust ends the hand, and a first-card ace gets just one more card
     const madDone = () => { autoDone(h); if (h.cards[0][0] === 'A' && h.cards.length >= 2) h.done = true; };
-    if (action === 'hit') { h.cards.push(draw(g)); if (isMad(g)) madDone(); else autoDone(h); }
+    if (action === 'hit') { const ht = total(h.cards); if (!isMad(g) && !ht.soft && ht.t >= 18) g.thr = 1;   // an obvious throw: riders skip this hand (_ride.js)
+      h.cards.push(draw(g)); if (isMad(g)) madDone(); else autoDone(h); }
     else if (action === 'stand') { if (!m.stand) return { err: 'Take your second card first: hit or double.' }; h.done = true; }
     else if (action === 'double' && isMad(g)) {
       if (!m.dbl) return { err: `Doubling now costs ${money(m.cost)} (your whole bet so far), and you have ${money(bal)}.` };

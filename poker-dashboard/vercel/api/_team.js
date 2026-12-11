@@ -19,7 +19,7 @@
 import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
+export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card', 'riding'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
   pot: { seedPer: 10, rate: 0.01, capPer: 50, maxEach: 100, minWin: 50 } };
 const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
@@ -48,6 +48,7 @@ export function teamLines(hsRaw, owed = 0) {
   const jp = -(+h['jackpot paid'] || 0);
   if (jp) out.push({ k: 'jackpot', players: r2(jp) });
   if (+h['punch card']) out.push({ k: 'punch card', players: r2(-h['punch card']) });
+  if (+h.riding) out.push({ k: 'riding', players: r2(-h.riding) });   // Back them rides (_ride.js)
   return out;
 }
 
@@ -154,7 +155,7 @@ export function teamText({ team, won, streak, n, pot = 0, top = 0, from, to }) {
   return lines.join('\n');
 }
 
-const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madness', UTH: 'UTH', baccarat: 'baccarat', roulette: 'roulette', rakeback: 'rakeback', jackpot: 'jackpot' };
+const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madness', UTH: 'UTH', baccarat: 'baccarat', roulette: 'roulette', rakeback: 'rakeback', jackpot: 'jackpot', riding: 'riding' };
 const sg = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
 /** The public /house embed (D1): players vs the house this week. */
 export async function houseEmbed(now = Date.now()) {
