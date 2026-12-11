@@ -52,7 +52,7 @@ poker-dashboard/
                        quarter, STOCK in _blackjack.js: one EVAL a $5+ ridden-game hand, fair price = game edge added back; keys sk:lp:<q> sk:o:<day> sk:t sk:h:<q>:<id>),
                        charts, movers, wire (rd:wire), Quick/Advanced Back-Fade ticket ($5-500, 5-50% a hand, no end/session/10/20/40, TP/SL; Quick = no end,
                        7 days without play closes it), quarter close in sweepRides (_ride.js). API GET /api/board = _board.js (rewrite into discord.js?web=board).
-                       Chips in rides (rd:held) count toward chip leaders. Casino menu in badge.js.
+                       Chips in rides (rd:held) count toward chip leaders. Jackpot hand (Renato, Dec 11 2026) = a 4x win: kv() corrects that hand's STOCK move to +2.4% (JACKPOT_STOCK, history entry gets |jp = 💥 on the chart), backers win 4x their slice and faders lose 4x (onHand in _ride.js; replaced the 10% split). Casino menu in badge.js.
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:

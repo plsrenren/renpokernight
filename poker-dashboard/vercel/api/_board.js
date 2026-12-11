@@ -48,7 +48,7 @@ export async function boardWeb(req, me, out) {
   const need = listed.filter(p => !since || p.t > since || p.id === full).map(p => p.id);
   const [bal, ...lists] = await kv(['HGET', 'bj:bal', me ? me.id : '-'], ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, id === full ? STOCK.keep : SPARK - 1]));
   const hist = {};
-  need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g] = String(s).split('|'); return [+t, +lp, +x, g]; }); });
+  need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
     rides: mine, ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
@@ -76,14 +76,14 @@ export async function boardCommand(who, me) {
     const p = B.players.find(x => want ? x.n.toLowerCase() === want : x.id === who.id) || (want && B.players.find(x => x.n.toLowerCase().startsWith(want)));
     if (!p) return { flags: 64, content: who.id === me ? "You're not on the Board yet. Play a $5+ hand at blackjack, Free Bet, Madness, UTH or baccarat and you'll list." : "They're not on the Board yet: no $5+ hand at a ridden game.", allowed_mentions: { parse: [] } };
     const [raw] = await kv(['LRANGE', `sk:h:${B.q}:${p.id}`, 0, 999]);
-    const H = (raw || []).map(s => { const [t, lp, x, g] = String(s).split('|'); return { t: +t, lp: +lp, x: +x, g }; });   // newest first
+    const H = (raw || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return { t: +t, lp: +lp, x: +x, g, jp: !!j }; });   // newest first
     const day = Math.max(lastReset(now), qStartOf(B.q)), today = H.filter(h => h.t >= day), wkS = Math.max(qStartOf(B.q), now - 7 * 864e5);
     const wkOpen = (() => { const before = H.find(h => h.t < wkS); return wkS <= qStartOf(B.q) || !before ? 0 : before.lp; })();
     let run = 0, rk = 0; for (const h of H) { const sg = Math.sign(h.x); if (!sg) continue; if (!rk) rk = sg; if (sg !== rk) break; run++; }
     const lps = today.map(h => h.lp), hi = lps.length ? Math.max(p.o, ...lps) : null, lo = lps.length ? Math.min(p.o, ...lps) : null;
     const rank = [...L].sort((a, b) => b.lp - a.lp).findIndex(x => x.id === p.id) + 1;
     const live = now - p.t < 10 * 60e3, last = H[0];
-    const lastTen = H.slice(0, 10).reverse().map(h => h.x > 0 ? '🟩' : h.x < 0 ? '🟥' : '⬜').join('');
+    const lastTen = H.slice(0, 10).reverse().map(h => h.jp ? '💥' : h.x > 0 ? '🟩' : h.x < 0 ? '🟥' : '⬜').join('');
     const fields = [
       { name: 'Today high / low', value: hi === null ? '—' : `\`${px(hi)} / ${px(lo)}\``, inline: true },
       { name: 'Hands today', value: String(today.length), inline: true },
