@@ -3,8 +3,8 @@
 // Prices: INDEX in _blackjack.js (one EVAL per hand). Rides on a table are PRICE BETS, not a slice per hand (player rides stay per hand):
 //   - $5-$500, one ride per table per person. Back = you win when the price goes up, Fade = bet on the house (price goes down).
 //   - Value = amount x (1 + TABLE.lev (5) x the price move since you got in), so $STUDY +1% = +5% for a backer, -5% for a fader.
-//   - Close any time; profit pays TABLE.fee less (95%, like Banker). A ride worth $0 or less is gone (Rug Pulled), checked every
-//     ~25 minutes by the 5-minute scheduler and on close. The quarter close settles every table ride at that quarter's last price.
+//   - Close any time; profit pays TABLE.fee less (95%, like Banker). A ride worth $0 or less is gone (Rug Pulled), on the hand that does it
+//     (ix:trg, see below) or by the 5-minute scheduler's check ~every 25 minutes. The quarter close settles every table ride at that quarter's last price.
 //   - Results go to the house books as 'riding' + rakeback like Back them rides (bookCmds in _ride.js). Every start and close posts in #casino.
 //   - Titles (Renato's picks, ac:n): Index Fund ixfund ($STUDY ride, back or fade, open 7 days), Team Player ixteam ($250 won backing $STUDY),
 //     The House Always Wins ixhouse ($250 won fading $STUDY), Diamond Hands ixdiamond (close up 50%+), Paper Hands ixpaper (close within a
@@ -12,16 +12,45 @@
 // Redis: ix:on hash '<player id>|<key>' -> ride JSON { a amount, f 1 = fade, e log price in, q quarter, s start ms, nm name, k key };
 //   rd:held (shared with Back them) counts the amount toward the chip leaders; rd:done:<id> gets finished table rides too (ix: 1);
 //   ix:wk 'quarter|log price' of $STUDY at the last Monday cron (Bull Run); ix:sw the sweep's 25-minute gate.
-import { kv, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
+import { kv, kvHooks, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds } from './_ride.js';
 
-export const TABLE = { lev: 5, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], fund: 7 * 86400e3, paper: 60e3, diamond: 0.5, bull: 0.10,
+// Same ticket as player rides (Renato, Dec 11 2026): Quick = $10-100, 5x, no end; Advanced = any $5-500, how much it moves (TABLE.levs, in the spot
+// player rides have "per hand"), ride for no end / session (closes after TABLE.idle with no hand at that table) / 10 / 20 / 40 of that table's hands,
+// take profit / stop loss on the ride's net. Those close on the hand that crosses them: _tables.js keeps ix:trg '<key>' = 'lo|hi|f' (the nearest
+// closing log prices of all rides on that table, f = 1 when one counts hands) and ix:trg 'ses' = 1 while a session ride is open; INDEX_LUA reads it
+// each hand (one HMGET) and kv() calls checkTables through kvHooks.onIndex when one is crossed.
+export const TABLE = { lev: 5, levs: [2, 5, 10], durs: ['gtc', 's', 10, 20, 40], idle: 10 * 60e3, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], fund: 7 * 86400e3, paper: 60e3, diamond: 0.5, bull: 0.10,
   keys: Object.keys(INDEX.names), titles: { team: 250, house: 250 } };
 const r2 = n => Math.round(n * 100) / 100;
 const clean = s => String(s || 'Someone').replace(/[*_~`|]/g, '');
 const px = lp => { const v = 100 * Math.exp(+lp || 0); return v.toFixed(v < 10 ? 3 : 2); };
 /** What a table ride is worth at log price lp (never below 0). */
-export const worth = (r, lp) => Math.max(0, r2(r.a * (1 + TABLE.lev * (r.f ? -1 : 1) * (Math.exp((+lp || 0) - r.e) - 1))));
+const levOf = r => +r.lev || TABLE.lev;
+export const worth = (r, lp) => Math.max(0, r2(r.a * (1 + levOf(r) * (r.f ? -1 : 1) * (Math.exp((+lp || 0) - r.e) - 1))));
+/** The log prices where a ride closes by itself: [lo, hi] (null = never on that side). Gain g = a x lev x side x (e^(lp - e) - 1);
+ *  take profit = g after the fee >= tp, stop loss = g <= -sl, and g <= -a is $0 (rugged). */
+function bounds(r) {
+  const aL = r.a * levOf(r), up = G => Math.log(1 + G / aL), dn = G => G >= aL ? null : Math.log(1 - G / aL);
+  const loss = Math.min(+r.sl || r.a, r.a), win = +r.tp ? r.tp / (1 - TABLE.fee) : 0;
+  const [lo, hi] = r.f ? [win ? dn(win) : null, up(loss)] : [dn(loss), win ? up(win) : null];
+  return [lo === null ? null : r.e + lo, hi === null ? null : r.e + hi];
+}
+/** Rewrites ix:trg from every open table ride (after a start or a close). */
+async function refreshTrg(raw = null) {
+  if (!raw) [raw] = await kv(['HGETALL', 'ix:on']);
+  const t = {}, q = quarterOf(); let ses = 0;
+  for (const [, r] of rides(raw)) {
+    if (r.q !== q) continue;
+    const x = t[r.k] = t[r.k] || { lo: null, hi: null, f: 0 }, [lo, hi] = bounds(r);
+    if (lo !== null) x.lo = x.lo === null ? lo : Math.max(x.lo, lo);
+    if (hi !== null) x.hi = x.hi === null ? hi : Math.min(x.hi, hi);
+    if (+r.mx) x.f = 1;
+    if (r.ses) ses = 1;
+  }
+  const f = v => v === null ? '' : v.toFixed(6);
+  await kv(['DEL', 'ix:trg'], ['HSET', 'ix:trg', 'ses', ses, ...Object.entries(t).flatMap(([k, x]) => [k, `${f(x.lo)}|${f(x.hi)}|${x.f}`])]);
+}
 const DONE_KEEP = 30 * 86400;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const LINES = {
@@ -34,8 +63,9 @@ const LINES = {
 };
 const fill = (t, v) => t.replaceAll('{R}', `**${clean(v.r)}**`).replaceAll('{T}', `**${v.t}**`).replaceAll('{A}', v.a || '').replaceAll('{P}', v.p || '').replaceAll('{I}', v.i || '');
 
-/** Opens a table ride: me = { id, name }, k = all|bj|fb|mad|uth|bac, amt $5-$500, fade = bet on the house. { ok, k, t, at } or { err }. */
-export async function startTable(me, k, amt, fade = false) {
+/** Opens a table ride: me = { id, name }, k = all|bj|fb|mad|uth|bac, amt $5-$500, fade = bet on the house,
+ *  opt (Advanced) = { lev 2|5|10, dur 'gtc'|'s'|10|20|40, tp, sl }; left out = Quick (5x, no end). { ok, k, t, at } or { err }. */
+export async function startTable(me, k, amt, fade = false, opt = {}) {
   if (!TABLE.keys.includes(k)) return { err: 'Pick a table.' };
   amt = r2(+amt);
   if (!(amt >= TABLE.lo && amt <= TABLE.hi)) return { err: `Pick ${money(TABLE.lo)} to ${money(TABLE.hi)}.` };
@@ -44,14 +74,18 @@ export async function startTable(me, k, amt, fade = false) {
   if (+have) return { err: `You already have a ride on ${t}. Close it first.` };
   const took = await takeChips(me.id, amt);
   if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` };
-  const r = { a: amt, e: +lp || 0, q, s: Date.now(), nm: me.name, k, ...(fade ? { f: 1 } : {}) };
+  const lev = TABLE.levs.includes(+opt.lev) ? +opt.lev : TABLE.lev, dur = TABLE.durs.includes(opt.dur) ? opt.dur : TABLE.durs.includes(+opt.dur) ? +opt.dur : 'gtc';
+  const tp = Math.min(100000, Math.max(0, r2(+opt.tp || 0))), sl = Math.min(100000, Math.max(0, r2(+opt.sl || 0)));
+  const now = Date.now(), r = { a: amt, e: +lp || 0, q, s: now, nm: me.name, k, ...(fade ? { f: 1 } : {}), ...(lev !== TABLE.lev ? { lev } : {}),
+    ...(typeof dur === 'number' ? { mx: dur } : {}), ...(dur === 's' ? { ses: 1 } : {}), ...(tp ? { tp } : {}), ...(sl ? { sl } : {}) };
   const [got] = await kv(['HSETNX', 'ix:on', f, JSON.stringify(r)], ['HINCRBYFLOAT', 'rd:held', me.id, amt]);
   if (!+got) { await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HINCRBYFLOAT', 'rd:held', me.id, -amt]); return { err: `You already have a ride on ${t}.` }; }
+  await refreshTrg().catch(e => console.error('table trg', e));
   say(fill(pick(LINES[fade ? 'fade' : 'back']), { r: me.name, t, a: money(amt), p: px(r.e) }));
-  return { ok: true, k, t, at: px(r.e), amt, fade: !!fade };
+  return { ok: true, k, t, at: px(r.e), amt, fade: !!fade, lev };
 }
 
-/** Settles one table ride at log price lp. why = 'stop' | 'bust' | 'q' (quarter close). HDEL first, so a ride pays once.
+/** Settles one table ride at log price lp. why = 'stop' | 'bust' | 'q' (quarter close) | 'tp' | 'sl' | 'hands' | 'idle'. HDEL first, so a ride pays once.
  *  Returns what the player sees (also kept in rd:done) or null when it was already settled. */
 async function settle(id, r, lp, why, quiet = false) {
   const [gone] = await kv(['HDEL', 'ix:on', id + '|' + r.k]);
@@ -68,10 +102,11 @@ async function settle(id, r, lp, why, quiet = false) {
   if (r.k === 'all' && now - r.s >= TABLE.fund) n.push(['HSET', 'ac:n:' + id, 'ixfund', 1]);
   if (n.length) cmds.push(...n, ['SADD', 'ac:dirty', id]);
   if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `${r.f ? 'faded' : 'backed'} ${t}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
-  const seen = { ix: 1, k: r.k, pn: t, d: r.f ? 1 : 0, n: 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
+  const seen = { ix: 1, lev: levOf(r), k: r.k, pn: t, d: r.f ? 1 : 0, n: 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
   cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, DONE_KEEP]);
   await kv(...cmds);
   if (!quiet) say(fill(pick(LINES[why === 'bust' ? 'bust' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even']), { r: r.nm, t, a: money(Math.abs(net)), i: px(r.e), p: px(lp) }));
+  if (why !== 'q') await refreshTrg().catch(e => console.error('table trg', e));
   return seen;
 }
 
@@ -84,6 +119,25 @@ export async function stopTable(me, k) {
   return done ? { done } : { err: 'That ride already ended.' };
 }
 
+/** kv() hook: a hand at these tables crossed a ride's closing price (or a table has hands-limited rides). Closes what's due. */
+export async function checkTables(keys) {
+  const q = quarterOf(), [raw, lpRaw] = await kv(['HGETALL', 'ix:on'], ['HGETALL', 'ix:lp:' + q]);
+  const LP = {}; for (let j = 0; j < (lpRaw || []).length; j += 2) LP[lpRaw[j]] = +lpRaw[j + 1];
+  const mine = rides(raw).filter(([, r]) => keys.includes(r.k) && r.q === q);
+  let H = null;
+  for (const [id, r] of mine) {
+    const lp = LP[r.k] || 0, v = worth(r, lp), g = r2(v - r.a), net = g > 0 ? r2(g * (1 - TABLE.fee)) : g;
+    let why = v <= 0 ? 'bust' : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
+    if (!why && +r.mx) {
+      if (!H) { const [h] = await kv(['LRANGE', 'ix:h:' + q, 0, 999]); H = (h || []).map(x => String(x).split('|')); }
+      const n = H.filter(e => +e[0] > r.s && (r.k === 'all' || INDEX.key[e[4]] === r.k)).length;
+      if (n >= +r.mx) why = 'hands';
+    }
+    if (why) await settle(id, r, lp, why).catch(e => console.error('table check', e));
+  }
+}
+kvHooks.onIndex = checkTables;
+
 const rides = raw => { const o = []; for (let i = 0; i < (raw || []).length; i += 2) { try { o.push([String(raw[i]).split('|')[0], JSON.parse(raw[i + 1])]); } catch (e) {} } return o; };
 
 /** From sweepRides (every 5 minutes, gated to ~25): rugs rides worth $0, settles leftovers from an old quarter, gives Index Fund. */
@@ -94,13 +148,20 @@ export async function sweepTables(now = Date.now()) {
   const q = quarterOf(now), qs = [...new Set(all.map(([, r]) => r.q))], lps = await kv(...qs.map(x => ['HGETALL', 'ix:lp:' + x]));
   const LP = {}; qs.forEach((x, i) => { const o = LP[x] = {}; const a = lps[i] || []; for (let j = 0; j < a.length; j += 2) o[a[j]] = +a[j + 1]; });
   let n = 0;
+  let H = null;
   for (const [id, r] of all) {
     const lp = LP[r.q][r.k] || 0;
+    if (r.ses && r.q === q) {   // session rides close after TABLE.idle with no hand at that table
+      if (!H) { const [h] = await kv(['LRANGE', 'ix:h:' + q, 0, 999]); H = (h || []).map(x => String(x).split('|')); }
+      const lastAt = Math.max(r.s, ...H.filter(e => r.k === 'all' || INDEX.key[e[4]] === r.k).slice(0, 1).map(e => +e[0]));
+      if (now - lastAt > TABLE.idle) { await settle(id, r, lp, 'idle').catch(e => console.error('table sweep', e)); n++; continue; }
+    }
     if (r.q !== q) { await settle(id, r, lp, 'q', true).catch(e => console.error('table sweep', e)); n++; continue; }
     if (worth(r, lp) <= 0) { await settle(id, r, lp, 'bust').catch(e => console.error('table sweep', e)); n++; continue; }
     // never rewrite the ride here (a close in between would bring it back): the title count only
     if (r.k === 'all' && now - r.s >= TABLE.fund) { const [nw] = await kv(['HSETNX', 'ac:n:' + id, 'ixfund', 1]); if (+nw) await kv(['SADD', 'ac:dirty', id]); }
   }
+  if (n) await refreshTrg().catch(e => console.error('table trg', e));
   return n;
 }
 
@@ -112,6 +173,7 @@ export async function closeTables(old) {
     const lp = r.q === old ? LP[r.k] || 0 : +(await kv(['HGET', 'ix:lp:' + r.q, r.k]))[0] || 0;
     await settle(id, r, lp, 'q', true).catch(e => console.error('table close', e));
   }
+  await refreshTrg().catch(e => console.error('table trg', e));
   if (LP.all === undefined) return '';
   const c = (Math.exp(LP.all) - 1) * 100;
   return `🏦 Players vs the House: **$STUDY** closed at ${px(LP.all)} (${c >= 0 ? '+' : ''}${c.toFixed(1)}%)`;
@@ -128,13 +190,13 @@ export async function tablesWeek(now = Date.now()) {
   return { change: Math.round(change * 10000) / 100, bulls: bulls.length };
 }
 
-/** Your table rides for the Board: [{ k, t, a, f, e, s, v (worth now), net (after the fee if it's a win) }]. lp = { key: log price } this quarter. */
+/** Your table rides for the Board: [{ k, t, a, f, e, s, lev, mx, ses, tp, sl, v (worth now), net (after the fee if it's a win) }]. lp = { key: log price } this quarter. */
 export async function myTables(id, lp = null) {
   const [raw, lpRaw] = await kv(['HGETALL', 'ix:on'], ...(lp ? [] : [['HGETALL', 'ix:lp:' + quarterOf()]]));
   if (!lp) { lp = {}; for (let j = 0; j < (lpRaw || []).length; j += 2) lp[lpRaw[j]] = +lpRaw[j + 1]; }
   return rides(raw).filter(([who]) => who === id).map(([, r]) => {
     const v = worth(r, lp[r.k] || 0), g = r2(v - r.a), net = g > 0 ? r2(g * (1 - TABLE.fee)) : g;
-    return { k: r.k, t: INDEX.names[r.k], a: r.a, f: r.f ? 1 : 0, e: r.e, s: r.s, v, net };
+    return { k: r.k, t: INDEX.names[r.k], a: r.a, f: r.f ? 1 : 0, e: r.e, s: r.s, lev: levOf(r), mx: +r.mx || 0, ses: r.ses ? 1 : 0, tp: +r.tp || 0, sl: +r.sl || 0, v, net };
   });
 }
 /** Everyone's table rides (the Board's "money on $X"): { key: { b: [{ id, n, a }], f: [...] } }. raw = HGETALL ix:on. */

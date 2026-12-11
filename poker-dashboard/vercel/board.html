@@ -32,7 +32,7 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 @media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
 /* market list */
 .mh{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);letter-spacing:.06em;padding:0 6px 6px;border-bottom:1px solid var(--line)}
-.mk{display:grid;grid-template-columns:30px minmax(0,1fr) 60px 66px;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.mk{display:grid;grid-template-columns:30px minmax(0,1fr) 52px 66px;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
 .mk:hover{background:var(--card2)}.mk.on{background:var(--card2);box-shadow:inset 3px 0 0 var(--gold)}
 .ava{width:30px;height:30px;display:grid;place-items:center;font-family:var(--title);font-size:16px;color:#15132a;position:relative;overflow:hidden;flex:none}
 .ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -137,9 +137,8 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .tt button:disabled{cursor:default;opacity:.5}
 .chart svg{touch-action:pan-y}
 .vw{display:flex;margin:0 0 8px}.vw button{flex:1;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:var(--card2);border:0;color:var(--mu);cursor:pointer}.vw button.on{background:var(--gold);color:#15132a}
-.ava.ic span{color:#15132a}
+.ava.ic{background:var(--card2);color:var(--c);border-left:3px solid var(--c)}
 .vs{margin-top:12px;font-size:12px;color:var(--mu)}.vs .bar{display:flex;height:10px;margin:6px 0 4px}.vs .bar i{display:block;height:100%}.vs b{color:var(--tx)}
-.xr{display:flex;gap:6px;margin-top:8px}.xr .amt{flex:1}.xr .amt input,.xr .amt span{font-size:16px}.xr .go{width:auto;margin:0;padding:8px 14px 6px;font-size:16px}
 .tv{font:600 22px var(--mono);margin:6px 0 2px}
 </style>
 </head>
@@ -150,7 +149,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p>
 <div class="card qc" id="qc"></div>
 <div class="grid">
-  <div class="card" style="padding:10px"><div class="vw" id="vw"><button data-v="t">TABLES</button><button data-v="p">PLAYERS</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
+  <div class="card" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
   <div class="card">
     <div class="ph" id="head"></div>
     <div class="ctl">
@@ -195,23 +194,24 @@ const tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2
 const lab = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 const ago = t => { const m = (Date.now() - t) / 60e3; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
 const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
-const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * (p.ic.length > 1 ? .42 : .53))}px"><span>${esc(p.ic)}</span></div>`
+const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="--c:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * (p.ic.length > 1 ? .5 : .58))}px"><span>${esc(p.ic)}</span></div>`
   : `<div class="ava" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * .53)}px"><span>${esc(p.n[0] || '?')}</span><img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></div>`;
 
 // ---------- data ----------
 const D = { at: 0, q: '', players: [], me: null, rides: null, bal: null, ride: { lo: 5, hi: 500, pers: [5, 10, 20, 50], amts: [10, 25, 50, 100], fee: .05, max: 3 }, wire: [], hidden: 0 };
 const T = new Map();          // 'ix:<key>' -> table (index stock), same shape as a player + ix, k, ic
-let IXH = [], IX = null, view = localStorage.getItem('bd:view') === 'p' ? 'p' : 't';
+let IXH = [], IX = null, view = localStorage.getItem('bd:view2') === 't' ? 't' : 'p';   // players first (Renato)
 const TNAME = { all: 'Players vs House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Madness', uth: "Ultimate Hold'em", bac: 'Baccarat' };
 const TGAME = { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' };
-const TCOL = { all: '#f2c14e', bj: '#4fd18b', fb: '#e0507f', mad: '#ff9f5a', uth: '#c9b6ff', bac: '#6fd6e8' };
+// the lobby's game rows (casino.html): same symbol + color, dark tile with a colored left edge
+const TCOL = { all: '#ece9ff', bj: '#f1c75b', fb: '#8ee0b0', mad: '#ff9f5a', uth: '#e0507f', bac: '#8f78f0' };
 const TSHORT = { all: 'Vs House', uth: 'UTH' };   // the list column is narrow
-const TICON = { all: '♠', bj: '21', fb: 'F', mad: 'M', uth: 'U', bac: 'B' };
+const TICON = { all: 'VS', bj: '♠', fb: '♦', mad: '2×', uth: '♣', bac: '♥' };
 const cur = () => P.get(sel) || T.get(sel);
 const P = new Map();          // id -> player { id, n, c, tk, lp, o, t, b, f, h: [{t, px, x, g}] oldest first }
 const FULL = new Set();       // players whose whole quarter is loaded
 let sel = null, range = 'd', kind = 'line', side = 'b', tab = 'quick', ptab = 'open', busy = false;
-const ord = { amt: 100, per: 10, dur: 'gtc', tp: '', sl: '' };
+const ord = { amt: 100, per: 10, lev: 5, dur: 'gtc', tp: '', sl: '' };
 const qStart = q => { const [y, n] = String(q).split('-Q'); return Date.UTC(+y, (+n - 1) * 3, 1, 16); };
 const qEnd = q => { const [y, n] = String(q).split('-Q'); return +n === 4 ? Date.UTC(+y + 1, 0, 1, 16) : Date.UTC(+y, +n * 3, 1, 16); };
 const qName = q => { const [y, n] = String(q).split('-'); return n + ' ' + y; };
@@ -274,7 +274,7 @@ function openOf(p, since) { let o = 100; for (const h of p.h) { if (h.t >= since
 function spark(p) {
   const since = Date.now() - 7 * DAY, pts = p.h.filter(h => h.t >= since).slice(-60).map(h => h.px);
   if (pts.length < 2) return '';
-  const mn = Math.min(...pts), mx = Math.max(...pts), w = 60, hh = 20;
+  const mn = Math.min(...pts), mx = Math.max(...pts), w = 52, hh = 20;
   return `<svg width="${w}" height="${hh}" viewBox="0 0 ${w} ${hh}"><polyline fill="none" stroke="${pts[pts.length - 1] >= pts[0] ? '#4fd18b' : '#ff6b7a'}" stroke-width="1.4" points="${pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(hh - 1 - (v - mn) / ((mx - mn) || 1) * (hh - 2)).toFixed(1)}`).join(' ')}"/></svg>`;
 }
 function list() {
@@ -408,57 +408,50 @@ const myT = k => (D.tables || []).find(x => x.k === k);
 const sentOf = (p, label) => { const bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd; return `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON ${esc(label)} RIGHT NOW</div>
   ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">🎯 ${money(bk)} backing</span><span style="color:var(--pink)">${money(fd)} fading 🔻</span></div>
   <div class="who">${p.b.map(x => `<span>🎯 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🔻 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody yet.</p>'}</div>`; };
-let xAmt = '';
-function tradeIx(p) {
-  const el = $('trade'), f = side === 'f', sent = sentOf(p, p.tk), lev = (IX && IX.lev) || 5, fee = Math.round((1 - ((IX && IX.fee) || .05)) * 100);
-  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(p.tk)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sent; return; }
-  const have = myT(p.k);
-  if (have) {
-    el.innerHTML = `<h2 style="color:${have.f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:2px">${have.f ? 'Fading' : 'Backing'} ${esc(p.tk)}</h2><div class="tv ${have.net > 0 ? 'up' : have.net < 0 ? 'dn' : ''}">${have.net >= 0 ? '+' : '-'}${money(Math.abs(have.net))}</div>
-    <p class="note" style="margin-top:0">${money(have.a)} in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sent; return;
-  }
-  const who = p.k === 'all' ? 'the players' : esc(p.n.toLowerCase()) + ' players';
-  el.innerHTML = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div><h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(p.tk)}</h2>
-  <div class="am">${((IX && IX.amts) || [10, 25, 50, 100]).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-  <div class="xr"><div class="amt"><span>$</span><input id="xAmt" inputmode="decimal" placeholder="other" value="${esc(xAmt)}"></div><button class="go${f ? ' f' : ''}" id="xGo"${busy ? ' disabled' : ''}>${f ? 'FADE' : 'BACK'}</button></div>
-  <p class="note">${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${lev}x the price. Close any time. Wins pay ${fee}%.</p>` + sent;
-  $('xAmt').addEventListener('input', e => { xAmt = e.target.value; });
-}
+// one ticket for players and tables (Renato, Dec 11 2026: tables get the same options). Players: per hand; tables: how much it moves (price bet).
+const ixLev = () => (IX && IX.levs) || [2, 5, 10];
 function trade() {
   const el = $('trade'), p = cur();
   if (!p) { el.innerHTML = '<h2>Back or fade</h2><p class="note">Pick a player on the board.</p>'; return; }
-  if (p.ix) return tradeIx(p);
-  const f = side === 'f', bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd;
-  const sentHtml = `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON ${esc(p.n.toUpperCase())} RIGHT NOW</div>
-  ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">🎯 ${money(bk)} backing</span><span style="color:var(--pink)">${money(fd)} fading 🔻</span></div>
-  <div class="who">${p.b.map(x => `<span>🎯 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🔻 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody yet.</p>'}</div>`;
-  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(p.n)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sentHtml; return; }
+  const ix = !!p.ix, nm = ix ? p.tk : p.n, f = side === 'f', fee = Math.round((1 - ((ix ? IX && IX.fee : D.ride.fee) || .05)) * 100);
+  const sentHtml = sentOf(p, ix ? p.tk : p.n.toUpperCase());
+  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(nm)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sentHtml; return; }
   const top = `<div class="tt"><button data-tab="quick" class="${tab === 'quick' ? 'on' : ''}">QUICK</button><button data-tab="adv" class="${tab === 'adv' ? 'on' : ''}">ADVANCED</button></div>`;
-  if (p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + `<h2>That's you</h2>` + sentHtml; return; }
+  if (!ix && p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + `<h2>That's you</h2>` + sentHtml; return; }
   const sd = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div>`;
-  const have = mineOn(p.id);
-  if (have) { el.innerHTML = top + `<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml; return; }
+  if (ix) {
+    const have = myT(p.k);
+    if (have) { el.innerHTML = top + `<h2 style="color:${have.f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:2px">${have.f ? 'Fading' : 'Backing'} ${esc(p.tk)}</h2><div class="tv ${have.net > 0 ? 'up' : have.net < 0 ? 'dn' : ''}">${have.net >= 0 ? '+' : '-'}${money(Math.abs(have.net))}</div>
+      <p class="note" style="margin-top:0">${money(have.a)} at ${have.lev}x, in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sentHtml; return; }
+  } else {
+    const have = mineOn(p.id);
+    if (have) { el.innerHTML = top + `<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml; return; }
+  }
   if (tab === 'quick') {
-    el.innerHTML = top + sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(p.n)}</h2>
-    <div class="am">${D.ride.amts.map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win)</button>` : ''}
-    <p class="note">A tenth rides ${f ? 'against' : 'on'} each hand until you close it.</p>` + sentHtml;
+    const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
+    el.innerHTML = top + sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(nm)}</h2>
+    <div class="am">${(ix ? (IX && IX.amts) || [10, 25, 50, 100] : D.ride.amts).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win)</button>` : ''}
+    <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml;
     return;
   }
   const bal = D.bal || 0;
+  const mid = ix ? `<div class="fl"><span>MOVES</span><b id="oPerTxt"></b></div>
+  <div class="sg">${ixLev().map(v => `<button data-lev="${v}" class="${ord.lev === v ? 'on' : ''}">${v}x</button>`).join('')}</div>`
+    : `<div class="fl"><span>PER HAND</span><b id="oPerTxt"></b></div>
+  <div class="sg">${D.ride.pers.map(v => `<button data-per="${v}" class="${ord.per === v ? 'on' : ''}">${v}%</button>`).join('')}</div>`;
   el.innerHTML = top + sd + `
   <div class="fl"><span>AMOUNT</span><span>Chips <b>${money(bal)}</b>${R().held ? ` · in rides <b>${money(R().held)}</b>` : ''}</span></div>
   <div class="amt"><span>$</span><input id="oAmt" inputmode="decimal" value="${esc(ord.amt)}"></div>
   <div class="qa"><button data-q="+10">+10</button><button data-q="+50">+50</button><button data-q="+100">+100</button><button data-q="half">HALF</button><button data-q="max">MAX</button></div>
   <input type="range" id="oRng" min="${D.ride.lo}" max="${D.ride.hi}" step="5" value="${Math.min(D.ride.hi, +ord.amt || D.ride.lo)}" aria-label="Amount">
-  <div class="fl"><span>PER HAND</span><b id="oPerTxt"></b></div>
-  <div class="sg">${D.ride.pers.map(v => `<button data-per="${v}" class="${ord.per === v ? 'on' : ''}">${v}%</button>`).join('')}</div>
+  ${mid}
   <div class="fl"><span>RIDE FOR</span></div>
   <div class="sg">${[['gtc', 'NO END'], ['s', 'SESSION'], ['10', '10'], ['20', '20'], ['40', '40']].map(([v, l]) => `<button data-dur="${v}" class="${ord.dur === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="two"><div><div class="fl"><span>TAKE PROFIT</span></div><div class="sm"><span>+$</span><input id="oTp" inputmode="decimal" placeholder="none" value="${esc(ord.tp)}"></div></div>
   <div><div class="fl"><span>STOP LOSS</span></div><div class="sm"><span>-$</span><input id="oSl" inputmode="decimal" placeholder="none" value="${esc(ord.sl)}"></div></div></div>
   <div class="sum" id="oSum"></div><div class="err2" id="oErr"></div>
-  <button class="go${f ? ' f' : ''}" id="oGo"${busy ? ' disabled' : ''}>${(f ? 'FADE ' : 'BACK ') + esc(p.n.toUpperCase())}</button>`;
+  <button class="go${f ? ' f' : ''}" id="oGo"${busy ? ' disabled' : ''}>${(f ? 'FADE ' : 'BACK ') + esc(nm.toUpperCase())}</button>`;
   const bind = (id, k, fn) => { const i = $(id); if (i) i.addEventListener('input', () => { ord[k] = i.value; if (fn) fn(); summary(); }); };
   bind('oAmt', 'amt', () => { $('oRng').value = Math.min(D.ride.hi, +ord.amt || D.ride.lo); }); bind('oTp', 'tp'); bind('oSl', 'sl');
   $('oRng').addEventListener('input', e => { ord.amt = +e.target.value; $('oAmt').value = ord.amt; summary(); });
@@ -466,15 +459,15 @@ function trade() {
 }
 const perOf = a => Math.max(.5, Math.round(a * ord.per) / 100);
 function summary() {
-  const p = P.get(sel); if (!p || !$('oSum')) return;
-  const f = side === 'f', a = +ord.amt || 0, per = perOf(a), bal = D.bal || 0;
-  const ends = ord.dur === 'gtc' ? 'when you close it' : ord.dur === 's' ? 'after 10 quiet min' : `after ${ord.dur} hands`;
-  $('oPerTxt').textContent = money(per) + ' a hand';
+  const p = cur(); if (!p || !$('oSum')) return;
+  const ix = !!p.ix, f = side === 'f', a = +ord.amt || 0, per = perOf(a), bal = D.bal || 0, fee = Math.round((1 - ((ix ? IX && IX.fee : D.ride.fee) || .05)) * 100);
+  const ends = ord.dur === 'gtc' ? 'when you close it' : ord.dur === 's' ? (ix ? 'after 10 quiet min at the table' : 'after 10 quiet min') : `after ${ord.dur} ${ix ? 'table ' : ''}hands`;
+  $('oPerTxt').textContent = ix ? `${p.tk} ${f ? '-' : '+'}1% = +${money(a * ord.lev / 100)}` : money(per) + ' a hand';
   const tp = +ord.tp || 0, sl = +ord.sl || 0;
-  const err = a < D.ride.lo ? `Minimum is ${money(D.ride.lo)}.` : a > D.ride.hi ? `Maximum is ${money(D.ride.hi)} per ride.` : a > bal ? `You only have ${money(bal)}.` : R().rides.length >= D.ride.max ? `You can hold ${D.ride.max} rides at once.` : (ord.tp !== '' && !(tp > 0)) || (ord.sl !== '' && !(sl > 0)) ? 'Take profit and stop loss need an amount (or leave them empty).' : '';
-  $('oSum').innerHTML = `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>Per hand</span><b>${money(per)}</b></div><div><span>Ends</span><b>${ends}</b></div>
+  const err = a < D.ride.lo ? `Minimum is ${money(D.ride.lo)}.` : a > D.ride.hi ? `Maximum is ${money(D.ride.hi)} per ride.` : a > bal ? `You only have ${money(bal)}.` : !ix && R().rides.length >= D.ride.max ? `You can hold ${D.ride.max} rides at once.` : (ord.tp !== '' && !(tp > 0)) || (ord.sl !== '' && !(sl > 0)) ? 'Take profit and stop loss need an amount (or leave them empty).' : '';
+  $('oSum').innerHTML = `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(ix ? p.tk : p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>${ix ? 'Moves' : 'Per hand'}</span><b>${ix ? ord.lev + 'x the price' : money(per)}</b></div><div><span>Ends</span><b>${ends}</b></div>
   ${tp || sl ? `<div><span>Auto-stop</span><b>${tp ? `<span class="up">+${money(tp)}</span>` : ''}${tp && sl ? ' / ' : ''}${sl ? `<span class="dn">-${money(sl)}</span>` : ''}</b></div>` : ''}
-  <div><span>${f ? 'Winning hands pay' : `${esc(p.n)} gets`}</span><b>${f ? Math.round((1 - D.ride.fee) * 100) + '%' : '5% of your wins'}</b></div>`;
+  <div><span>${ix || f ? 'Wins pay' : `${esc(p.n)} gets`}</span><b>${ix || f ? fee + '%' : '5% of your wins'}</b></div>`;
   $('oErr').textContent = err; $('oGo').disabled = !!err || busy;
 }
 
@@ -487,7 +480,7 @@ function posCard() {
   const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Your rides${held ? `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">in rides <b style="color:var(--tx)">${money(held)}</b></span>` : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
   const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
-    <div class="m"><span>${money(x.a)} · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
+    <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
   if (ptab === 'open') body = tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
     <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
@@ -524,26 +517,26 @@ async function post(body) {
   return j;
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-q],#oGo,#xGo,[data-cl],[data-cx],[data-pt],[data-v]'); if (!t || t.disabled) return;
-  if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view', view); const c = cur(); if (!c || !!c.ix !== (view === 't')) { pickFirst(); if (sel && P.has(sel) && !FULL.has(sel)) load(true); } all(); return; }
+  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-lev],[data-q],#oGo,[data-cl],[data-cx],[data-pt],[data-v]'); if (!t || t.disabled) return;
+  if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view2', view); const c = cur(); if (!c || !!c.ix !== (view === 't')) { pickFirst(); if (sel && P.has(sel) && !FULL.has(sel)) load(true); } all(); return; }
   if (t.dataset.cx) {
     const j = await post({ a: 'ix-stop', k: t.dataset.cx });
     if (j.err) toast(j.err); else if (j.done) { const d = j.done; toast(`Closed ${d.pn}: ${d.profit > 0 ? '+' + money(d.profit) : d.profit < 0 ? money(d.profit) : 'even'}. ${money(d.back)} back in your chips.`); }
     D.at = 0; return load();
   }
-  if ((t.dataset.a || t.id === 'xGo') && cur() && cur().ix) {
-    const p = cur(), f = side === 'f', amt = t.id === 'xGo' ? +xAmt : +t.dataset.a;
-    if (!(amt >= ((IX && IX.lo) || 5) && amt <= ((IX && IX.hi) || 500))) { toast(`Pick ${money((IX && IX.lo) || 5)} to ${money((IX && IX.hi) || 500)}.`); return; }
-    const j = await post({ a: 'ix-ride', k: p.k, amt, fade: f ? 1 : 0 });
-    if (j.err) toast(j.err); else { toast(`${f ? 'Fading' : 'Backing'} ${p.tk} at ${j.at}.`); ptab = 'open'; xAmt = ''; }
+  if ((t.dataset.a || t.id === 'oGo') && cur() && cur().ix) {
+    const p = cur(), f = side === 'f', adv = t.id === 'oGo';
+    const j = await post({ a: 'ix-ride', k: p.k, amt: adv ? +ord.amt : +t.dataset.a, fade: f ? 1 : 0, ...(adv ? { adv: 1, lev: ord.lev, dur: ord.dur, tp: +ord.tp || 0, sl: +ord.sl || 0 } : {}) });
+    if (j.err) toast(j.err); else { toast(`${f ? 'Fading' : 'Backing'} ${p.tk} at ${j.at}${j.lev && j.lev !== 5 ? ` (${j.lev}x)` : ''}.`); ptab = 'open'; }
     D.at = 0; return load();
   }
-  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mv,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
+  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view2', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mv,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
   if (t.dataset.r) { range = t.dataset.r; document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.k) { kind = t.dataset.k; document.querySelectorAll('#kind button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.s) { side = t.dataset.s; trade(); return; }
   if (t.dataset.tab) { tab = t.dataset.tab; trade(); return; }
   if (t.dataset.per) { ord.per = +t.dataset.per; trade(); return; }
+  if (t.dataset.lev) { ord.lev = +t.dataset.lev; trade(); return; }
   if (t.dataset.dur) { ord.dur = t.dataset.dur; trade(); return; }
   if (t.dataset.pt) { ptab = t.dataset.pt; posCard(); return; }
   if (t.dataset.q) { const q = t.dataset.q, bal = D.bal || 0; ord.amt = Math.max(D.ride.lo, Math.min(D.ride.hi, q === 'max' ? Math.floor(Math.min(bal, D.ride.hi)) : q === 'half' ? Math.floor(bal / 2) : (+ord.amt || 0) + +q.slice(1))); trade(); return; }
