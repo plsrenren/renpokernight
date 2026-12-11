@@ -27,7 +27,7 @@
 //                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game, d 1 = fade }
 //   rd:my:<rider>    set of players they ride (max RIDE.max)       rd:act   zset player -> last hand (the idle sweep)
 //   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby)
-//   rd:lk:<day>      hash id -> luck from rides today              rd:heat:<player> heater post sent (1 hour)
+//   rd:bk:<day>      set 'rider:player' backed today (Snake)       rd:lk:<day>      hash id -> luck from rides today              rd:heat:<player> heater post sent (1 hour)
 // Cost: feedCmds adds one HGETALL rd:on:<player> to every ridden-game hand (the only per-hand cost); everything else runs only
 // while someone is riding that player.
 import { randomInt } from 'node:crypto';
@@ -89,9 +89,9 @@ async function finish(pid, rid, r, why) {
   if (back > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, back]);
   if (tip > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', pid, tip], ...houseLine('ride tip', tip));
   if (r.n > 0) {
-    cmds.push(...bookCmds(rid, r.f ? Math.max(0, profit) : profit, r.f ? 0 : r2(r.w)), ['HINCRBY', 'ac:n:' + rid, 'rides', 1]);
-    if (profit > 0) cmds.push(['HINCRBYFLOAT', 'ac:n:' + rid, 'ridewon', profit]);
-    if (r.c) cmds.push(['HSET', 'ac:n:' + rid, 'coattails', 1]);
+    cmds.push(...bookCmds(rid, r.f ? Math.max(0, profit) : profit, r.f ? 0 : r2(r.w)), ['HINCRBY', 'ac:n:' + rid, r.d ? 'fades' : 'rides', 1]);
+    if (profit > 0) cmds.push(['HINCRBYFLOAT', 'ac:n:' + rid, r.d ? 'fadewon' : 'ridewon', profit]);
+    if (r.c) cmds.push(['HSET', 'ac:n:' + rid, r.d ? 'jinx' : 'coattails', 1]);   // a 10-hand win run: backer = they won 10 straight, fader = they lost 10 straight
     cmds.push(['SADD', 'ac:dirty', rid]);
   } else if (r.f) cmds.push(['SREM', r.fw || freeKey(), rid]);   // a free ride that never saw a hand: the coupon comes back
   if (profit > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id: rid, name: r.nm, game: 'riding', why: `${r.d ? 'faded' : 'rode'} ${r.pn} · ${r.n} hand${r.n === 1 ? '' : 's'}`, net: profit, src: 'site', at: Date.now() })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
@@ -176,9 +176,15 @@ export async function startRide(me, pid, amt, fade = false) {
   if (free) { const [got] = await kv(['SADD', fw, me.id], ['EXPIRE', fw, 14 * 86400]); if (!+got) return { err: 'You already used this week\'s free ride. Next one comes at Thursday\'s payday.' }; }
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
   const now = Date.now(), r = { a: amt, l: amt, p: r2(amt / RIDE.part), n: 0, f: free ? 1 : 0, ...(free ? { fw } : {}), s: now, t: now, w: 0, k: 0, nm: me.name, pn: name, ...(fade ? { d: 1 } : {}) };
-  const [, , , all] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', now, pid], ['HVALS', 'rd:on:' + pid]);
-  const n = (all || []).filter(v => !String(v).includes('"d":1')).length;   // backers
-  if (!fade && n >= 5) await kv(['HSET', 'ac:n:' + pid, 'hype', 1], ['SADD', 'ac:dirty', pid]).catch(() => {});   // Hype Man: 5 riding you at once
+  const bk = 'rd:bk:' + luckKey(now).slice(6), pair = me.id + ':' + pid;   // who backed whom today (Snake)
+  const [, , , raw, snake] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', now, pid], ['HGETALL', 'rd:on:' + pid],
+    fade ? ['SISMEMBER', bk, pair] : ['SADD', bk, pair], ...(fade ? [] : [['EXPIRE', bk, 2 * 86400]]));
+  const all = pairs(raw), n = all.filter(([, x]) => !x.d).length, faders = all.filter(([, x]) => x.d).map(([id]) => id);
+  const acc = [];
+  if (!fade && n >= 5) acc.push(['HSET', 'ac:n:' + pid, 'hype', 1], ['SADD', 'ac:dirty', pid]);   // Hype Man: 5 riding you at once
+  if (fade && +snake) acc.push(['HSET', 'ac:n:' + me.id, 'snake', 1], ['SADD', 'ac:dirty', me.id]);   // Snake: fade someone you backed today
+  if (fade && faders.length >= 3) for (const f of faders) acc.push(['HSET', 'ac:n:' + f, 'bear', 1], ['SADD', 'ac:dirty', f]);   // Bear Market: 3 fading one player
+  if (acc.length) await kv(...acc).catch(() => {});
   postCasino({ content: fillLine(pickOne(RIDE_LINES[fade ? 'fade' : free ? 'free' : 'back']), { r: me.name, p: name, a: money(amt) }) + (!fade && n > 1 ? ` · ${n} backing now` : ''), allowed_mentions: { parse: [] } }).catch(e => console.error('ride start post', e));
   return { ok: true, per: r.p, riders: n, free, fade, name, amt };
 }
