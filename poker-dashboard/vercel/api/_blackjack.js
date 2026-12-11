@@ -286,7 +286,34 @@ function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
   const c = ['HGETALL', 'rd:on:' + me.id];
   rideInfo.set(c, { game, m: Math.round((+ride.m || 0) * 100) / 100, b: +ride.b, t: ride.t ? 1 : 0, o: ride.o ? 1 : 0 });
-  return [c];
+  return [c, ...stockCmd(me, game, ride)];
+}
+
+// ---------- The Board (/board, Dec 2026, Renato's pick, mockup https://claude.ai/artifact/1fgkRzQx75seJ6MPrS1bZ6) ----------
+// Every player is a "stock" that starts each quarter at 100.00. Each ridden-game hand with a $5+ main bet (not an obvious throw)
+// multiplies it by 1 + STOCK.step x (main result / main bet, capped at +-STOCK.cap, + STOCK.edge[game]). The edge added back is the
+// game's house edge (math, per main bet) plus step x variance / 2, so average luck leaves the price flat however much someone plays
+// (checked by simulation). Bet size never matters. A baccarat Tie bet uses its own number (o = 1).
+// Kept as the log of price / 100 so it adds up: sk:lp:<quarter> hash id -> log price; sk:o:<day> hash id -> log price at the day's
+// first hand (today's change); sk:t hash id -> last hand ms (the Board lists players with a hand in the last 30 days);
+// sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
+// (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
+export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999,
+  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.0087, baccarat: 0.0141, tie: 0.531 } };
+/** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
+export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
+/** The price move (log) for one hand: x = main result / main bet. */
+export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0)));
+const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) redis.call('HSETNX',KEYS[2],ARGV[1],tostring(tonumber(lp)-tonumber(ARGV[2]))) "
+  + "local nw=redis.call('HSET',KEYS[3],ARGV[1],ARGV[3]) redis.call('LPUSH',KEYS[4],ARGV[3]..'|'..lp..'|'..ARGV[4]) "
+  + "if ARGV[5]=='1' then redis.call('LTRIM',KEYS[4],0," + 2999 + ") redis.call('EXPIRE',KEYS[2],172800) redis.call('EXPIRE',KEYS[4],10368000) end "
+  + "if nw==1 then redis.call('LPUSH','rd:wire',ARGV[6]) redis.call('LTRIM','rd:wire',0,29) end return lp";
+function stockCmd(me, game, ride) {
+  if (ride.t || !(+ride.b >= STOCK.min)) return [];
+  const now = Date.now(), x = (+ride.m || 0) / +ride.b, dl = stockMove(x, game, ride.o), q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
+  const hk = 'sk:h:' + q + ':' + me.id, tidy = expFirst(hk) || Math.random() < 0.04 ? '1' : '0';
+  return [['EVAL', STOCK_LUA, 4, 'sk:lp:' + q, 'sk:o:' + day, 'sk:t', hk, me.id, dl.toFixed(6), now, Math.round(x * 100) / 100 + '|' + game, tidy,
+    JSON.stringify({ t: now, s: `🔔 New listing: **${String(me.name || 'Someone').replace(/[*_~`|]/g, '')}** is on the board.` })]];
 }
 
 // ---------- counts for the casino accolades (see _accolades.js and ACC in loot.js) ----------
@@ -524,19 +551,20 @@ async function luckCmd(i, opts, s) {
 // ---------- /chips ----------
 /** Everyone's chips, most first: [{ id, name, bal }]. Shared by /chips and the site. */
 export async function chipBoard() {
-  const [bal, names] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name']);
-  return boardFrom(bal, names);
+  const [bal, names, held] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGETALL', 'rd:held']);
+  return boardFrom(bal, names, null, held);
 }
-/** The leaderboard from raw HGETALL bj:bal and bj:name replies. s = a sheet copy, when there is one: linked players get their sheet name. */
-export function boardFrom(bal, names, s) {
+/** The leaderboard from raw HGETALL bj:bal and bj:name replies. s = a sheet copy, when there is one: linked players get their sheet name.
+ *  held = raw HGETALL rd:held (chips sitting in open Back them rides, see _ride.js): they count toward the board (Renato, Dec 2026). */
+export function boardFrom(bal, names, s, held) {
   const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
-  const b = pairs(bal), n = pairs(names), sn = sheetNames(s);
-  return Object.entries(b).map(([id, v]) => ({ id, name: sn[id] || n[id] || 'Someone', bal: +v })).sort((x, y) => y.bal - x.bal);
+  const b = pairs(bal), n = pairs(names), sn = sheetNames(s), h = pairs(held);
+  return Object.entries(b).map(([id, v]) => ({ id, name: sn[id] || n[id] || 'Someone', bal: Math.round((+v + Math.max(0, +h[id] || 0)) * 100) / 100 })).sort((x, y) => y.bal - x.bal);
 }
 async function chips(i, opts, s) {
   const me = whoIs(i, s), wk = weekKey();
-  const [bal, names, net, vol] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-']);
-  const rows = boardFrom(bal, names, s).slice(0, 15).map(r => [r.name, r.bal]);
+  const [bal, names, net, vol, held] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held']);
+  const rows = boardFrom(bal, names, s, held).slice(0, 15).map(r => [r.name, r.bal]);
   const week = weekLine(net, vol);
   const medal = ['🥇', '🥈', '🥉'];
   const lines = rows.map(([nm, v], k) => `${medal[k] || `\`${k + 1}.\``} **${nm}** · ${money(v)}${v < 1 ? ' · broke 💀' : ''}`);

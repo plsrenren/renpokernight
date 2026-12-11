@@ -33,6 +33,7 @@ import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
 import { rouletteWeb } from './_roulette.js';
 import { startRide, stopRide, myRides } from './_ride.js';
+import { boardWeb, boardBust } from './_board.js';
 
 const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -133,14 +134,14 @@ async function fixNames(names, sn) {
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands (+ your Back them rides alongside, see _ride.js)
   const ridesP = me ? myRides(me.id).catch(e => { console.error('rides', e); return null; }) : null;
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
-  const board = boardFrom(bal, names, sh);
+  const board = boardFrom(bal, names, sh, held);   // chip leaders count chips in open rides (see _ride.js)
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
   const feed = groupFeed((feedRaw || []).map(x => { try { const f = JSON.parse(x); if (sn[f.id]) f.name = sn[f.id]; return f; } catch (e) { return null; } }).filter(Boolean));
   await fixNames(names, sn);
@@ -154,9 +155,9 @@ async function state(me, sheet) {
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
   body.rides = await ridesP;
-  const mine = board.find(r => r.id === me.id), wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
+  const mine0 = board.find(r => r.id === me.id), mine = mine0 && { ...mine0, bal: (() => { for (let k = 0; k < (bal || []).length; k += 2) if (bal[k] === me.id) return Math.round(+bal[k + 1] * 100) / 100; return 0; })() }, wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
-  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
+  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // an unfinished hand started on the site comes back after a reload
   const c = {}; for (let k = 0; k < (cur || []).length; k += 2) c[cur[k]] = cur[k + 1];
@@ -211,8 +212,8 @@ async function act(req, me) {
   switch (b.a) {
     case 'logout': { const h = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); h.append('Set-Cookie', cookie('cas', '', 0)); h.append('Set-Cookie', marker(false));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h }); }
-    case 'ride': { const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt, !!b.fade); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
-    case 'ride-stop': { const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
+    case 'ride': { boardBust(); const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt, !!b.fade, b.adv ? { per: +b.per, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
+    case 'ride-stop': { boardBust(); const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {
       await sweepDuels().catch(e => console.error('duel sweep', e)); // refunds rock paper scissors duels stuck for 30+ min
@@ -262,7 +263,8 @@ export async function casinoWeb(req, what, sheet) {
       if (real) me.name = real; else if (!hasIds(sh)) me.guess = true; // a guess never overwrites a stored name (see nameCmd)
     }
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
-    if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out); // a player's Trophy room (/trophy), see _trophy.js
+    if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
+    if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
     if (what === 'live' && req.method === 'GET') return await liveWeb(req, me, out);

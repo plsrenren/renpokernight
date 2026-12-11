@@ -44,6 +44,10 @@
       "destination": "/api/discord?web=trophy"
     },
     {
+      "source": "/api/board",
+      "destination": "/api/discord?web=board"
+    },
+    {
       "source": "/api/recap",
       "destination": "/api/img?fn=recap"
     },
