@@ -419,7 +419,8 @@ const sentOf = (p, label) => { const bk = amtSum(p.b), fd = amtSum(p.f), tot = b
 const ixLev = () => (IX && IX.levs) || [2, 5, 10];
 // Ticket keeps one height (Renato, Dec 11 2026: nothing shifts when options change): every signed-in state sits in a grid cell
 // stacked on a hidden copy of the Advanced form for this stock, so the card is always the Advanced height.
-const stack = (shown, ghost) => `<div class="stk"><div class="lay">${shown}</div><div class="lay gh" aria-hidden="true" inert>${ghost.replace(/ id="[^"]*"/g, '')}</div></div>`;
+// Quick keeps its own natural height (Renato, Dec 11 2026: "revert the quick options to its original view").
+const stack = (shown, ghost, quick) => quick ? shown : `<div class="stk"><div class="lay">${shown}</div><div class="lay gh" aria-hidden="true" inert>${ghost.replace(/ id="[^"]*"/g, '')}</div></div>`;
 function trade() {
   const el = $('trade'), p = cur();
   if (!p) { el.innerHTML = '<h2>Back or fade</h2><p class="note">Pick a player on the board.</p>'; return; }
@@ -428,25 +429,25 @@ function trade() {
   if (!D.me) { const sign = `<h2>Back or fade ${esc(nm)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>`;
     el.innerHTML = stack(sign + sentHtml, sign + sentOf({ b: [{ a: 1, n: 'x' }], f: [{ a: 1, n: 'x' }] }, 'X')); return; }
   const top = `<div class="tt"><button data-tab="quick" class="${tab === 'quick' ? 'on' : ''}">QUICK</button><button data-tab="adv" class="${tab === 'adv' ? 'on' : ''}">ADVANCED</button></div>`;
-  if (!ix && p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + stack(`<h2>That's you</h2>` + sentHtml, advHtml(p)); return; }
+  if (!ix && p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + stack(`<h2>That's you</h2>` + sentHtml, advHtml(p), tab === 'quick'); return; }
   const sd = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div>`;
   if (ix) {
     const have = myT(p.k);
     if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:2px">${have.f ? 'Fading' : 'Backing'} ${esc(p.tk)}</h2><div class="tv ${have.net > 0 ? 'up' : have.net < 0 ? 'dn' : ''}">${have.net >= 0 ? '+' : '-'}${money(Math.abs(have.net))}</div>
-      <p class="note" style="margin-top:0">${money(have.a)} at ${have.lev}x, in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sentHtml, advHtml(p)); return; }
+      <p class="note" style="margin-top:0">${money(have.a)} at ${have.lev}x, in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sentHtml, advHtml(p), tab === 'quick'); return; }
   } else {
     const have = mineOn(p.id);
-    if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml, advHtml(p)); return; }
+    if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml, advHtml(p), tab === 'quick'); return; }
   }
   if (tab === 'quick') {
     const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
     el.innerHTML = top + stack(sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(nm)}</h2>
     <div class="am">${(ix ? (IX && IX.amts) || [10, 25, 50, 100] : D.ride.amts).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
     ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win)</button>` : ''}
-    <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml, advHtml(p));
+    <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml, advHtml(p), tab === 'quick');
     return;
   }
-  el.innerHTML = top + stack(advHtml(p), advHtml(p));
+  el.innerHTML = top + stack(advHtml(p), advHtml(p), tab === 'quick');
   const bind = (id, k, fn) => { const i = $(id); if (i) i.addEventListener('input', () => { ord[k] = i.value; if (fn) fn(); summary(); }); };
   bind('oAmt', 'amt', () => { $('oRng').value = Math.min(D.ride.hi, +ord.amt || D.ride.lo); }); bind('oTp', 'tp'); bind('oSl', 'sl');
   $('oRng').addEventListener('input', e => { ord.amt = +e.target.value; $('oAmt').value = ord.amt; summary(); });
