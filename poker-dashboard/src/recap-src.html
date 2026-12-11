@@ -25,7 +25,7 @@ html, body { margin: 0; }
 body { background: var(--page); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.45; font-weight: 600; }
 .wrap { max-width: 640px; margin: 0 auto; padding-block: max(24px, env(safe-area-inset-top, 0px)) 48px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; }
-/* the page frame (width, left edge, title) is site-wide in lateshow.css; the card stays 560 wide on the frame's left edge */
+/* the page frame (width, left edge, title) is site-wide in lateshow.css; the title row spans it, the card + its buttons sit centered in it (Dec 11 2026, Renato) */
 .bar { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
 .bar a { color: var(--muted); font-size: 14px; text-decoration: none; font-weight: 700; }
 .bar a:hover { color: var(--peri); }
@@ -36,10 +36,10 @@ button { cursor: pointer; }
 button.primary { background: linear-gradient(120deg, #3a2a6e, var(--maroon)); border-color: transparent; color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--peri); outline-offset: 2px; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.status { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.4em; text-align: center; }
 .status.err { color: var(--down); }
-.stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; max-width: 608px; box-sizing: border-box; }
+.stage { justify-self: center; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; max-width: 608px; box-sizing: border-box; }
 
 /* ===== Cozy night card ===== */
 .f2 { width: 560px; max-width: 100%; border-radius: 22px; padding: 18px; display: grid; gap: 14px; color: var(--fg);

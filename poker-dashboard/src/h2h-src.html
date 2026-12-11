@@ -23,8 +23,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--fg); font-family: var(--body); font-weight: 600; font-size: 14px; line-height: 1.45; }
-.wrap { max-width: 760px; margin: 0 auto; padding-block: 24px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; justify-items: start; }
-.wrap > * { width: 100%; max-width: 760px; box-sizing: border-box; } /* the page frame is site-wide (lateshow.css); the matchup stays 760 wide, on the frame's left edge */
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 24px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; justify-items: center; }
+.wrap > * { width: 100%; max-width: 760px; box-sizing: border-box; } /* the page frame is site-wide (lateshow.css); the title spans it, the matchup stays 760 wide, centered in it (Dec 11 2026, Renato) */
+.wrap > :first-child { max-width: none; }
 .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .bar a { color: var(--muted); font-size: 14px; text-decoration: none; font-weight: 700; }
 .bar a:hover { color: var(--peri); }
