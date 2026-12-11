@@ -267,7 +267,7 @@ function finish(T, now) {
       const g = s.g; Object.assign(g, { dealer: T.dealer, board: T.board }); uthSettle(g);
       const refund = g.folded ? g.held : 0; g.held = 0;
       s.res = { net: r2(g.net), hand: g.myHand, res: g.res, money: uthRows(g) }; // money: main bet apart from Trips (the result word goes by the main bet)
-      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: uthRows(g).main, b: g.ante * 2 + g.play } } });
+      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: uthRows(g).main, b: g.ante * 2 } } });
     }
   } else {
     const soft17 = T.game === 'fb' || T.game === 'mad', hits = () => { const t = total(T.dealer); return t.t < 17 || (soft17 && t.t === 17 && t.soft); };

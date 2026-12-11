@@ -303,13 +303,15 @@ function rideCmd(me, game, ride) {
 // Every player is a "stock" that starts each quarter at 100.00. Each ridden-game hand with a $5+ main bet (not an obvious throw)
 // multiplies it by 1 + STOCK.step x (main result / main bet, capped at +-STOCK.cap, + STOCK.edge[game]). The edge added back is the
 // game's house edge (math, per main bet) plus step x variance / 2, so average luck leaves the price flat however much someone plays
-// (checked by simulation). Bet size never matters. A baccarat Tie bet uses its own number (o = 1).
+// (checked by simulation). Bet size never matters. A baccarat Tie bet uses its own number (o = 1). UTH counts result / (ante + blind),
+// like a blackjack double counts 2x, so a fold is -1 and a winning 4x bet about +2.5 (Dec 11 2026: dividing by ante + blind + play
+// made every fold a full -1 against small wins, and UTH prices sank ~65% per 1,000 hands).
 // Kept as the log of price / 100 so it adds up: sk:lp:<quarter> hash id -> log price; sk:o:<day> hash id -> log price at the day's
 // first hand (today's change); sk:t hash id -> last hand ms (the Board lists players with a hand in the last 30 days);
 // sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
 export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999,
-  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.0087, baccarat: 0.0141, tie: 0.531 } };
+  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, tie: 0.531 } };
 /** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
