@@ -280,6 +280,19 @@ html button.chip, html button.bspot { border-radius: 50%; } /* lateshow.css squa
   .tbar .r { margin-left: 0; width: 100%; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .cd.in, .cd.turn, .res { animation: none; } .cd.in::after, .cd.turn::after { display: none; } }
+/* Back them (Dec 2026, api/_ride.js): a small Back tag on other players' seats + the amount picker */
+.st-row { position: relative; }
+.lbk { position: absolute; top: -10px; right: -6px; z-index: 4; font: 400 12px/1 var(--title); letter-spacing: .08em; padding: 4px 7px 2px; border: 1px solid var(--gold); background: #1b1836; color: var(--gold); cursor: pointer; }
+.lbk.on { border-color: var(--up); color: var(--up); }
+.rpick { position: fixed; inset: 0; z-index: 60; background: rgba(10,8,25,.72); display: grid; place-items: center; padding: 16px; }
+.rpick .bx { background: #1f1c3b; border: 1px solid var(--gold); padding: 18px; width: min(380px, 100%); }
+.rpick h3 { font: 400 24px var(--title); letter-spacing: .06em; margin: 0 0 6px; }
+.rpick p { color: #a49fd0; font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
+.rpick .am { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rpick .am button { font: 600 15px var(--mono); padding: 12px 0; border: 1px solid #3a3566; background: #272348; color: #fff; cursor: pointer; }
+.rpick .fr { width: 100%; margin-top: 8px; font: 400 18px var(--title); letter-spacing: .08em; padding: 9px 0 7px; border: 2px dashed var(--pink); background: #33193a; color: var(--pink); cursor: pointer; }
+.rpick .x { width: 100%; margin-top: 8px; background: none; border: 1px solid #3a3566; color: #a49fd0; font: 400 15px var(--title); letter-spacing: .08em; padding: 6px 0 4px; cursor: pointer; }
+.rpick .er { font-size: 13px; margin-top: 8px; line-height: 1.45; }
 </style>
 <link rel="stylesheet" href="/badge.css">
 <link rel="stylesheet" href="/lateshow.css">
@@ -625,12 +638,37 @@ function seatHTML(t, s, i, resDelay) {
     <div class="act ${label ? lc : 'none'}">${esc(label) || '·'}</div>
     <div class="hands">${hands}</div>
     <div class="bets">${bets}</div>
-    <div class="st-row"><div class="pfw">${b.face(av(s.id, s.name), size)}</div>
+    <div class="st-row">${S.me && i !== me && s.id !== S.me.id ? `<button class="lbk${rideOn.has(s.id) ? ' on' : ''}" data-lback="${esc(s.id)}" data-bn="${esc(s.name)}" title="Back ${esc(s.name)}: ride their hands">${rideOn.has(s.id) ? 'RIDING' : '🎯 BACK'}</button>` : ''}<div class="pfw">${b.face(av(s.id, s.name), size)}</div>
       <div class="st-np"><div class="st-name${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}<b>${esc(i === me ? 'You' : s.name)}</b>${inR || s.locked ? `<span class="sk">${money(uth ? s.bet * 2 + (s.play || 0) + s.side : (s.hands ? s.hands.reduce((a, h) => a + h.bet, 0) : s.bet) + s.side + (s.side2 || 0))}</span>` : ''}</div>${b.sticker ? `<span class="st-stk">${b.sticker}</span>` : ''}</div></div>
     ${ttl ? `<div class="st-ttl" style="--tc:${ttl.col}">${esc(ttl.name)}</div>` : ''}
     ${timer}
   </div>`;
 }
+
+// ---------- Back them (api/_ride.js): ride a seat's hands; the ride lives in /api/casino, so the lobby's Riding card shows it ----------
+const rideOn = new Set();
+function rideBox(p) {
+  document.querySelector('.rpick')?.remove();
+  if (!p) return;
+  const d = document.createElement('div'); d.className = 'rpick';
+  d.innerHTML = `<div class="bx" role="dialog" aria-label="Back ${esc(p.name)}"><h3>Back ${esc(p.name)}</h3><p>You ride a tenth of it on each of ${esc(p.name)}'s hands, with the same result as their main bet, until they stop for 10 minutes or 40 hands. ${esc(p.name)} gets 5% of what you win. Your rides show in the casino lobby.</p>
+    <div class="am">${[10, 25, 50, 100].map(a => `<button data-lamt="${a}"${p.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+    <button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride ($25, once a week)</button>
+    ${p.msg ? `<div class="er" style="color:${p.ok ? 'var(--up)' : 'var(--down, #f59bb0)'}">${esc(p.msg)}</div>` : ''}<button class="x" data-lclose>${p.ok ? 'Done' : 'Cancel'}</button></div>`;
+  d.addEventListener('click', async e => {
+    const t = e.target.closest('[data-lamt],[data-lclose]');
+    if (e.target === d || (t && t.dataset.lclose !== undefined)) return rideBox(null);
+    if (!t || p.busy || p.ok) return;
+    p.busy = true; rideBox(p);
+    let j = {}; try { const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'ride', p: p.id, amt: t.dataset.lamt }), credentials: 'same-origin' }); j = await r.json(); } catch (err) { j = { err: "Couldn't reach the casino. Try again." }; }
+    p.busy = false;
+    if (j.err) { p.msg = j.err; if (/already riding/.test(j.err)) rideOn.add(p.id); }
+    else { p.ok = true; rideOn.add(p.id); const r = (j.rides && j.rides.rides || []).find(x => x.pid === p.id); p.msg = `You're riding ${p.name}${r ? `: ${money(r.p)} a hand, up to ${money(r.a)}` : ''}.`; if (typeof j.bal === 'number' && window.SB) window.SB.bal(j.bal); render(); }
+    rideBox(p);
+  });
+  document.body.append(d);
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-lback]'); if (t) { e.stopPropagation(); rideBox({ id: t.dataset.lback, name: t.dataset.bn || 'them' }); } }, true);
 
 // ---------- your buttons ----------
 const ghost = () => '<button class="cbtn blank" disabled tabindex="-1" aria-hidden="true">·</button>';

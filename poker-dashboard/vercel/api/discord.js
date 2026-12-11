@@ -43,7 +43,7 @@ import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
 import { BUFFS } from './_buffs.js';
-import { BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks } from './_blackjack.js';
+import { BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks, whoIs } from './_blackjack.js';
 import { SHOP_COMMANDS, shopCommand, shopInteraction } from './_shop.js';
 import { BEG_COMMAND, begCommand, begButton, BEG } from './_beg.js';
 import { wrongChannel } from './_channels.js';
@@ -52,6 +52,7 @@ import { board as lotteryBoard, quarterOf, shownQuarter, drawable, drawQuarter, 
 import { nightRows } from './_rewards.js';
 import { INFO_COMMAND, postInfo } from './_info.js';
 import { LIVE_COMMAND, liveCommand } from './_live.js';
+import { rideButton } from './_ride.js';   // also sets kvHooks.onRide / onStreak (Back them rides + heater posts)
 import { SHEET_URL, MEMBERS_URL, gameRecords, findPlayer, latestQuarter, memberIds, toNights, hallOfFame, usd, wrapDefault, quartersWithGames } from '../recap-core.js';
 
 const SITE = 'https://www.thepoker.study';
@@ -220,6 +221,9 @@ async function answer(i) {
   }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('bg:')) { // /beg Give / Gamble / Toss / Nah
     try { return await begButton(i, cache.recs ? cache : null); } catch (e) { console.error('beg button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('rd:')) { // Back them: the amount picker, start, stop (see _ride.js)
+    try { return json(await rideButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('ride button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('sh:')) return shopInteraction(i, cache.recs ? cache : null); // Study Cards buttons and menus
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('seats:')) return json(reshuffle(i)); // /seats Reshuffle

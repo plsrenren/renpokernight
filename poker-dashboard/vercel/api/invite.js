@@ -8,6 +8,7 @@
 // Uses DISCORD_BOT_TOKEN; the bot needs View Channel + Read Message History where the invite was posted.
 import { readReacts, dc, isInvite, latestInvite, refreshInvite } from './_tourney.js';
 import { kv, kvUrl } from './_blackjack.js';
+import { sweepRides } from './_ride.js';
 import { MEMBERS_URL, memberIds } from '../recap-core.js';
 
 export default async function handler(req, res) {
@@ -19,6 +20,7 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', 'no-store'); res.status(200).json({ lastLimit: raw ? JSON.parse(raw) : null }); return;
     }
     if (q.has('refresh')) {
+      if (kvUrl()) await sweepRides().catch(e => console.error('ride sweep', e));   // Back them: ends rides whose player stopped 10+ minutes ago (one command when none)
       const done = await refreshInvite(async () => {
         const members = await fetch(MEMBERS_URL, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '');
         return Object.fromEntries(Object.entries(memberIds(members)).map(([n, id]) => [id, n]));

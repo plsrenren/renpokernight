@@ -602,6 +602,35 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rl-who .src { font: 600 10px/1 var(--mono); padding: 2px 5px; background: var(--panel2); color: var(--muted); margin-left: 5px; vertical-align: 2px; }
 .rl-who .src.dc { background: var(--blurple); color: #fff; }
 @media (max-width: 640px) { .felt[data-hid="ro"] { padding-bottom: 14px; min-height: 0; } }
+/* Back them rides (Dec 2026, api/_ride.js): Riding card in the rail, Back buttons on feed lines, the amount picker */
+.rides { background: var(--panel); padding: 12px 16px 14px; margin-top: 16px; }
+.rides h2 { font: 400 20px var(--title); letter-spacing: .08em; margin: 0 0 6px; color: var(--gold); }
+.rides .rhint { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0 0 8px; }
+.rides .rd { background: var(--panel2); padding: 10px; margin-top: 8px; border-left: 4px solid var(--gold); }
+.rides .rd.free { border-left-color: var(--pink); }
+.rides .rd .t { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rides .rd .t b { font-size: 14px; }
+.rides .rd .t small { display: block; color: var(--muted); font-size: 11.5px; }
+.rides .rd .t .m { margin-left: auto; font: 600 17px var(--mono); white-space: nowrap; }
+.rides .rd .b { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); gap: 8px; }
+.rides .rstop { background: none; border: 1px solid #3a3566; color: var(--text, #fff); font: 400 14px var(--title); letter-spacing: .08em; padding: 3px 10px 1px; cursor: pointer; }
+.rides .cpn { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 2px dashed var(--pink); background: repeating-linear-gradient(135deg, #3a1f3d 0 10px, #33193a 10px 20px); font-size: 12.5px; }
+.rides .cpn b { font: 400 16px var(--title); letter-spacing: .08em; color: var(--pink); display: block; }
+.rides .rlk { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.rides .rlk b { font-family: var(--mono); color: var(--up); }
+.rides .rdone { margin-top: 8px; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; background: rgba(241,199,91,.08); border: 1px solid rgba(241,199,91,.3); }
+.feed .rbk { flex: none; font: 400 13px var(--title); letter-spacing: .08em; border: 1px solid var(--gold); background: none; color: var(--gold); padding: 3px 8px 1px; cursor: pointer; margin-left: 6px; min-height: 26px; }
+.feed .rbk.on { border-color: var(--up); color: var(--up); cursor: default; }
+.rpick { position: fixed; inset: 0; z-index: 60; background: rgba(10,8,25,.72); display: grid; place-items: center; padding: 16px; }
+.rpick .bx { background: var(--panel); border: 1px solid var(--gold); padding: 18px; width: min(380px, 100%); }
+.rpick h3 { font: 400 24px var(--title); letter-spacing: .06em; margin: 0 0 6px; }
+.rpick p { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
+.rpick .am { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rpick .am button { font: 600 15px var(--mono); padding: 12px 0; border: 1px solid #3a3566; background: var(--panel2); color: #fff; cursor: pointer; }
+.rpick .am button:hover { border-color: var(--gold); }
+.rpick .fr { width: 100%; margin-top: 8px; font: 400 18px var(--title); letter-spacing: .08em; padding: 9px 0 7px; border: 2px dashed var(--pink); background: #33193a; color: var(--pink); cursor: pointer; }
+.rpick .x { width: 100%; margin-top: 8px; background: none; border: 1px solid #3a3566; color: var(--muted); font: 400 15px var(--title); letter-spacing: .08em; padding: 6px 0 4px; cursor: pointer; }
+.rpick .er { color: var(--down); font-size: 13px; margin-top: 8px; }
 </style>
 <link rel="stylesheet" href="/badge.css">
 <style>
@@ -827,11 +856,71 @@ function board(rail) {
   return `<div class="panel lbp"><h2 class="g">Chip leaders</h2>${rail ? '' : `<p class="hint">Everyone's chips, Discord and site together.</p>`}
     ${rows ? `<table class="lb pl-t">${rows}</table>` : '<p class="hint">Nobody has chips yet.</p>'}${more}</div>`;
 }
+// ---------- Back them (Dec 2026, api/_ride.js): ride a slice of each of someone's hands for the rest of their session ----------
+const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']);
+const ridingNow = id => !!(S.rides && S.rides.rides.some(r => r.pid === id));
+// a Back button on a feed line: someone else, at a ridden game, who played in the last 10 minutes
+function backBtn(f) {
+  if (!S.me || !S.rides || f.id === S.me.id || !RIDE_GAMES.has(f.game) || Date.now() - f.at > 10 * 60e3) return '';
+  if (ridingNow(f.id)) return '<span class="rbk on" title="You\'re riding them">RIDING</span>';
+  return `<button class="rbk" data-back="${esc(f.id)}" data-bn="${esc(f.name)}" aria-label="Back ${esc(f.name)}">BACK</button>`;
+}
+function ridesCard() {
+  const R = S.rides; if (!S.me || !R) return '';
+  const why = { idle: 'session ended', hands: '40 hands', out: 'chips ran out', stop: 'you stopped' };
+  const last = R.done && R.done[0] && Date.now() - R.done[0].at < 60 * 60e3 && !pref('rdSeen:' + R.done[0].at, false) ? R.done[0] : null;
+  const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}/${R.hands} hands</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
+    <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} riding`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span><button class="rstop" data-rstop="${esc(r.pid)}">STOP</button></div></div>`).join('');
+  return `<div class="rides"><h2>🎯 Riding</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${esc(last.pn)}: ${why[last.why] || 'ride over'} after ${last.n} hand${last.n === 1 ? '' : 's'}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>` : ''}
+    ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until they stop. They get 5% of what you win.</p>`}
+    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · $25</b>One a week: back anyone on the house, keep what you win.</span></div>` : ''}
+    <div class="rlk"><span>🎲 Luck from rides today</span><b>+${R.luck} / ${R.luckMax}</b></div></div>`;
+}
+let rpick = null;
+function ridePicker() {
+  document.querySelector('.rpick')?.remove();
+  if (!rpick) return;
+  const R = S.rides || { amts: [10, 25, 50, 100] }, d = document.createElement('div');
+  d.className = 'rpick';
+  d.innerHTML = `<div class="bx" role="dialog" aria-label="Back ${esc(rpick.name)}"><h3>Back ${esc(rpick.name)}</h3><p>You ride a tenth of it on each of ${esc(rpick.name)}'s hands, with the same result as their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. ${esc(rpick.name)} gets 5% of what you win.</p>
+    <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+    ${R.free ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25)</button>` : ''}
+    ${rpick.err ? `<div class="er">${esc(rpick.err)}</div>` : ''}<button class="x" data-rclose>Cancel</button></div>`;
+  d.addEventListener('click', e => { if (e.target === d) { rpick = null; ridePicker(); } });
+  document.body.append(d);
+}
+async function rideAct(body) {
+  const j = await api(body);
+  if (j.rides) S.rides = j.rides;
+  if (typeof j.bal === 'number') { setBal(j.bal); if (window.SB) window.SB.bal(j.bal); }
+  return j;
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-back],[data-ramt],[data-rclose],[data-rstop],[data-rdseen]');
+  if (!t) return;
+  if (t.dataset.back) { rpick = { id: t.dataset.back, name: t.dataset.bn || 'them' }; ridePicker(); return; }
+  if (t.dataset.rclose !== undefined) { rpick = null; ridePicker(); return; }
+  if (t.dataset.rdseen) { setPref('rdSeen:' + t.dataset.rdseen, true); render(); return; }
+  if (t.dataset.ramt && rpick) {
+    rpick.busy = true; rpick.err = ''; ridePicker();
+    const j = await rideAct({ a: 'ride', p: rpick.id, amt: t.dataset.ramt });
+    if (j.err) { rpick.busy = false; rpick.err = j.err; ridePicker(); return; }
+    rpick = null; ridePicker(); render(); return;
+  }
+  if (t.dataset.rstop) { t.disabled = true; const j = await rideAct({ a: 'ride-stop', p: t.dataset.rstop }); if (j.err) T.err = j.err; render(); }
+});
+// while you ride, the card refreshes every 20 seconds on the lobby (never when the tab is hidden); a ride that ended reloads the lobby
+setInterval(async () => {
+  if (!S || !S.me || !S.rides || !S.rides.rides.length || document.hidden || route() || busy) return;
+  const before = S.rides.rides.length;
+  try { const r = await fetch('/api/casino?rides=1', { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json(); if (!j.rides) return;
+    S.rides = j.rides; if (j.rides.rides.length < before) return load(); render(); } catch (e) {}
+}, 20e3);
 function feed() {
   const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; };
   const unit = g => g === 'roulette' ? 'spins' : g === 'study cards' ? 'packs' : g.startsWith('duel') ? 'duels' : 'hands';
   const sess = f => f.n > 1 ? `<span class="st">${f.n} ${unit(f.game)} · ${f.game === 'study cards' ? '' : `${f.w}W ${f.l}L · `}${Math.max(1, Math.round((f.at - f.first) / 60e3))} min</span>` : '';
-  const rows = S.feed.map(f => `<div>${av(f.id, f.name)}<span class="who">${esc(f.name)} <small>${esc(f.game === 'madness' ? 'double down madness' : f.game)} · ${ago(f.at)}</small>${sess(f)}${f.why ? `<em>${esc(f.why)}</em>` : ''}</span> <span class="src${f.src === 'site' ? '' : f.src === 'night' ? ' n' : ' d'}">${f.src === 'site' ? 'site' : f.src === 'night' ? 'reward' : 'discord'}</span><span class="amt ${f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : ''}">${signed(f.net)}</span></div>`).join('');
+  const rows = S.feed.map(f => `<div>${av(f.id, f.name)}<span class="who">${esc(f.name)} <small>${esc(f.game === 'madness' ? 'double down madness' : f.game)} · ${ago(f.at)}</small>${sess(f)}${f.why ? `<em>${esc(f.why)}</em>` : ''}</span> <span class="src${f.src === 'site' ? '' : f.src === 'night' ? ' n' : ' d'}">${f.src === 'site' ? 'site' : f.src === 'night' ? 'reward' : 'discord'}</span><span class="amt ${f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : ''}">${signed(f.net)}</span>${backBtn(f)}</div>`).join('');
   return `<div class="panel"><h2 class="p">Just now</h2><p class="hint">Latest play from Discord and the site.</p><div class="feed">${rows || '<p class="hint">No hands yet.</p>'}</div></div>`;
 }
 function rewards() {
@@ -1001,7 +1090,7 @@ function vsPot(V) {
     <div class="goal">${line}${P.cap && P.pot >= P.cap ? ' · full' : ''}</div></div>`;
 }
 // the More drawer: one bar per house game (players' side), then the running tally that adds up to Everyone
-const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette' };
+const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette', riding: 'Riding' };
 const VS_CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 let vsOpen = pref('vsOpen', false);
 const sgnMoney = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
@@ -1089,7 +1178,7 @@ function lobby() {
   // the full lottery panel (wheel, how it works) opens from the tickets line; it opens by itself when a new draw happened
   const fresh = L && L.last && L.last.quarter !== L.quarter && Date.now() - L.last.at < 14 * 864e5 && L.lastBoard && !pref('lotSeen:' + L.last.quarter, false);
   const lot = L ? `<div id="lotbox"${pref('lotOpen', false) || fresh ? '' : ' hidden'}>${lottery()}</div>` : '';
-  return `${msg}${T.err ? `<div class="err">${esc(T.err)}</div>` : ''}<div class="club-g"><div class="rail">${club}${vsCard()}${board(true)}${rewards()}</div>
+  return `${msg}${T.err ? `<div class="err">${esc(T.err)}</div>` : ''}<div class="club-g"><div class="rail">${club}${ridesCard()}${vsCard()}${board(true)}${rewards()}</div>
     <div class="club-m">${resume}${nowc}${games}${lot}${feed()}</div></div>`;
 }
 

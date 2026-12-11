@@ -32,6 +32,7 @@ import { nextAccolade } from './_accolades.js';
 import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
 import { rouletteWeb } from './_roulette.js';
+import { startRide, stopRide, myRides } from './_ride.js';
 
 const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -107,7 +108,7 @@ async function login(req, sheet) {
 }
 
 // ---------- the page's data ----------
-const SESSION_GAP = 10 * 60e3, SOLO = new Set(['daily', 'poker night', 'rakeback', 'jackpot', 'free seat', 'beg', 'beg flip', 'pickpocket']), solo = g => SOLO.has(g) || /^tip /.test(g);
+const SESSION_GAP = 10 * 60e3, SOLO = new Set(['daily', 'poker night', 'rakeback', 'jackpot', 'free seat', 'beg', 'beg flip', 'pickpocket', 'riding']), solo = g => SOLO.has(g) || /^tip /.test(g);
 /** "Just now" session lines: the same person playing the same game (same place), with no gap over 10 minutes, becomes one
  *  line with the total, hand count, wins/losses and when it started. Dailies and rewards stay single. Newest first, 10 lines. */
 export function groupFeed(feed, lines = 10) {
@@ -130,7 +131,8 @@ async function fixNames(names, sn) {
 }
 
 async function state(me, sheet) {
-  // two storage trips: everything for the lobby at once, then any unfinished hands
+  // two storage trips: everything for the lobby at once, then any unfinished hands (+ your Back them rides alongside, see _ride.js)
+  const ridesP = me ? myRides(me.id).catch(e => { console.error('rides', e); return null; }) : null;
   const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
@@ -151,6 +153,7 @@ async function state(me, sheet) {
   // the quarter lottery panel (needs the sheet; left out if it can't be read)
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
+  body.rides = await ridesP;
   const mine = board.find(r => r.id === me.id), wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
   body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, rank: mine ? board.indexOf(mine) + 1 : null, daily: dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), rake: rakeFor(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
@@ -208,6 +211,8 @@ async function act(req, me) {
   switch (b.a) {
     case 'logout': { const h = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); h.append('Set-Cookie', cookie('cas', '', 0)); h.append('Set-Cookie', marker(false));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h }); }
+    case 'ride': { const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
+    case 'ride-stop': { const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {
       await sweepDuels().catch(e => console.error('duel sweep', e)); // refunds rock paper scissors duels stuck for 30+ min
@@ -268,6 +273,7 @@ export async function casinoWeb(req, what, sheet) {
       return out({ jackpot: jackpotView(jp), vs: teamView(hs, net, vol, tm, me ? me.id : null, Date.now(), jpw) });
     }
     if (req.method === 'GET' && new URL(req.url).searchParams.get('ro')) return await rouletteWeb(req, me, out); // the roulette table (polled while open)
+    if (req.method === 'GET' && new URL(req.url).searchParams.get('rides')) return out(me ? { rides: await myRides(me.id) } : { rides: null }); // the lobby's Riding card (polled while you ride)
     if (req.method === 'GET') return out(await state(me, sheet));
     if (req.method !== 'POST') return out({ err: 'Method not allowed.' }, 405);
     // same-site only: the cookie is SameSite=Lax already; this also refuses posts from other sites

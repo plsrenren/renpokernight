@@ -10,7 +10,7 @@
 //   (royal 50, straight flush 40, quads 30, full house 8, flush 7, straight 4, three of a kind 3).
 // Keys: uth:g:<id> (the hand, 1 hour), uth:lock:<id> (stops double taps).
 import { randomBytes } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, freshDeck, feedCmds, takeChips, nameCmd, moneyEmbed, mainWord } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, freshDeck, feedCmds, takeChips, nameCmd, moneyEmbed, mainWord, backButton, ridingTag } from './_blackjack.js';
 
 const SITE = 'https://www.thepoker.study';
 export const MAX_ANTE = 100, MAX_TRIPS = 100, DEFAULT_ANTE = 10;
@@ -148,8 +148,8 @@ function view(g, bal) {
     title = `♠️ ${g.name} ${g.res === 'fold' ? 'folds' : mainWord(cash.main)}`;
     color = cash.main > 0 ? 0x8ee0b0 : cash.main < 0 ? 0xf59bb0 : 0x9a94c4;
     description = g.lines.map(([b, why]) => `**${b}** · ${why}`).join('\n');
-    footer = 'Dealer needs a pair to qualify · Blind pays on a straight or better';
-    row = [btn(`Play again (${money(g.ante)}${g.trips ? ` + ${money(g.trips)} trips` : ''})`, '🔁', 'again', 1, bal < g.ante * 3 + g.trips), btn('Payouts', '📜', 'pay', 2)];
+    footer = 'Dealer needs a pair to qualify · Blind pays on a straight or better' + ridingTag(g.uid);
+    row = [btn(`Play again (${money(g.ante)}${g.trips ? ` + ${money(g.trips)} trips` : ''})`, '🔁', 'again', 1, bal < g.ante * 3 + g.trips), btn('Payouts', '📜', 'pay', 2), backButton(g.uid, g.name)];
   }
   return { allowed_mentions: { parse: [] }, embeds: [{ color, title, description, image: { url: `${SITE}/api/bjcards?${q}` }, footer: { text: footer } },
     ...(cash ? [moneyEmbed(cash, bal, bets)] : [])],
@@ -222,7 +222,7 @@ export async function uthAction(me, gid, act, step) {
     // the play bet is already off (takeChips + the hold); a fold gets the held chips back on top of the payout
     const done = g.stage === 'done', delta = done ? g.payout + refund : 0;
     const res = await kv(...(delta ? [['HINCRBYFLOAT', 'bj:bal', me.id, delta]] : [['HGET', 'bj:bal', me.id]]), ['SET', 'uth:g:' + g.id, JSON.stringify(g), 'EX', 3600], ['DEL', 'uth:lock:' + gid],
-      ...(done ? feedCmds(me, 'UTH', g.net, onTable(g), { royal: g.royal, sside: g.trips ? 1 : 0 }) : []));
+      ...(done ? feedCmds(me, 'UTH', g.net, onTable(g), { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: betRows(g).main, b: g.ante * 2 + g.play } }) : []));
     wrote = true; bal = +res[0];
     return { g, bal };
   } finally { if (!wrote) await unlock(); }
