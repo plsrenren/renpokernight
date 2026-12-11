@@ -207,14 +207,14 @@ export async function sweepRides(now = Date.now()) {
   return ended;
 }
 
-/** The lobby's Riding card: { rides: [{ pid, pn, a, l, p, n, f, jp, net }], free (free ride ready), luck (from rides today, of max), done, max, amts }. */
+/** The lobby's Riding card: { rides: [{ pid, pn, a, l, p, n, f, jp, net }], free (free ride ready), done (no luck counter or cap: Renato), max, amts }. */
 export async function myRides(id) {
-  const [my, freeUsed, lk, doneRaw] = await kv(['SMEMBERS', 'rd:my:' + id], ['SISMEMBER', freeKey(), id], ['HGET', luckKey(), id], ['LRANGE', 'rd:done:' + id, 0, 4]);
+  const [my, freeUsed, doneRaw] = await kv(['SMEMBERS', 'rd:my:' + id], ['SISMEMBER', freeKey(), id], ['LRANGE', 'rd:done:' + id, 0, 4]);
   const pids = my || [], raws = pids.length ? await kv(...pids.map(p => ['HGET', 'rd:on:' + p, id])) : [];
   const rides = [];
   pids.forEach((pid, k) => { if (!raws[k]) return; try { const r = JSON.parse(raws[k]); rides.push({ pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, l: r.l, p: r.p, n: r.n, f: r.f, jp: r.jp || 0, net: r2(r.l - r.a), t: r.t }); } catch (e) {} });
   const done = (doneRaw || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
-  return { rides, free: !+freeUsed, luck: +lk || 0, luckMax: RIDE.luckDay, done, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands, fee: RIDE.fee };
+  return { rides, free: !+freeUsed, done, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands, fee: RIDE.fee };
 }
 
 // ---------- Discord buttons: rd:pick:<player> (the picker, private), rd:go:<player>:<amt|free>[:f], rd:stop:<player> ----------

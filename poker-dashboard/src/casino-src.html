@@ -616,8 +616,6 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rides .rstop { background: none; border: 1px solid #3a3566; color: var(--text, #fff); font: 400 14px var(--title); letter-spacing: .08em; padding: 3px 10px 1px; cursor: pointer; }
 .rides .cpn { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 2px dashed var(--pink); background: repeating-linear-gradient(135deg, #3a1f3d 0 10px, #33193a 10px 20px); font-size: 12.5px; }
 .rides .cpn b { font: 400 16px var(--title); letter-spacing: .08em; color: var(--pink); display: block; }
-.rides .rlk { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
-.rides .rlk b { font-family: var(--mono); color: var(--up); }
 .rides .rdone { margin-top: 8px; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; background: rgba(241,199,91,.08); border: 1px solid rgba(241,199,91,.3); }
 .feed .rbk { flex: none; font: 400 13px var(--title); letter-spacing: .08em; border: 1px solid var(--gold); background: none; color: var(--gold); padding: 3px 8px 1px; cursor: pointer; margin-left: auto; min-height: 26px; }
 .feed .rbk + .amt { margin-left: 4px; }
@@ -880,8 +878,7 @@ function ridesCard() {
     <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span><button class="rstop" data-rstop="${esc(r.pid)}">STOP</button></div></div>`).join('');
   return `<div class="rides"><h2>🎯 Riding</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'} after ${last.n} hand${last.n === 1 ? '' : 's'}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>` : ''}
     ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until they stop, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
-    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · $25</b>One a week: back anyone on the house, keep what you win.</span></div>` : ''}
-    <div class="rlk"><span>🎲 Luck from rides today</span><b>+${R.luck} / ${R.luckMax}</b></div></div>`;
+    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · $25</b>One a week: back anyone on the house, keep what you win.</span></div>` : ''}</div>`;
 }
 let rpick = null;
 function ridePicker() {
