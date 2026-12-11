@@ -86,7 +86,7 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .mv .r b{font-family:var(--mono);margin-left:auto;font-weight:600}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 16px;font-size:13px;display:none;z-index:9}
 .howto{margin-top:14px;font-size:13px;color:var(--mu);line-height:1.55}
-.howto b{color:var(--tx)}
+.howto b{color:var(--tx)}.howto summary{cursor:pointer;color:var(--tx);font-weight:600}.howto ul{margin:8px 0 0;padding-left:18px}.howto li{margin:3px 0}
 
 /* trade ticket */
 .tt{display:grid;grid-template-columns:1fr 1fr;margin:-14px -14px 12px;border-bottom:1px solid var(--line)}
@@ -141,7 +141,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="wrap">
 <div class="tape" id="tape"></div>
 <h1 class="pg-h1">The Board</h1>
-<p class="sub">Every casino player is a stock. It starts each quarter at 100.00 and moves with each of their hands: a win pushes it up, a loss pulls it down, doubles and blackjacks move it more. Back a player you think is running hot, or fade one you think is due to crash.</p>
+<p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p>
 <div class="card qc" id="qc"></div>
 <div class="grid">
   <div class="card" style="padding:10px"><div class="mh"><span>PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
@@ -150,7 +150,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
     <div class="ctl">
       <div class="seg" id="range"><button data-r="d" class="on">TODAY</button><button data-r="w">WEEK</button><button data-r="q">QUARTER</button></div>
       <div class="seg" id="kind"><button data-k="line" class="on">LINE</button><button data-k="candle">CANDLES</button></div>
-      <span class="sp"></span><span class="mu" style="font-size:12px" id="cap"></span>
+      <span class="sp"></span><span id="cap" hidden></span>
     </div>
     <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
     <div class="stats" id="stats"></div>
@@ -168,7 +168,10 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
   <div class="card"><h2>Biggest drops today</h2><div id="mvDn"></div></div>
   <div class="card"><h2>Most backed</h2><div id="mvBk"></div></div>
 </div>
-<div class="howto card"><b>How the price moves:</b> each hand with a $5+ main bet multiplies the price by 1 + 0.6% × (main bet result ÷ bet, capped at 4x either way, plus that game's house edge added back). A plain win is about +0.6%, a loss about -0.6%, a doubled win +1.2%, a blackjack +0.9%. Adding the edge back means average luck leaves the price flat, so someone who plays 2,000 hands doesn't sink just from the house's cut: a low price really means running cold. Side bets don't count, and neither does an obvious throw. Bet size doesn't matter, so a $5 player and a $500 player move the same. The price never shows chips won or lost, only the direction. Prices under 10 show 3 decimals. <b>How long a ride lasts:</b> by default until you close it, like holding a stock. It sits quietly while the player is away and picks back up with their next hand. If they don't play for 7 days it closes by itself and your chips come back. In Advanced you can pick This session (ends after 10 quiet minutes) or a set number of hands, and add take profit / stop loss. Each hand rides your per-hand amount, never more than the player's own bet. Chips in rides still count toward the chip leaders, and your lobby card shows them as "in rides". Max 3 rides at once, one per player. <b>Quarter close:</b> at the first daily reset of each quarter every ride settles and pays out, every price goes back to 100.00, and #casino gets a recap (stock of the quarter, rough quarter, top backer, top fader, most backed). The board lists everyone with a hand in the last 30 days.</div>
+<details class="howto card"><summary>How it works</summary><ul>
+<li>Every player starts the quarter at 100.00. Each $5+ hand moves it: a win about +0.6%, a loss -0.6%, doubles and blackjacks more, a jackpot +2.4%. Bet size and side bets don't matter.</li>
+<li>Back or fade with $5-$500. A slice rides on each of their hands until you close it, or 7 days with no play.</li>
+<li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -356,19 +359,18 @@ function trade() {
   const f = side === 'f', bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd;
   const sentHtml = `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON ${esc(p.n.toUpperCase())} RIGHT NOW</div>
   ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">🎯 ${money(bk)} backing</span><span style="color:var(--pink)">${money(fd)} fading 🔻</span></div>
-  <div class="who">${p.b.map(x => `<span>🎯 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🔻 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody is riding them yet. Be first.</p>'}</div>`;
-  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(p.n)}</h2><p class="note" style="margin-bottom:10px">Sign in with Discord to ride a player's hands with your casino chips.</p><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sentHtml; return; }
+  <div class="who">${p.b.map(x => `<span>🎯 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🔻 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody yet.</p>'}</div>`;
+  if (!D.me) { el.innerHTML = `<h2>Back or fade ${esc(p.n)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sentHtml; return; }
   const top = `<div class="tt"><button data-tab="quick" class="${tab === 'quick' ? 'on' : ''}">QUICK</button><button data-tab="adv" class="${tab === 'adv' ? 'on' : ''}">ADVANCED</button></div>`;
-  if (p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + `<h2>That's you</h2><p class="note">Other players can back or fade you here. Every ride on you shows below.</p>` + sentHtml; return; }
+  if (p.id === D.me.id) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + `<h2>That's you</h2>` + sentHtml; return; }
   const sd = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div>`;
   const have = mineOn(p.id);
-  if (have) { el.innerHTML = top + `<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">You already have a ride on ${esc(p.n)}: ${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}. Close it under Your rides to start a new one.</p>` + sentHtml; return; }
-  const waiting = isLive(p) ? '' : ` <b style="color:var(--tx)">${esc(p.n)} isn't playing right now:</b> it picks up with their next hand.`;
+  if (have) { el.innerHTML = top + `<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml; return; }
   if (tab === 'quick') {
     el.innerHTML = top + sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(p.n)}</h2>
     <div class="am">${D.ride.amts.map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Use your free ride ($25, keep what you win)</button>` : ''}
-    <p class="note">${f ? `A tenth of it rides against each of ${esc(p.n)}'s hands until you close it. Winning hands pay ${Math.round((1 - D.ride.fee) * 100)}%.` : `A tenth of it rides on each of ${esc(p.n)}'s hands until you close it. ${esc(p.n)} gets 5% of what you win.`} It closes by itself if ${esc(p.n)} doesn't play for 7 days, and every ride settles at the quarter close.${waiting}</p>` + sentHtml;
+    ${R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win)</button>` : ''}
+    <p class="note">A tenth rides ${f ? 'against' : 'on'} each hand until you close it.</p>` + sentHtml;
     return;
   }
   const bal = D.bal || 0;
@@ -394,11 +396,11 @@ const perOf = a => Math.max(.5, Math.round(a * ord.per) / 100);
 function summary() {
   const p = P.get(sel); if (!p || !$('oSum')) return;
   const f = side === 'f', a = +ord.amt || 0, per = perOf(a), bal = D.bal || 0;
-  const ends = ord.dur === 'gtc' ? `when you close it, ${esc(p.n)} skips 7 days, or the quarter closes (${lab(qEnd(D.q))})` : ord.dur === 's' ? 'when they stop for 10 min' : `after ${ord.dur} of their hands`;
+  const ends = ord.dur === 'gtc' ? 'when you close it' : ord.dur === 's' ? 'after 10 quiet min' : `after ${ord.dur} hands`;
   $('oPerTxt').textContent = money(per) + ' a hand';
   const tp = +ord.tp || 0, sl = +ord.sl || 0;
   const err = a < D.ride.lo ? `Minimum is ${money(D.ride.lo)}.` : a > D.ride.hi ? `Maximum is ${money(D.ride.hi)} per ride.` : a > bal ? `You only have ${money(bal)}.` : R().rides.length >= D.ride.max ? `You can hold ${D.ride.max} rides at once.` : (ord.tp !== '' && !(tp > 0)) || (ord.sl !== '' && !(sl > 0)) ? 'Take profit and stop loss need an amount (or leave them empty).' : '';
-  $('oSum').innerHTML = `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>Per hand</span><b>${money(per)} <span class="mu">(max their bet)</span></b></div><div><span>Ends</span><b>${ends}</b></div>
+  $('oSum').innerHTML = `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>Per hand</span><b>${money(per)}</b></div><div><span>Ends</span><b>${ends}</b></div>
   ${tp || sl ? `<div><span>Auto-stop</span><b>${tp ? `<span class="up">+${money(tp)}</span>` : ''}${tp && sl ? ' / ' : ''}${sl ? `<span class="dn">-${money(sl)}</span>` : ''}</b></div>` : ''}
   <div><span>${f ? 'Winning hands pay' : `${esc(p.n)} gets`}</span><b>${f ? Math.round((1 - D.ride.fee) * 100) + '%' : '5% of your wins'}</b></div>`;
   $('oErr').textContent = err; $('oGo').disabled = !!err || busy;
@@ -414,25 +416,25 @@ function posCard() {
   let body = '';
   if (ptab === 'open') body = open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
-    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands · ${x.f ? `profit you keep ${money(Math.max(0, x.net))}` : `${money(x.l)} left`}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥 +${money(x.jp)} jackpot` : ''}<br>${x.mx ? '' : x.ses ? 'this session · ' : 'until closed · '}${live ? '<span class="up">● playing now</span>' : `${x.n ? `waiting · last hand ${ago(x.t)}` : 'waiting for their next hand'} · closes in ${left(x.closes - Date.now())} if no play`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
-    : '<p class="note">No open rides. Use Quick for a one-tap ride, or Advanced to set your own amount, length and auto-stops.</p>';
+    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
+    : '<p class="note">No open rides.</p>';
   if (ptab === 'hist') body = X.done.length ? X.done.map(x => `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.n} hand${x.n === 1 ? '' : 's'} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
     : '<p class="note">Finished rides show here.</p>';
   el.innerHTML = tabs + body;
 }
-function feed() { $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 8).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Backs, fades and finished rides show up here.</p>'; }
+function feed() { $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 5).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Quiet so far.</p>'; }
 function movers() {
   const L = sorted().filter(p => p.lp !== p.o), by = [...L].sort((a, b) => chg(b) - chg(a));
   const row = (p, v) => `<div class="r" data-p="${esc(p.id)}">${ava(p, 26)}<span>${esc(p.n)} <span class="mu mono" style="font-size:11px">${esc(p.tk)}</span></span>${v}</div>`;
   const up = by.filter(p => chg(p) > 0).slice(0, 4), dn = by.filter(p => chg(p) < 0).slice(-4).reverse();
-  $('mvUp').innerHTML = up.map(p => row(p, `<b class="up">▲ ${chg(p).toFixed(2)}%</b>`)).join('') || '<p class="note">Nobody up today yet.</p>';
-  $('mvDn').innerHTML = dn.map(p => row(p, `<b class="dn">▼ ${Math.abs(chg(p)).toFixed(2)}%</b>`)).join('') || '<p class="note">Nobody down today yet.</p>';
+  $('mvUp').innerHTML = up.map(p => row(p, `<b class="up">▲ ${chg(p).toFixed(2)}%</b>`)).join('') || '<p class="note">—</p>';
+  $('mvDn').innerHTML = dn.map(p => row(p, `<b class="dn">▼ ${Math.abs(chg(p)).toFixed(2)}%</b>`)).join('') || '<p class="note">—</p>';
   const bk = sorted().filter(p => p.b.length).sort((a, b) => amtSum(b.b) - amtSum(a.b)).slice(0, 4);
-  $('mvBk').innerHTML = bk.map(p => row(p, `<b style="color:var(--gold)">${money(amtSum(p.b))}</b>`)).join('') || '<p class="note">Nobody is being backed right now.</p>';
+  $('mvBk').innerHTML = bk.map(p => row(p, `<b style="color:var(--gold)">${money(amtSum(p.b))}</b>`)).join('') || '<p class="note">—</p>';
 }
 function qcBar() {
   if (!D.q) return; const ms = qEnd(D.q) - Date.now(), d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR);
-  $('qc').innerHTML = `<span class="cd">${d}d ${h}h</span><p><b style="color:var(--tx)">Quarter close ${lab(qEnd(D.q))}</b> at the daily reset (${tm(qEnd(D.q))}). Every open ride settles and pays out, prices go back to 100.00, and #casino gets the ${qName(D.q)} recap.</p>`;
+  $('qc').innerHTML = `<span class="cd">${d}d ${h}h</span><p><b style="color:var(--tx)">Quarter close ${lab(qEnd(D.q))}</b> · rides settle, prices reset to 100.00</p>`;
 }
 function all() { list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); }
 function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3600); }
