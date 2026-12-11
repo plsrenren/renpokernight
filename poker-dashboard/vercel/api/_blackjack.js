@@ -186,6 +186,16 @@ export async function kv(...cmds) {
   let paid = false;
   cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) { paid = true; if (sink) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); } });
   if (paid && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
+  // The Board: a jackpot hand counts as a STOCK.cap (4x) win for the player's price (Renato, Dec 11 2026), so the STOCK EVAL sent with it is corrected here
+  if (paid) for (const [i, c] of cmds.entries()) {
+    if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0)) continue;
+    const s = cmds.find(x => x && x[0] === 'EVAL' && x[1] === STOCK_LUA && x[7] === c[11]);
+    if (!s) continue;
+    const delta = Math.log(1 + STOCK.step * STOCK.cap) - +s[8], game = String(s[10]).split('|')[1];
+    const nm = String(c[17] || 'Someone').replace(/[*_~`|]/g, '');
+    try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.cap + '|' + game + '|jp',
+      JSON.stringify({ t: Date.now(), s: `💥 **${nm}** hit the jackpot. Counts as a ${STOCK.cap}x win: stock up ${(STOCK.step * STOCK.cap * 100).toFixed(1)}%.` })]); } catch (e) { console.error('jackpot stock', e); }
+  }
   // Back them: a ridden player's hand (see rideInfo above); a 5-win blackjack run (the STREAK script's answer) = the heater post
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
@@ -308,6 +318,10 @@ const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) r
   + "local nw=redis.call('HSET',KEYS[3],ARGV[1],ARGV[3]) redis.call('LPUSH',KEYS[4],ARGV[3]..'|'..lp..'|'..ARGV[4]) "
   + "if ARGV[5]=='1' then redis.call('LTRIM',KEYS[4],0," + 2999 + ") redis.call('EXPIRE',KEYS[2],172800) redis.call('EXPIRE',KEYS[4],10368000) end "
   + "if nw==1 then redis.call('LPUSH','rd:wire',ARGV[6]) redis.call('LTRIM','rd:wire',0,29) end return lp";
+// KEYS sk:lp:<q>, sk:h:<q>:<id>; ARGV id, log move to add, hand ms, "x|game|jp" (the newest history entry is rewritten if it's that hand), wire line
+const JACKPOT_STOCK = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local h=redis.call('LINDEX',KEYS[2],0) "
+  + "if h and string.sub(h,1,string.len(ARGV[3])+1)==ARGV[3]..'|' then redis.call('LSET',KEYS[2],0,ARGV[3]..'|'..lp..'|'..ARGV[4]) end "
+  + "redis.call('LPUSH','rd:wire',ARGV[5]) redis.call('LTRIM','rd:wire',0,29) return lp";
 function stockCmd(me, game, ride) {
   if (ride.t || !(+ride.b >= STOCK.min)) return [];
   const now = Date.now(), x = (+ride.m || 0) / +ride.b, dl = stockMove(x, game, ride.o), q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);

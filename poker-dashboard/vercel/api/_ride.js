@@ -11,15 +11,15 @@
 //     never saw a hand gives the coupon back.
 //   - The house is the other side at the game's normal odds. Riders' results go to the house books as 'riding' (counts in the
 //     Players vs the House score) and to rb:wk / rb:vol (rakeback), never to hand counts, titles, punch cards or the jackpot.
-//   - Extras (Renato, Dec 11 2026): riders split RIDE.jpCut (10%) of a jackpot the player hits, on top, by how much each backed
-//     ('jackpot paid' in the books) + the Glazer title; titles Rail Bird / Kingmaker / Coattails / Hype Man (ac:n rides,
+//   - Extras (Renato, Dec 11 2026): a jackpot hand counts as a RIDE.cap (4x) win for backers (4x loss for faders) and for the
+//     player's Board price (the 10% split it replaced is gone) + the Glazer title; titles Rail Bird / Kingmaker / Coattails / Hype Man (ac:n rides,
 //     ridewon, coattails, hype, glazer); every finished ride of RIDE.luckHands+ hands rolls RIDE.luck (15%) for +1 luck for
 //     the rider and 15% for the player, max RIDE.luckDay (+3) a day each from rides (rd:lk:<reset day>).
 //   - Fade (Renato, Dec 11 2026): the same picker can bet AGAINST the player instead (r.d = 1): each hand pays the opposite of their
 //     main bet, and a winning fade hand pays RIDE.fee (5%) commission, like Banker at baccarat, so the house keeps an edge on every
 //     game. A Tie bet at baccarat isn't faded (8:1 the other way would favor the fader). Starting a back or a fade is announced in #casino
-//     (no pings, Renato Dec 11 2026), and every finished ride posts with its amount, won or lost (RIDE_LINES). A fade gives the player no tip or luck, no
-//     jackpot share, and isn't counted in "N riding". No free fades. No DMs (Renato).
+//     (no pings, Renato Dec 11 2026), and every finished ride posts with its amount, won or lost (RIDE_LINES). A fade gives the player no tip or luck, loses
+//     4x on a jackpot hand, and isn't counted in "N riding". No free fades. No DMs (Renato).
 //   - 🔥 heater post in #casino with a Back button when someone wins 5 blackjack / Free Bet hands in a row (bjrun from the
 //     accolade STREAK script, no extra commands), at most once an hour per player.
 // Redis:
@@ -42,7 +42,7 @@ import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce
 import { postCasino } from './_rewards.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
-  jpCut: 0.10, fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
+  fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
   // The Board's ticket (Dec 2026): custom $5-$500, a share per hand, how long, take profit / stop loss. Quick picks = no end.
   lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5,
   games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']) };
@@ -130,28 +130,18 @@ async function finish(pid, rid, r, why, quiet = false) {
 async function onHand(pid, raw, info) {
   const now = Date.now(), riders = pairs(raw), cmds = [], ends = [], posts = [];
   if (!riders.length) return;
-  // jackpot: riders split RIDE.jpCut of it on top, by how much each one backed
-  if (info.jp > 0) {
-    const backers = riders.filter(([, r]) => !r.d), stakes = backers.reduce((t, [, r]) => t + (+r.a || 0), 0), cut = r2(info.jp * RIDE.jpCut);
-    for (const [rid, r] of backers) {
-      const share = r2(cut * (+r.a || 0) / (stakes || 1));
-      if (share <= 0) continue;
-      cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, share], ...houseLine('jackpot paid', share), ['HSET', 'ac:n:' + rid, 'glazer', 1], ['SADD', 'ac:dirty', rid],
-        ['LPUSH', 'cas:feed', JSON.stringify({ id: rid, name: r.nm, game: 'jackpot', why: `riding ${r.pn}'s jackpot`, net: share, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
-      r.jp = r2((+r.jp || 0) + share);
-      posts.push(`**${r.nm}** +${money(share)}`);
-    }
-  }
   let due = Infinity;
   for (const [rid, r] of riders) {
     if (now - (+r.t || 0) > limitOf(r)) { ends.push([rid, r, isSes(r) ? 'idle' : 'idle7']); continue; }   // their session had already ended / they skipped a week
     const counts = RIDE.games.has(info.game) && !info.t && info.b > 0 && !(r.d && info.o);
     if (counts) {
       const per = Math.min(+r.p, info.b, r.f ? +r.p : +r.l);
-      const x = Math.max(-RIDE.cap, Math.min(RIDE.cap, (r.d ? -1 : 1) * info.m / info.b));
+      // a jackpot hand counts as a RIDE.cap (4x) win for backers and a 4x loss for faders (Renato, Dec 11 2026; replaced the 10% split)
+      const x = info.jp > 0 ? (r.d ? -RIDE.cap : RIDE.cap) : Math.max(-RIDE.cap, Math.min(RIDE.cap, (r.d ? -1 : 1) * info.m / info.b));
       let net = r2(per * x * (r.d && x > 0 ? 1 - RIDE.fee : 1));
       if (net < -r.l) net = -r2(r.l);
       if (r.v && !r.f && net) cmds.push(['HINCRBYFLOAT', 'rd:held', rid, net]);
+      if (info.jp > 0 && !r.d) { r.jp = r2((+r.jp || 0) + net); cmds.push(['HSET', 'ac:n:' + rid, 'glazer', 1], ['SADD', 'ac:dirty', rid]); posts.push(`**${r.nm}** +${money(net)}`); }
       r.l = r2(r.l + net); r.n = (+r.n || 0) + 1; r.w = r2((+r.w || 0) + per); r.g = info.game;
       r.k = x > 0 ? (+r.k || 0) + 1 : x < 0 ? 0 : +r.k || 0;
       if (r.k >= 10) r.c = 1;
@@ -167,7 +157,7 @@ async function onHand(pid, raw, info) {
   cmds.push(due < Infinity ? ['ZADD', 'rd:act', due, pid] : ['ZREM', 'rd:act', pid]);
   await kv(...cmds);
   for (const [rid, r, why] of ends) await finish(pid, rid, r, why).catch(e => console.error('ride finish', e));
-  if (posts.length) say(`💥 ${riders[0][1].pn}'s backers split ${money(r2(info.jp * RIDE.jpCut))} of the jackpot: ${posts.join(', ')}`);
+  if (posts.length) say(`💥 **${riders[0][1].pn}** hit the jackpot: a ${RIDE.cap}x win for everyone backing them. ${posts.join(', ')}`);
 }
 kvHooks.onRide = onHand;
 

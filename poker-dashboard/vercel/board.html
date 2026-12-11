@@ -62,7 +62,7 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 @media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
 .hands{display:flex;gap:3px;flex-wrap:wrap;margin-top:10px}
 .hands i{width:14px;height:14px;display:block}
-.hands i.w{background:var(--up)}.hands i.l{background:var(--dn)}.hands i.p{background:#5b567f}
+.hands i.w{background:var(--up)}.hands i.l{background:var(--dn)}.hands i.p{background:#5b567f}.hands i.j{background:#f2c14e;box-shadow:0 0 6px #f2c14e}
 /* right */
 .sd{display:grid;grid-template-columns:1fr 1fr;margin:0 0 10px;border:1px solid var(--line)}
 .sd button{font:400 18px var(--title);letter-spacing:.08em;padding:8px 0 6px;background:none;border:0;color:var(--mu);cursor:pointer}
@@ -206,7 +206,7 @@ function merge(j) {
     seen.add(s.id);
     const p = P.get(s.id) || { id: s.id, h: [], c: colorOf(s.id) };
     Object.assign(p, { n: s.n, tk: '$' + s.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10), lp: s.lp, o: s.o, t: s.t, b: s.b, f: s.f, qd: s.q });
-    const add = (j.hist[s.id] || []).map(([t, lp, x, g]) => ({ t, px: pxOf(lp), x, g })).reverse();
+    const add = (j.hist[s.id] || []).map(([t, lp, x, g, jp]) => ({ t, px: pxOf(lp), x, g, jp })).reverse();
     if (j.full === s.id) { p.h = add; FULL.add(s.id); }
     else if (add.length) { const last = p.h.length ? p.h[p.h.length - 1].t : 0; p.h.push(...add.filter(h => h.t > last)); }
     P.set(s.id, p);
@@ -309,13 +309,14 @@ function chart() {
       geo.xs = xs;
       if (range === 'd') [0, ...bursts].forEach(i => { const x = xs[i]; if (i) out += `<line x1="${x - gw * .012}" x2="${x - gw * .012}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; out += `<text x="${x}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${i ? 'middle' : 'start'}" font-family="IBM Plex Mono">${tm(pts[i].t)}</text>`; });
       else for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; out += `<text x="${pl + gw * k / 4}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${k === 0 ? 'start' : k === 4 ? 'end' : 'middle'}" font-family="IBM Plex Mono">${lab(tt)}</text>`; }
+      pts.forEach((h, i) => { if (h.jp) out += `<text x="${xs[i]}" y="${y(h.px) - 8}" font-size="15" text-anchor="middle">💥</text>`; });
       if (range === 'q' && Date.now() - qStart(D.q) < 8 * DAY) out += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${pt + 12}" fill="#f2c14e" font-size="10" font-family="IBM Plex Mono">NEW QUARTER</text>`;
     } else out += `<text x="${W / 2}" y="${H / 2}" fill="#a49fd0" text-anchor="middle" font-size="14">${range === 'd' ? 'No hands yet today. The price holds at the last close.' : 'No hands in this stretch yet.'}</text>`;
   }
   out += `<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" opacity="0"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out;
 }
-const word = h => h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
+const word = h => h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
 function hover(e) {
   if (!geo) return; const svg = $('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) * (geo.W / r.width), tip = $('tip'); let html = '', cx = null;
   if (geo.kind === 'candle') {
@@ -342,7 +343,7 @@ function head() {
   let run = 0, rk = null; for (let k = p.h.length - 1; k >= 0; k--) { const s = Math.sign(p.h[k].x); if (!s) continue; if (rk === null) rk = s; if (s !== rk) break; run++; }
   const wkS = Math.max(qStart(D.q), Date.now() - 7 * DAY), wk = p.h.filter(h => h.t >= wkS), wkc = wk.length ? (last(p) / openOf(p, wkS) - 1) * 100 : 0;
   $('stats').innerHTML = `<div><small>TODAY HIGH / LOW</small><b>${v.length ? fmt(Math.max(o, ...v)) + ' / ' + fmt(Math.min(o, ...v)) : '—'}</b></div><div><small>HANDS TODAY</small><b>${hs.length}</b></div><div><small>STREAK</small><b class="${rk > 0 ? 'up' : rk < 0 ? 'dn' : ''}">${run ? run + (rk > 0 ? ' won' : ' lost') : '—'}${rk > 0 && run >= 5 ? ' 🔥' : ''}</b></div><div><small>THIS WEEK</small><b class="${wkc >= 0 ? 'up' : 'dn'}">${wkc >= 0 ? '+' : ''}${wkc.toFixed(2)}%</b></div>`;
-  $('hands').innerHTML = p.h.slice(-30).map(h => `<i class="${h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
+  $('hands').innerHTML = p.h.slice(-30).map(h => `<i class="${h.jp ? 'j' : h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
 }
 
 // ---------- ticket ----------
