@@ -190,9 +190,9 @@ export async function kv(...cmds) {
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
     if (info) {
-      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.length / 2 : 0;
+      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.filter((v, k) => k % 2 && !String(v).includes('"d":1')).length : 0;   // backers only (fades stay anonymous)
       if (n) rideCount.set(id, n); else rideCount.delete(id);
-      if (n && kvHooks.onRide) {
+      if (Array.isArray(res) && res.length && kvHooks.onRide) {
         const jpAt = cmds.findIndex((x, k) => x && x[0] === 'EVAL' && x[3] === 'jp' && x[4] === 'bj:bal' && x[11] === id && out[k] && +out[k].result > 0);
         try { await kvHooks.onRide(id, res, { ...info, jp: jpAt >= 0 ? +out[jpAt].result : 0 }); } catch (e) { console.error('ride hook', e); }
       }
@@ -281,11 +281,11 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
   ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
-/** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw }. */
+/** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw, o: 1 = baccarat Tie (not faded) }. */
 function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
   const c = ['HGETALL', 'rd:on:' + me.id];
-  rideInfo.set(c, { game, m: Math.round((+ride.m || 0) * 100) / 100, b: +ride.b, t: ride.t ? 1 : 0 });
+  rideInfo.set(c, { game, m: Math.round((+ride.m || 0) * 100) / 100, b: +ride.b, t: ride.t ? 1 : 0, o: ride.o ? 1 : 0 });
   return [c];
 }
 

@@ -211,7 +211,7 @@ async function act(req, me) {
   switch (b.a) {
     case 'logout': { const h = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); h.append('Set-Cookie', cookie('cas', '', 0)); h.append('Set-Cookie', marker(false));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h }); }
-    case 'ride': { const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
+    case 'ride': { const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt, !!b.fade); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
     case 'ride-stop': { const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {

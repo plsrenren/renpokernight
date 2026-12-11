@@ -257,7 +257,7 @@ function finish(T, now) {
     for (const s of inRound(T)) {
       const back = bacPayout(s.g.pick, s.g.bet, c.winner), net = r2(back - s.g.bet), lbl = `${PICKS[s.g.pick]} $${s.g.bet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; // cents on every amount
       s.res = { net, pick: s.g.pick, money: { main: net, rows: [[lbl, net]], sides: 0, net } };
-      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: { ride: { m: net, b: s.g.bet } } });
+      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: { ride: { m: net, b: s.g.bet, o: s.g.pick === 'tie' ? 1 : 0 } } });
     }
     drawn = c.p.length + c.b.length;
   } else if (T.game === 'uth') {

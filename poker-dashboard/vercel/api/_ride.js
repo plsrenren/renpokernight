@@ -15,11 +15,15 @@
 //     ('jackpot paid' in the books) + the Glazer title; titles Rail Bird / Kingmaker / Coattails / Hype Man (ac:n rides,
 //     ridewon, coattails, hype, glazer); every finished ride of RIDE.luckHands+ hands rolls RIDE.luck (15%) for +1 luck for
 //     the rider and 15% for the player, max RIDE.luckDay (+3) a day each from rides (rd:lk:<reset day>).
+//   - Fade (Renato, Dec 11 2026): the same picker can bet AGAINST the player instead (r.d = 1): each hand pays the opposite of their
+//     main bet, and a winning fade hand pays RIDE.fee (5%) commission, like Banker at baccarat, so the house keeps an edge on every
+//     game. A Tie bet at baccarat isn't faded (8:1 the other way would favor the fader). Fades are anonymous: no #casino post, no
+//     feed line, not in "N riding", no tip or luck for the player, no jackpot share. No free fades.
 //   - 🔥 heater post in #casino with a Back button when someone wins 5 blackjack / Free Bet hands in a row (bjrun from the
 //     accolade STREAK script, no extra commands), at most once an hour per player.
 // Redis:
 //   rd:on:<player>   hash rider id -> ride JSON { a amt, l chips left, p slice, n hands, f free, fw free week, s start, t last hand,
-//                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game }
+//                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game, d 1 = fade }
 //   rd:my:<rider>    set of players they ride (max RIDE.max)       rd:act   zset player -> last hand (the idle sweep)
 //   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby)
 //   rd:lk:<day>      hash id -> luck from rides today              rd:heat:<player> heater post sent (1 hour)
@@ -30,7 +34,7 @@ import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce
 import { postCasino } from './_rewards.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
-  jpCut: 0.10, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
+  jpCut: 0.10, fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
   games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']) };
 const r2 = n => Math.round(n * 100) / 100;
 const pairs = a => { const o = []; for (let k = 0; k < (a || []).length; k += 2) { try { o.push([a[k], JSON.parse(a[k + 1])]); } catch (e) {} } return o; };
@@ -55,7 +59,7 @@ const houseLine = (f, cost) => { const wk = weekKey(); return [['HINCRBYFLOAT', 
 /** Ends one ride: chips back, tip, books, titles, luck rolls, the lobby's finished list, and a #casino line if it won.
  *  why = 'idle' | 'hands' | 'out' | 'stop'. Returns what the rider sees: { pn, n, profit, back, tip, luck, why }. */
 async function finish(pid, rid, r, why) {
-  const profit = r2(r.l - r.a), back = r.f ? Math.max(0, profit) : r2(Math.max(0, r.l)), tip = profit > 0 ? r2(profit * RIDE.tip) : 0;
+  const profit = r2(r.l - r.a), back = r.f ? Math.max(0, profit) : r2(Math.max(0, r.l)), tip = profit > 0 && !r.d ? r2(profit * RIDE.tip) : 0;
   const rolls = r.n >= RIDE.luckHands ? [randomInt(0, 100) < RIDE.luck, randomInt(0, 100) < RIDE.luck] : [false, false];
   const cmds = [['HDEL', 'rd:on:' + pid, rid], ['SREM', 'rd:my:' + rid, pid]];
   if (back > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, back]);
@@ -66,26 +70,26 @@ async function finish(pid, rid, r, why) {
     if (r.c) cmds.push(['HSET', 'ac:n:' + rid, 'coattails', 1]);
     cmds.push(['SADD', 'ac:dirty', rid]);
   } else if (r.f) cmds.push(['SREM', r.fw || freeKey(), rid]);   // a free ride that never saw a hand: the coupon comes back
-  if (profit > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id: rid, name: r.nm, game: 'riding', why: `rode ${r.pn} · ${r.n} hand${r.n === 1 ? '' : 's'}`, net: profit, src: 'site', at: Date.now() })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
+  if (profit > 0 && !r.d) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id: rid, name: r.nm, game: 'riding', why: `rode ${r.pn} · ${r.n} hand${r.n === 1 ? '' : 's'}`, net: profit, src: 'site', at: Date.now() })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
   const luckAt = cmds.length;
   if (rolls[0]) cmds.push(luckCmd(rid));
-  if (rolls[1]) cmds.push(luckCmd(pid));
+  if (rolls[1] && !r.d) cmds.push(luckCmd(pid));
   const out = await kv(...cmds);
   const luck = rolls[0] ? +out[luckAt] || 0 : 0;
-  const seen = { pid, pn: r.pn, n: r.n, profit: r.n ? profit : 0, back, tip, luck, why, f: r.f ? 1 : 0, at: Date.now() };
+  const seen = { pid, pn: r.pn, d: r.d ? 1 : 0, n: r.n, profit: r.n ? profit : 0, back, tip, luck, why, f: r.f ? 1 : 0, at: Date.now() };
   await kv(['LPUSH', 'rd:done:' + rid, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + rid, 0, 4], ['EXPIRE', 'rd:done:' + rid, DONE_KEEP]).catch(() => {});
-  if (profit > 0 && r.n > 0) postCasino({ content: `💰 **${r.nm}** rode **${r.pn}** for ${r.n} hand${r.n === 1 ? '' : 's'}: **+${money(profit)}**${tip >= 0.01 ? ` (${r.pn} gets a ${money(tip)} tip)` : ''}`, allowed_mentions: { parse: [] } }).catch(e => console.error('ride post', e));
+  if (profit > 0 && r.n > 0 && !r.d) postCasino({ content: `💰 **${r.nm}** rode **${r.pn}** for ${r.n} hand${r.n === 1 ? '' : 's'}: **+${money(profit)}**${tip >= 0.01 ? ` (${r.pn} gets a ${money(tip)} tip)` : ''}`, allowed_mentions: { parse: [] } }).catch(e => console.error('ride post', e));
   return seen;
 }
 
-/** kv() hook: a ridden player's hand just finished. raw = HGETALL rd:on:<pid>; info = { game, m (main net), b (main bet), t (throw), jp (jackpot won this hand) }. */
+/** kv() hook: a ridden player's hand just finished. raw = HGETALL rd:on:<pid>; info = { game, m (main net), b (main bet), t (throw), o (baccarat Tie: no fades), jp (jackpot won this hand) }. */
 async function onHand(pid, raw, info) {
   const now = Date.now(), riders = pairs(raw), cmds = [], ends = [], posts = [];
   if (!riders.length) return;
   // jackpot: riders split RIDE.jpCut of it on top, by how much each one backed
   if (info.jp > 0) {
-    const stakes = riders.reduce((t, [, r]) => t + (+r.a || 0), 0), cut = r2(info.jp * RIDE.jpCut);
-    for (const [rid, r] of riders) {
+    const backers = riders.filter(([, r]) => !r.d), stakes = backers.reduce((t, [, r]) => t + (+r.a || 0), 0), cut = r2(info.jp * RIDE.jpCut);
+    for (const [rid, r] of backers) {
       const share = r2(cut * (+r.a || 0) / (stakes || 1));
       if (share <= 0) continue;
       cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, share], ...houseLine('jackpot paid', share), ['HSET', 'ac:n:' + rid, 'glazer', 1], ['SADD', 'ac:dirty', rid],
@@ -96,11 +100,11 @@ async function onHand(pid, raw, info) {
   }
   for (const [rid, r] of riders) {
     if (now - (+r.t || 0) > RIDE.idle) { ends.push([rid, r, 'idle']); continue; }   // their session had already ended
-    const counts = RIDE.games.has(info.game) && !info.t && info.b > 0;
+    const counts = RIDE.games.has(info.game) && !info.t && info.b > 0 && !(r.d && info.o);
     if (counts) {
       const per = Math.min(+r.p, info.b, r.f ? +r.p : +r.l);
-      const x = Math.max(-RIDE.cap, Math.min(RIDE.cap, info.m / info.b));
-      let net = r2(per * x);
+      const x = Math.max(-RIDE.cap, Math.min(RIDE.cap, (r.d ? -1 : 1) * info.m / info.b));
+      let net = r2(per * x * (r.d && x > 0 ? 1 - RIDE.fee : 1));
       if (net < -r.l) net = -r2(r.l);
       r.l = r2(r.l + net); r.n = (+r.n || 0) + 1; r.w = r2((+r.w || 0) + per); r.g = info.game;
       r.k = x > 0 ? (+r.k || 0) + 1 : x < 0 ? 0 : +r.k || 0;
@@ -114,41 +118,44 @@ async function onHand(pid, raw, info) {
   cmds.push(['ZADD', 'rd:act', now, pid]);
   await kv(...cmds);
   for (const [rid, r, why] of ends) await finish(pid, rid, r, why).catch(e => console.error('ride finish', e));
-  if (posts.length) postCasino({ content: `💥 ${riders[0][1].pn}'s riders split ${money(r2(info.jp * RIDE.jpCut))} of the jackpot: ${posts.join(', ')}`, allowed_mentions: { parse: [] } }).catch(e => console.error('ride jackpot post', e));
+  if (posts.length) postCasino({ content: `💥 ${riders[0][1].pn}'s backers split ${money(r2(info.jp * RIDE.jpCut))} of the jackpot: ${posts.join(', ')}`, allowed_mentions: { parse: [] } }).catch(e => console.error('ride jackpot post', e));
 }
 kvHooks.onRide = onHand;
 
 /** 🔥 heater: the accolade STREAK script just counted a blackjack / Free Bet win run of n for id. */
 async function onStreak(id, n) {
   if (n !== RIDE.heat) return;
-  const [ok, name, riders] = await kv(['SET', 'rd:heat:' + id, '1', 'NX', 'EX', 3600], ['HGET', 'bj:name', id], ['HLEN', 'rd:on:' + id]);
+  const [ok, name, riders] = await kv(['SET', 'rd:heat:' + id, '1', 'NX', 'EX', 3600], ['HGET', 'bj:name', id], ['HVALS', 'rd:on:' + id]);
   if (!ok) return;
-  const nm = name || 'Someone', k = +riders || 0;
+  const nm = name || 'Someone', k = (riders || []).filter(v => !String(v).includes('"d":1')).length;
   await postCasino({ content: `🔥 **${nm}** has won **${n} hands in a row** at blackjack.${k ? ` ${k} riding.` : ''} Want in?`, allowed_mentions: { parse: [] },
     components: [{ type: 1, components: [backButton(id, nm)] }] }).catch(e => console.error('heater post', e));
 }
 kvHooks.onStreak = onStreak;
 
 
-/** Starts a ride: me = { id, name }, pid = the player, amt = 10|25|50|100|'free'. { ok, per, riders, free } or { err }. */
-export async function startRide(me, pid, amt) {
+/** Starts a ride: me = { id, name }, pid = the player, amt = 10|25|50|100|'free', fade = bet against them. { ok, per, riders, free, fade } or { err }. */
+export async function startRide(me, pid, amt, fade = false) {
   pid = String(pid || '').replace(/\D/g, '');
   if (!pid) return { err: 'Who do you want to back?' };
   if (pid === me.id) return { err: "You can't back yourself. Get someone else to ride you." };
+  fade = !!fade;
+  if (fade && amt === 'free') return { err: 'The free ride is for backing. Pick an amount to fade.' };
   const free = amt === 'free';
   amt = free ? RIDE.free : +amt;
   if (!free && !RIDE.amts.includes(amt)) return { err: 'Pick $10, $25, $50 or $100.' };
   const [mine, already, name] = await kv(['SCARD', 'rd:my:' + me.id], ['HEXISTS', 'rd:on:' + pid, me.id], ['HGET', 'bj:name', pid]);
   if (!name) return { err: "That player hasn't played at the casino yet." };
-  if (+already) return { err: `You're already riding ${name}.` };
+  if (+already) return { err: `You already have a ride on ${name}.` };
   if (+mine >= RIDE.max) return { err: `You can ride ${RIDE.max} people at once. Stop one first.` };
   const fw = freeKey();
   if (free) { const [got] = await kv(['SADD', fw, me.id], ['EXPIRE', fw, 14 * 86400]); if (!+got) return { err: 'You already used this week\'s free ride. Next one comes at Thursday\'s payday.' }; }
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
-  const now = Date.now(), r = { a: amt, l: amt, p: r2(amt / RIDE.part), n: 0, f: free ? 1 : 0, ...(free ? { fw } : {}), s: now, t: now, w: 0, k: 0, nm: me.name, pn: name };
-  const [, , , n] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', now, pid], ['HLEN', 'rd:on:' + pid]);
-  if (+n >= 5) await kv(['HSET', 'ac:n:' + pid, 'hype', 1], ['SADD', 'ac:dirty', pid]).catch(() => {});   // Hype Man: 5 riding you at once
-  return { ok: true, per: r.p, riders: +n, free, name, amt };
+  const now = Date.now(), r = { a: amt, l: amt, p: r2(amt / RIDE.part), n: 0, f: free ? 1 : 0, ...(free ? { fw } : {}), s: now, t: now, w: 0, k: 0, nm: me.name, pn: name, ...(fade ? { d: 1 } : {}) };
+  const [, , , all] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', now, pid], ['HVALS', 'rd:on:' + pid]);
+  const n = (all || []).filter(v => !String(v).includes('"d":1')).length;   // backers
+  if (!fade && n >= 5) await kv(['HSET', 'ac:n:' + pid, 'hype', 1], ['SADD', 'ac:dirty', pid]).catch(() => {});   // Hype Man: 5 riding you at once
+  return { ok: true, per: r.p, riders: n, free, fade, name, amt };
 }
 
 /** The rider stops a ride now. { done } or { err }. */
@@ -180,37 +187,41 @@ export async function myRides(id) {
   const [my, freeUsed, lk, doneRaw] = await kv(['SMEMBERS', 'rd:my:' + id], ['SISMEMBER', freeKey(), id], ['HGET', luckKey(), id], ['LRANGE', 'rd:done:' + id, 0, 4]);
   const pids = my || [], raws = pids.length ? await kv(...pids.map(p => ['HGET', 'rd:on:' + p, id])) : [];
   const rides = [];
-  pids.forEach((pid, k) => { if (!raws[k]) return; try { const r = JSON.parse(raws[k]); rides.push({ pid, pn: r.pn, a: r.a, l: r.l, p: r.p, n: r.n, f: r.f, jp: r.jp || 0, net: r2(r.l - r.a), t: r.t }); } catch (e) {} });
+  pids.forEach((pid, k) => { if (!raws[k]) return; try { const r = JSON.parse(raws[k]); rides.push({ pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, l: r.l, p: r.p, n: r.n, f: r.f, jp: r.jp || 0, net: r2(r.l - r.a), t: r.t }); } catch (e) {} });
   const done = (doneRaw || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
-  return { rides, free: !+freeUsed, luck: +lk || 0, luckMax: RIDE.luckDay, done, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands };
+  return { rides, free: !+freeUsed, luck: +lk || 0, luckMax: RIDE.luckDay, done, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands, fee: RIDE.fee };
 }
 
-// ---------- Discord buttons: rd:pick:<player> (the amount picker, private), rd:go:<player>:<amt|free>, rd:stop:<player> ----------
+// ---------- Discord buttons: rd:pick:<player> (the picker, private), rd:go:<player>:<amt|free>[:f], rd:stop:<player> ----------
 const eph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
 const upd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
+const stopRow = pid => [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop', custom_id: `rd:stop:${pid}` }] }];
 /** me = { id, name } of whoever pressed. Returns the interaction response body. */
 export async function rideButton(me, customId) {
-  const [, act, pid, amt] = String(customId).split(':');
+  const [, act, pid, amt, side] = String(customId).split(':');
   if (act === 'pick') {
     if (pid === me.id) return eph("That's you. Someone else has to tap Back to ride your hands.");
     const [name, freeUsed, already] = await kv(['HGET', 'bj:name', pid], ['SISMEMBER', freeKey(), me.id], ['HEXISTS', 'rd:on:' + pid, me.id]);
     const nm = name || 'them';
-    if (+already) return eph(`You're already riding ${nm}.`, [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop riding', custom_id: `rd:stop:${pid}` }] }]);
-    const btn = (label, v, style = 2) => ({ type: 2, style, label, custom_id: `rd:go:${pid}:${v}` });
-    return eph(`🎯 **Back ${nm} for the rest of this session?**\nYou ride a tenth of it on each of ${nm}'s hands (same result as their main bet) until ${nm} stops for 10 minutes or ${RIDE.hands} hands. ${nm} gets 5% of what you win.`,
-      [{ type: 1, components: [...RIDE.amts.map(a => btn(money(a).replace('.00', ''), a, a === 25 ? 1 : 2)), ...(+freeUsed ? [] : [btn('🎟 Free ride', 'free', 3)])] }]);
+    if (+already) return eph(`You already have a ride on ${nm}.`, stopRow(pid));
+    const btn = (label, v, style = 2, f = '') => ({ type: 2, style, label, custom_id: `rd:go:${pid}:${v}${f}` });
+    const amts = f => RIDE.amts.map(a => btn(money(a).replace('.00', ''), a, f ? 4 : a === 25 ? 1 : 2, f));
+    return eph(`🎯 **Ride ${nm}'s session?** A tenth of your pick goes on each of ${nm}'s hands until they stop for 10 minutes or ${RIDE.hands} hands.\n**Back** = same result as their main bet, ${nm} gets 5% of what you win.\n**Fade** = the opposite result, winning hands pay ${Math.round((1 - RIDE.fee) * 100)}%, nobody sees you fading.`,
+      [{ type: 1, components: [{ type: 2, style: 2, label: 'Back', custom_id: `rd:x:${pid}:b`, disabled: true }, ...amts('')] },
+       { type: 1, components: [{ type: 2, style: 2, label: 'Fade', custom_id: `rd:x:${pid}:f`, disabled: true }, ...amts(':f')] },
+       ...(+freeUsed ? [] : [{ type: 1, components: [btn('🎟 Free $25 back', 'free', 3)] }])]);
   }
   if (act === 'go') {
-    const r = await startRide(me, pid, amt === 'free' ? 'free' : +amt);
+    const fade = side === 'f', r = await startRide(me, pid, amt === 'free' ? 'free' : +amt, fade);
     if (r.err) return upd(r.err);
-    return upd(`🎯 You're riding **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people riding ${r.name} now.` : ''}\nYou'll see how it went in the casino lobby when ${r.name}'s session ends.`,
-      [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop riding', custom_id: `rd:stop:${pid}` }] }]);
+    return upd(fade ? `🔻 You're fading **${r.name}**: ${money(r.per)} against each of their hands, up to ${money(r.amt)}. Only you can see this.\nYou'll see how it went in the casino lobby when ${r.name}'s session ends.`
+      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\nYou'll see how it went in the casino lobby when ${r.name}'s session ends.`, stopRow(pid));
   }
   if (act === 'stop') {
     const r = await stopRide(me, pid);
     if (r.err) return upd(r.err);
     const d = r.done;
-    return upd(`🎯 Stopped riding **${d.pn}** after ${d.n} hand${d.n === 1 ? '' : 's'}: ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}${d.f ? ' (on the house)' : ''}` : 'even'}. ${money(d.back)} back in your chips.${d.luck ? '\n🎲 +1 luck from riding: it goes on your next pay envelope.' : ''}`);
+    return upd(`${d.d ? '🔻 Stopped fading' : '🎯 Stopped backing'} **${d.pn}** after ${d.n} hand${d.n === 1 ? '' : 's'}: ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}${d.f ? ' (on the house)' : ''}` : 'even'}. ${money(d.back)} back in your chips.${d.luck ? '\n🎲 +1 luck from riding: it goes on your next pay envelope.' : ''}`);
   }
   return eph('Unknown button.');
 }
