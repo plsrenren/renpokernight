@@ -614,6 +614,10 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rides .rd .t .m { margin-left: auto; font: 600 17px var(--mono); white-space: nowrap; }
 .rides .rd .b { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); gap: 8px; }
 .rides .rstop { background: none; border: 1px solid #3a3566; color: var(--text, #fff); font: 400 14px var(--title); letter-spacing: .08em; padding: 3px 10px 1px; cursor: pointer; }
+.rides h2 .rheld { font: 600 12px var(--mono, monospace); letter-spacing: 0; color: var(--muted); margin-left: 8px; }
+.rides .rboard { display: block; margin-top: 8px; font-size: 12.5px; color: var(--gold); text-decoration: none; letter-spacing: .04em; }
+.rides .rboard:hover { text-decoration: underline; }
+.rpick p a { color: var(--gold); }
 .rides .cpn { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 2px dashed var(--pink); background: repeating-linear-gradient(135deg, #3a1f3d 0 10px, #33193a 10px 20px); font-size: 12.5px; }
 .rides .cpn b { font: 400 16px var(--title); letter-spacing: .08em; color: var(--pink); display: block; }
 .rides .rdone { margin-top: 8px; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; background: rgba(241,199,91,.08); border: 1px solid rgba(241,199,91,.3); }
@@ -872,12 +876,13 @@ function backBtn(f) {
 }
 function ridesCard() {
   const R = S.rides; if (!S.me || !R) return '';
-  const why = { idle: 'session ended', hands: '40 hands', out: 'chips ran out', stop: 'you stopped' };
+  const why = { idle: 'session ended', idle7: 'they skipped 7 days', hands: 'hands done', out: 'chips ran out', stop: 'you stopped', tp: 'take profit hit', sl: 'stop loss hit', q: 'quarter close' };
   const last = R.done && R.done[0] && Date.now() - R.done[0].at < 60 * 60e3 && !pref('rdSeen:' + R.done[0].at, false) ? R.done[0] : null;
-  const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.d ? '🔻 fading · ' : r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}/${R.hands} hands</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
+  const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.d ? '🔻 fading · ' : r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}${r.mx ? '/' + r.mx : ''} hand${r.n === 1 && !r.mx ? '' : 's'} ${r.mx ? '' : ` · ${r.ses ? 'this session' : 'until you stop'}`}</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
     <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span><button class="rstop" data-rstop="${esc(r.pid)}">STOP</button></div></div>`).join('');
-  return `<div class="rides"><h2>🎯 Riding</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'} after ${last.n} hand${last.n === 1 ? '' : 's'}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>` : ''}
-    ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until they stop, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
+  return `<div class="rides"><h2>🎯 Riding${R.held ? ` <small class="rheld">In rides ${money(R.held)}</small>` : ''}</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'} after ${last.n} hand${last.n === 1 ? '' : 's'}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>` : ''}
+    ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until you stop it, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
+    <a class="rboard" href="/board">Open the Board →</a>
     ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · $25</b>One a week: back anyone on the house, keep what you win.</span></div>` : ''}</div>`;
 }
 let rpick = null;
@@ -887,8 +892,8 @@ function ridePicker() {
   const R = S.rides || { amts: [10, 25, 50, 100] }, d = document.createElement('div'), nm = esc(rpick.name), f = !!rpick.fade, fee = Math.round((1 - (R.fee || .05)) * 100);
   d.className = 'rpick' + (f ? ' fade' : '');
   d.innerHTML = `<div class="bx" role="dialog" aria-label="${f ? 'Fade' : 'Back'} ${nm}"><div class="sd"><button data-rside="b" class="${f ? '' : 'on'}">BACK</button><button data-rside="f" class="${f ? 'on f' : ''}">FADE</button></div>
-    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. Winning hands pay ${fee}%.`
-      : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until they stop for 10 minutes or ${R.hands || 40} hands. ${nm} gets 5% of what you win.`}</p>
+    <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay ${fee}%.`
+      : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} <a href="/board">More options on the Board</a></p>
     <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
     ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25)</button>` : ''}
     ${rpick.err ? `<div class="er">${esc(rpick.err)}</div>` : ''}<button class="x" data-rclose>Cancel</button></div>`;
@@ -916,13 +921,13 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.rstop) { t.disabled = true; const j = await rideAct({ a: 'ride-stop', p: t.dataset.rstop }); if (j.err) T.err = j.err; render(); }
 });
-// while you ride, the card refreshes every 20 seconds on the lobby (never when the tab is hidden); a ride that ended reloads the lobby
+// while you ride, the card refreshes every 60 seconds on the lobby (rides can stay open for days now) (never when the tab is hidden); a ride that ended reloads the lobby
 setInterval(async () => {
   if (!S || !S.me || !S.rides || !S.rides.rides.length || document.hidden || route() || busy) return;
   const before = S.rides.rides.length;
   try { const r = await fetch('/api/casino?rides=1', { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json(); if (!j.rides) return;
     S.rides = j.rides; if (j.rides.rides.length < before) return load(); render(); } catch (e) {}
-}, 20e3);
+}, 60e3);
 function feed() {
   const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; };
   const unit = g => g === 'roulette' ? 'spins' : g === 'study cards' ? 'packs' : g.startsWith('duel') ? 'duels' : 'hands';

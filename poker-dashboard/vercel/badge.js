@@ -27,7 +27,7 @@ let host = null, ME = null, mods = null;
 // the site's pages, in the three menus. here() = the one you're on
 export const MENU = [
   ['Stats', [['/', 'Dashboard'], ['/recap', 'Recap'], ['/hall', 'Hall of Fame'], ['/h2h', 'Head to head']]],
-  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables']]],
+  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables'], ['/board', 'The Board']]],
   ['Cards', [['/shop', 'Shop & loadout'], ['/collection', 'Collection'], ['/trophy', 'Trophy room']]],
 ];
 const here = () => location.pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/$/, '$1') || '/';

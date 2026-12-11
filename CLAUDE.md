@@ -48,6 +48,11 @@ poker-dashboard/
                        Discord /trophy [name|user] [period y|q|wk|lw, default y = this year from st:ys:<year> snapshots; the page also opens on the year] (Dec 4 2026, #casino): embed + 'Open trophy room' link button, picture = /api/trophycard?u=&p=
                        (vercel.json rewrite into img.js fn=trophy, _trophycard.js + trophyCardTree in _late.js) = the PUBLIC view only (no net/bets/stakes amount);
                        traitsOf() in _trophy.js = the page's traits() wording, keep both in step. Needs ?setup=1.
+    board.html         The Board (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/1fgkRzQx75seJ6MPrS1bZ6): every casino player as a stock (100.00 each
+                       quarter, STOCK in _blackjack.js: one EVAL a $5+ ridden-game hand, fair price = game edge added back; keys sk:lp:<q> sk:o:<day> sk:t sk:h:<q>:<id>),
+                       charts, movers, wire (rd:wire), Quick/Advanced Back-Fade ticket ($5-500, 5-50% a hand, no end/session/10/20/40, TP/SL; Quick = no end,
+                       7 days without play closes it), quarter close in sweepRides (_ride.js). API GET /api/board = _board.js (rewrite into discord.js?web=board).
+                       Chips in rides (rd:held) count toward chip leaders. Casino menu in badge.js.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked
