@@ -53,6 +53,12 @@ poker-dashboard/
                        charts, movers, wire (rd:wire), Quick/Advanced Back-Fade ticket ($5-500, 5-50% a hand, no end/session/10/20/40, TP/SL; Quick = no end,
                        7 days without play closes it), quarter close in sweepRides (_ride.js). API GET /api/board = _board.js (rewrite into discord.js?web=board).
                        Chips in rides (rd:held) count toward chip leaders. Jackpot hand (Renato, Dec 11 2026) = a 4x win: kv() corrects that hand's STOCK move to +2.4% (JACKPOT_STOCK, history entry gets |jp = 💥 on the chart), backers win 4x their slice and faders lose 4x (onHand in _ride.js; replaced the 10% split). Casino menu in badge.js.
+                       Tables (Dec 11 2026, Renato's "ship", mockup = the Board artifact's TABLES tab): index stocks $STUDY (players vs the house, every $5+ ridden-game hand)
+                       + $BJ $FREE $MAD $UTH $BAC (own game only), INDEX in _blackjack.js (0.15% a hand + INDEX.edge = house edge + step x variance / 2, simmed flat; one more EVAL
+                       a hand; keys ix:lp:<q>, ix:c:<q> daily closes, ix:h:<q> last 3,000 hands). Table rides = PRICE BETS (_tables.js): $5-500, one per table, value = amount x
+                       (1 + 5 x price move, fade inverted), wins pay 95%, worth $0 = rugged (sweep ~every 25 min via ix:sw), quarter close settles them; ix:on hash '<id>|<key>'.
+                       Titles Index Fund, Team Player, The House Always Wins, Diamond Hands, Paper Hands, Rug Pulled, Bull Run (Monday cron tablesWeek, ix:wk). TABLES|PLAYERS
+                       toggle on the page (localStorage bd:view); POST /api/casino {a:'ix-ride'|'ix-stop'}; Discord /board market shows $STUDY.
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:

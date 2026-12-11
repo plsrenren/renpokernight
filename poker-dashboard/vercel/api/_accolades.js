@@ -26,14 +26,14 @@ export const NEED = { wins3: 3, tourWins: 5, cashWins: 5, seconds: 5, nights25: 
   hotstreak: 3, iron: 10, run: 5, heavy: 1000,
   betatester: 5, rabbit: 25, afk: 10, showboat: 10,
   beggar: 50, patch: 100, penny: 25, sugardaddy: 10, coldhearted: 10, charity: 250, leftonread: 5, rags: 1000, ragsDays: 7,
-  bigtipper: 1000, makeitrain: 500, freeloader: 5, railbird: 25, kingmaker: 500, hater: 25, bigshort: 500 };
+  bigtipper: 1000, makeitrain: 500, freeloader: 5, railbird: 25, kingmaker: 500, hater: 25, bigshort: 500, teamplayer: 250, housewins: 250 };
 /** Got the Milk only counts nights from here on (Renato: not for the past; the count started 4 nights before launch) */
 export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
 export const POKER_SET = 'upgrades';
 /** the newest set of casino accolades. A new name here makes the next check go through everyone once and hand out
- *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, 'rides' = the Back them titles, 'fades' = the fade titles, Dec 2026 */
-export const CASINO_SET = 'fades';
+ *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, 'rides' = the Back them titles, 'fades' = the fade titles, 'tables' = the Board's table titles, Dec 2026 */
+export const CASINO_SET = 'tables';
 /** the first casino week with weekly totals (the house books started then) */
 export const FIRST_WEEK = Date.UTC(2026, 10, 16, 16);
 const WEEK = 7 * 864e5, DAY_KEEP = 400 * 86400;
@@ -97,6 +97,9 @@ export function earnedFrom(st) {
   add('coattails', (n.coattails || 0) >= 1); add('hypeman', (n.hype || 0) >= 1);
   add('hater', (n.fades || 0) >= NEED.hater); add('bigshort', (n.fadewon || 0) >= NEED.bigshort); add('jinx', (n.jinx || 0) >= 1);
   add('snake', (n.snake || 0) >= 1); add('bearmarket', (n.bear || 0) >= 1);
+  // Tables on the Board (ac:n fields counted by api/_tables.js)
+  add('indexfund', (n.ixfund || 0) >= 1); add('teamplayer', (n.ixteam || 0) >= NEED.teamplayer); add('housewins', (n.ixhouse || 0) >= NEED.housewins);
+  add('diamondhands', (n.ixdiamond || 0) >= 1); add('paperhands', (n.ixpaper || 0) >= 1); add('rugpulled', (n.ixrug || 0) >= 1); add('bullrun', (n.ixbull || 0) >= 1);
   add('runitback', (n.rit2 || 0) >= 1); add('rabbitseason', (n.rabbit || 0) >= NEED.rabbit); add('afk', (n.afk || 0) >= NEED.afk); add('showboat', (n.showboat || 0) >= NEED.showboat);
   return out;
 }
@@ -113,6 +116,7 @@ export function nextAccolade(n = {}, own = []) {
   add('hotshoe', n.bjbest || 0, NEED.run); add('unbeaten', n.dubest || 0, NEED.run); add('hottable', n.rlbest || 0, NEED.run);
   add('beggar', n.beg || 0, NEED.beggar); add('patch', n.beg || 0, NEED.patch); add('penny', n.begzero || 0, NEED.penny);
   add('railbird', n.rides || 0, NEED.railbird); add('kingmaker', Math.floor(n.ridewon || 0), NEED.kingmaker); add('hater', n.fades || 0, NEED.hater); add('bigshort', Math.floor(n.fadewon || 0), NEED.bigshort);
+  add('teamplayer', Math.floor(n.ixteam || 0), NEED.teamplayer); add('housewins', Math.floor(n.ixhouse || 0), NEED.housewins);
   if (!list.length) return null;
   list.sort((a, b) => b.have / b.need - a.have / a.need || a.need - b.need);
   const top = list[0], it = accItem('a:' + top.k);

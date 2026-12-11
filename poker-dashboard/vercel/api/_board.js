@@ -3,13 +3,18 @@
 // GET /api/board (vercel.json rewrite into discord.js?web=board, routed by _casino.js):
 //   ?since=<at of your last answer>  the list + wire + your rides, plus recent hands only for players who played since then
 //   &p=<id>                          that player's whole quarter (up to 3,000 hands) for the Week / Quarter charts
-// Cost: one pipeline of 6 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
+// Tables (_tables.js): the same answer carries ix = { lp, c (daily closes), h (index hands newer than ?since), on (money on each table) }
+// and your table rides; the index history is kept in memory per warm instance and topped up with a short LRANGE (IX_TOP) after the first read.
+// Cost: one pipeline of 10 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
 // + one LRANGE per player who played since your last look (all listed players on the first load), + your rides (3 + your rides).
-import { kv, quarterOf, lastReset, STOCK, money, backButton } from './_blackjack.js';
+import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_blackjack.js';
 import { myRides, RIDE } from './_ride.js';
+import { TABLE, tableMoney, myTables } from './_tables.js';
 
 const LIST_MS = 30 * 86400e3, CACHE_MS = 10e3, SPARK = 60;
-let cache = null;
+let cache = null, ixH = { q: '', list: [] };
+const IX_TOP = 199;
+const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
 /** A ride just started or stopped on this instance: the next look reads fresh. */
 export const boardBust = () => { cache = null; };
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -18,8 +23,16 @@ const clean = s => String(s || 'Someone').replace(/[<>@]/g, '').trim() || 'Someo
 async function base(now) {
   const q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
   if (cache && cache.q === q && cache.day === day && now - cache.at < CACHE_MS) return cache;
-  const [tRaw, lpRaw, oRaw, names, wire, act] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
-    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1]);
+  const top = ixH.q === q && ixH.list.length ? IX_TOP : INDEX.keep;
+  const [tRaw, lpRaw, oRaw, names, wire, act, ixLp, ixC, ixNew, ixOn] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
+    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'ix:lp:' + q], ['HGETALL', 'ix:c:' + q], ['LRANGE', 'ix:h:' + q, 0, top], ['HGETALL', 'ix:on']);
+  // index hands, oldest first: [t, log price all, log price of its game, x, game, player id]
+  const rows = (ixNew || []).map(s => { const [t, a, g, x, gm, id] = String(s).split('|'); return [+t, +a, +g, +x, gm, id]; }).reverse();
+  if (ixH.q !== q || top === INDEX.keep) ixH = { q, list: rows };
+  else { const lastT = ixH.list.length ? ixH.list[ixH.list.length - 1][0] : 0, seen = new Set(ixH.list.filter(r => r[0] === lastT).map(r => r[5] + r[3]));
+    const add = rows.filter(r => r[0] > lastT || (r[0] === lastT && !seen.has(r[5] + r[3])));
+    if (rows.length > IX_TOP && add.length === rows.length) ixH = { q: '', list: [] };   // fell behind: read it all next time
+    else { ixH.list.push(...add); if (ixH.list.length > INDEX.keep + 1) ixH.list.splice(0, ixH.list.length - INDEX.keep - 1); } }
   const pids = act || [], on = pids.length ? await kv(...pids.map(p => ['HGETALL', 'rd:on:' + p])) : [];
   const T = pairs(tRaw), LP = pairs(lpRaw), O = pairs(oRaw), N = pairs(names), riders = {};
   pids.forEach((pid, k) => {
@@ -32,14 +45,14 @@ async function base(now) {
     return { id, n: clean(N[id]), t: +T[id] || 0, lp, o, q: LP[id] !== undefined ? 1 : 0, b: r.b, f: r.f };
   });
   const feed = (wire || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
-  cache = { at: now, q, day, players, wire: feed, rode: new Set(pids) };
+  cache = { at: now, q, day, players, wire: feed, rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn), h: ixH.list } };
   return cache;
 }
 
 /** GET /api/board. me = the signed-in player or null; out = the JSON helper from _casino.js. */
 export async function boardWeb(req, me, out) {
   const u = new URL(req.url), now = Date.now(), since = +u.searchParams.get('since') || 0, pid = String(u.searchParams.get('p') || '').replace(/\D/g, '');
-  const B = await base(now), mine = me ? await myRides(me.id).catch(() => null) : null;
+  const B = await base(now), mine = me ? await myRides(me.id).catch(() => null) : null, tables = me ? await myTables(me.id, B.ix.lp).catch(() => []) : null;
   const mineSet = new Set(mine ? mine.rides.map(r => r.pid) : []);
   const listed = B.players.filter(p => now - p.t < LIST_MS || mineSet.has(p.id));
   const hidden = B.players.length - listed.length;
@@ -50,7 +63,8 @@ export async function boardWeb(req, me, out) {
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
-    rides: mine, ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
+    rides: mine, tables, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
+    ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
 
 // ---------- Discord /board (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP) ----------
@@ -110,6 +124,10 @@ export async function boardCommand(who, me) {
     { name: '▼ Down today', value: rows(dn, p => `${bn(p.n)} ${pct(p.lp, p.o)}`), inline: true },
     { name: '🎯 Most backed', value: rows(backed, p => `${bn(p.n)} ${money(sum(p.b))}${p.f.length ? ` 🔻 ${money(sum(p.f))}` : ''}`), inline: true }];
   if (qd.length) fields.push({ name: '🏆 Best this quarter', value: `${bn(qd[0].n)} \`${px(qd[0].lp)}\``, inline: true });
+  if (B.ix.lp.all !== undefined) {   // Tables: players vs the house ($STUDY, _tables.js)
+    const ds = Object.keys(B.ix.c).filter(f => f.endsWith('|all')).map(f => f.split('|')[0]).filter(d => d < B.day).sort(), o = ds.length ? B.ix.c[ds.pop() + '|all'] : 0;
+    fields.push({ name: '🏦 Players vs House', value: `**$STUDY** \`${px(B.ix.lp.all)}\` ${pct(B.ix.lp.all, o)} today`, inline: true });
+  }
   if (qd.length > 1) fields.push({ name: '📉 Rough quarter', value: `${bn(qd[qd.length - 1].n)} \`${px(qd[qd.length - 1].lp)}\``, inline: true });
   const desc = !L.length ? 'Nobody has played a $5+ hand yet. A stock lists with its first hand.' : live.length ? `🟢 Playing now: ${live.map(p => `${bn(p.n)} \`${px(p.lp)}\``).join(', ')}` : 'Nobody is playing right now.';
   return { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, url: `${SITE}/board`, title: `📈 The Board · ${qLabel(B.q)}`, description: desc, fields: L.length ? fields : [],

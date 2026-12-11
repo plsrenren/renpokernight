@@ -338,6 +338,14 @@ export const ACC = [
   { k: 'jinx', slot: 'Title', name: 'Jinx', why: 'Faded a 10-loss skid', need: 'fade someone through 10 losses in a row' },
   { k: 'snake', slot: 'Title', name: 'Snake', why: 'Faded who you backed', need: 'fade someone you backed earlier that day' },
   { k: 'bearmarket', slot: 'Title', name: 'Bear Market', why: '3 fading one player', need: 'be one of 3 people fading the same player at once' },
+  // Tables on the Board (Dec 11 2026, Renato's picks; ac:n ixfund, ixteam, ixhouse, ixdiamond, ixpaper, ixrug, ixbull from api/_tables.js)
+  { k: 'indexfund', slot: 'Title', name: 'Index Fund', why: 'Held $STUDY for 7 days', need: 'keep a $STUDY ride open for 7 days' },
+  { k: 'teamplayer', slot: 'Title', name: 'Team Player', why: '$250 won backing $STUDY', need: 'win $250 in total backing $STUDY' },
+  { k: 'housewins', slot: 'Title', name: 'The House Always Wins', why: '$250 won fading $STUDY', need: 'win $250 in total fading $STUDY' },
+  { k: 'diamondhands', slot: 'Title', name: 'Diamond Hands', why: 'Closed a table ride +50%', need: 'close a table ride up 50% or more' },
+  { k: 'paperhands', slot: 'Title', name: 'Paper Hands', why: 'Bailed within a minute', need: 'close a table ride within a minute of opening it' },
+  { k: 'rugpulled', slot: 'Title', name: 'Rug Pulled', why: 'Lost a whole table ride', need: 'lose everything on a table ride' },
+  { k: 'bullrun', slot: 'Title', name: 'Bull Run', why: 'Rode a +10% $STUDY week', need: 'be backing $STUDY in a week it finishes up 10% or more' },
 ];
 // the earned bars' Discord looks sit in LOOK.bar like the pack bars (key acc-<k>)
 for (const a of ACC) if (a.look) LOOK.bar['acc-' + a.k] = a.look;

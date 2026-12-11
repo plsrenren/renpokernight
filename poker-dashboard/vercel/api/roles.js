@@ -21,6 +21,7 @@ import { teamWeek } from './_team.js';
 import { awardWeek, midweekPost, KEEP as GW_KEEP } from './_featured.js';
 import { readJackpot } from './_jackpot.js';
 import { checkAccolades, weeklyAccolades, checkPoker } from './_accolades.js';
+import { tablesWeek } from './_tables.js';
 import { snapshotWeek } from './_trophy.js';
 import { pokerSweep } from './_poker.js';
 import { tipFill, tipFillPage } from './_tipfill.js';
@@ -73,6 +74,7 @@ export default async function handler(req, res) {
       try { out.trophy = await snapshotWeek(); } catch (e) { console.error('trophy', e); out.trophy = { error: e.message }; }
       try { out.team = await teamWeek(); } catch (e) { console.error('team', e); out.team = { error: e.message }; }
       try { out.featured = await awardWeek(Date.now(), (await readJackpot()).pot); } catch (e) { console.error('gotw', e); out.featured = { error: e.message }; }
+      try { out.tables = await tablesWeek(); } catch (e) { console.error('tables', e); out.tables = { error: e.message }; }   // Bull Run (_tables.js), before the accolade check
       try { out.accolades = { weekly: await weeklyAccolades(), everyone: await checkAccolades({ all: true }) }; } catch (e) { console.error('accolades', e); out.accolades = { error: e.message }; }
       // weekly hashes get their EXPIRE once per server instance now (expOnce in _blackjack.js), so set them again on last week's keys
       try { const lw = weekKey(Date.now() - 7 * 864e5); await kv(...['rb:wk:', 'rb:vol:', 'hs:wk:'].map(k => ['EXPIRE', k + lw, KEEP_WEEKS]), ...['gw:', 'gw:n:', 'gw:pk:', 'gw:p:', 'gw:pc:'].map(k => ['EXPIRE', k + lw, GW_KEEP])); out.expires = lw; } catch (e) { console.error('expires', e); }
