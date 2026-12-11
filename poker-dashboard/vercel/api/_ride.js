@@ -18,7 +18,7 @@
 //   - Fade (Renato, Dec 11 2026): the same picker can bet AGAINST the player instead (r.d = 1): each hand pays the opposite of their
 //     main bet, and a winning fade hand pays RIDE.fee (5%) commission, like Banker at baccarat, so the house keeps an edge on every
 //     game. A Tie bet at baccarat isn't faded (8:1 the other way would favor the fader). Starting a back or a fade is announced in #casino
-//     (no pings, Renato Dec 11 2026), and every finished ride posts (wins with the amount, losses without; RIDE_LINES). A fade gives the player no tip or luck, no
+//     (no pings, Renato Dec 11 2026), and every finished ride posts with its amount, won or lost (RIDE_LINES). A fade gives the player no tip or luck, no
 //     jackpot share, and isn't counted in "N riding". No free fades. No DMs (Renato).
 //   - 🔥 heater post in #casino with a Back button when someone wins 5 blackjack / Free Bet hands in a row (bjrun from the
 //     accolade STREAK script, no extra commands), at most once an hour per player.
@@ -40,7 +40,7 @@ export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, id
 const r2 = n => Math.round(n * 100) / 100;
 
 // #casino lines (Renato's picks, Dec 11 2026): {R} rider, {P} player, {A} amount, {N} hands. Bold names, never pings.
-// Losing rides post too (Renato) but never say how much was lost (house rule: no loss amounts anywhere).
+// Losing rides post too, WITH the amount lost (Renato, Dec 11 2026: an exception to the usual no-losses rule, rides only).
 export const RIDE_LINES = {
   back: ['🎯 {R} is riding {P}\'s coattails ({A})', '🐎 {R} put {A} on {P} like a racehorse.', '📈 {R} bought {A} of {P} stock. Analysts are nervous.',
     '🙏 {R} is backing {P} with {A} and a prayer.', '🪑 {R} pulled up a chair behind {P} ({A}). No pressure.', '💸 {R} trusts {P} with {A}. Bold.'],
@@ -49,8 +49,8 @@ export const RIDE_LINES = {
     '🙃 {R} put {A} on {P} losing. Friendship is a construct.', '🧊 {R} is shorting {P} ({A}). Ice in the veins.', '📉 {R} sold {P} stock short ({A}). Thinks the top is in.'],
   backWon: [['💰 {R} rode {P} for {N}: **+{A}**.', ' {P} gets a {T} thank-you.'], ['🏇 {P} carried {R} to **+{A}**.', ' Tip: {T}.'], ['🤝 {R} cashed **+{A}** off {P}\'s hands.', ' {P} gets {T} for the trouble.']],
   fadeWon: ['🔻 {R} faded {P} for {N}: **+{A}**.', '🐍 {R} made **+{A}** off {P}\'s misery.', '📉 {P} went cold. {R} went **+{A}**.', '😬 {R} called it. {P} crumbled, {R} took **+{A}**.'],
-  backLost: ['📉 {R} rode {P} for {N}. It did not go well.', '🫠 {P} took {R} down with the ship.', '🐎 {R} bet on the wrong horse. {P} limped home.', '🙈 {R} backed {P} for {N} and would like to stop talking about it.'],
-  fadeLost: ['🔥 {R} faded {P} and got cooked.', '🐍 {R} bet against {P}. {P} had other plans.', '😤 {P} made {R} regret that fade.', '🧊 {R}\'s fade on {P} melted.'],
+  backLost: ['📉 {R} rode {P} for {N}: **-{A}**. It did not go well.', '🫠 {P} took {R} down with the ship: **-{A}**.', '🐎 {R} bet on the wrong horse. {P} limped home: **-{A}**.', '🙈 {R} backed {P} for {N} (**-{A}**) and would like to stop talking about it.'],
+  fadeLost: ['🔥 {R} faded {P} and got cooked: **-{A}**.', '🐍 {R} bet against {P}. {P} had other plans: **-{A}**.', '😤 {P} made {R} regret that fade: **-{A}**.', '🧊 {R}\'s fade on {P} melted: **-{A}**.'],
   even: ['🤷 {R} {V} {P} for {N} and broke even.']
 };
 const pickOne = a => a[randomInt(0, a.length)];
@@ -59,7 +59,7 @@ const fillLine = (t, v) => t.replaceAll('{R}', `**${v.r}**`).replaceAll('{P}', `
 export function endLine(r, profit, tip) {
   const v = { r: r.nm, p: r.pn, n: r.n, a: money(Math.abs(profit)), t: money(tip), v: r.d ? 'faded' : 'rode' };
   if (profit > 0 && !r.d) { const [m, tp] = pickOne(RIDE_LINES.backWon); return fillLine(m + (tip >= 0.01 ? tp : ''), v); }
-  return fillLine(pickOne(profit > 0 ? RIDE_LINES.fadeWon : profit < 0 ? RIDE_LINES[r.d ? 'fadeLost' : 'backLost'] : RIDE_LINES.even), v);
+  return fillLine(pickOne(profit > 0 ? RIDE_LINES.fadeWon : profit < 0 ? RIDE_LINES[r.d ? 'fadeLost' : 'backLost'] : RIDE_LINES.even), v) + (r.f && profit < 0 ? ' 🎟 Free ride, so it cost nothing.' : '');
 }
 const pairs = a => { const o = []; for (let k = 0; k < (a || []).length; k += 2) { try { o.push([a[k], JSON.parse(a[k + 1])]); } catch (e) {} } return o; };
 const freeKey = (now = Date.now()) => 'rd:free:' + new Date(paydayStart(now)).toISOString().slice(0, 10);
