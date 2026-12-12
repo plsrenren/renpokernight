@@ -205,3 +205,51 @@ export function tableMoney(raw) {
   for (const [id, r] of rides(raw)) if (out[r.k]) (r.f ? out[r.k].f : out[r.k].b).push({ id, n: clean(r.nm), a: +r.a || 0 });
   return out;
 }
+
+// ---------- Discord (Dec 11 2026, Renato's "ship", mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP C + D) ----------
+// /board table:<key> posts the table with a "Back / Fade" button (tableButton below, ids ix:pick:<k>). The tap opens a private picker like the
+// player one: Back / Fade x TABLE.amts = the site's Quick ticket (5x, no end; custom amounts, 2x/10x, TP/SL stay on the site). After a tap the
+// same private message shows the ride with Close + Refresh. Ids: ix:pick:<k>, ix:go:<k>:<amt>[:f], ix:stop:<k>, ix:ref:<k>.
+const eph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
+const upd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
+const ix = (id, label, style = 2, disabled = false) => ({ type: 2, style, label, custom_id: id, ...(disabled ? { disabled: true } : {}) });
+/** The private ride view: what it's worth now + Close / Refresh. */
+async function rideView(me, k) {
+  const mine = (await myTables(me.id)).find(x => x.k === k);
+  if (!mine) return null;
+  const t = INDEX.names[k], [lp] = await kv(['HGET', 'ix:lp:' + quarterOf(), k]);
+  const end = mine.mx ? `Ends after ${mine.mx} table hands.` : mine.ses ? 'Ends after 10 quiet minutes at the table.' : 'Until you close it.';
+  const extra = [mine.tp ? `take profit +${money(mine.tp)}` : '', mine.sl ? `stop loss -${money(mine.sl)}` : ''].filter(Boolean).join(' · ');
+  return { content: `${mine.f ? '🔻 Fading' : '🎯 Backing'} **${t}** · ${mine.net > 0 ? '+' : mine.net < 0 ? '-' : ''}${money(Math.abs(mine.net))}\n${money(mine.a)} at ${mine.lev}x · in at ${px(mine.e)} · now ${px(+lp || 0)}${extra ? ' · ' + extra : ''}\n${end}`,
+    components: [{ type: 1, components: [ix(`ix:stop:${k}`, `Close · ${money(Math.max(0, mine.a + mine.net))} back`), ix(`ix:ref:${k}`, 'Refresh')] }] };
+}
+/** me = { id, name } of whoever pressed. Returns the interaction response body. */
+export async function tableButton(me, customId) {
+  const [, act, k, amt, side] = String(customId).split(':');
+  if (!TABLE.keys.includes(k)) return eph('Unknown table.');
+  const t = INDEX.names[k];
+  if (act === 'pick') {
+    const v = await rideView(me, k);
+    if (v) return eph(v.content, v.components);
+    const [lp] = await kv(['HGET', 'ix:lp:' + quarterOf(), k]);
+    const amts = f => TABLE.amts.map(a => ix(`ix:go:${k}:${a}${f}`, money(a).replace('.00', ''), f ? 4 : 3));
+    const who = k === 'all' ? 'the players' : 'its players';
+    return eph(`**${t} at ${px(+lp || 0)}**\n**Back** = bet ${who} run hot. **Fade** = bet on the house.\nEvery 1% it moves = ${TABLE.lev}% of your ride. Close any time, wins pay ${Math.round((1 - TABLE.fee) * 100)}%. More options on the Board: <https://www.thepoker.study/board>`,
+      [{ type: 1, components: [ix(`ix:x:${k}:b`, '🎯 Back', 2, true), ...amts('')] }, { type: 1, components: [ix(`ix:x:${k}:f`, '🔻 Fade', 2, true), ...amts(':f')] }]);
+  }
+  if (act === 'go') {
+    if (!TABLE.amts.includes(+amt)) return upd('Pick an amount.');
+    const r = await startTable(me, k, +amt, side === 'f');
+    if (r.err) { const v = await rideView(me, k); return v ? upd(`${r.err}\n\n${v.content}`, v.components) : upd(r.err); }
+    const v = await rideView(me, k);
+    return v ? upd(v.content, v.components) : upd(`${r.fade ? '🔻 Fading' : '🎯 Backing'} **${t}** at ${r.at} (${money(r.amt)}).`);
+  }
+  if (act === 'ref') { const v = await rideView(me, k); return v ? upd(v.content, v.components) : upd(`Your ${t} ride already ended.`); }
+  if (act === 'stop') {
+    const r = await stopTable(me, k);
+    if (r.err) return upd(r.err);
+    const d = r.done;
+    return upd(`${d.d ? '🔻 Closed your fade on' : '🎯 Closed your ride on'} **${t}** (${d.in} → ${d.out}): ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}` : 'even'}. ${money(d.back)} back in your chips.`);
+  }
+  return eph('Unknown button.');
+}

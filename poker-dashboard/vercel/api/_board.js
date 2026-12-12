@@ -71,8 +71,14 @@ export async function boardWeb(req, me, out) {
 // /board = the market (playing now, up / down today, most backed, best / rough quarter); /board name|user = one stock with a Back button.
 // Text-only embeds (Discord can't color text, so ▲ / ▼ carry the direction). Reads: the shared summary above (+ one LRANGE for a stock).
 const SITE = 'https://www.thepoker.study';
+// Tables on Discord (Dec 11 2026, mockup C + D): /board table:<key> = one table + a Back / Fade button (tableButton in _tables.js); the market gets a Tables field.
+const TLABEL = { all: 'Players vs the House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Double Down Madness', uth: 'Ultimate Texas Hold\'em', bac: 'Baccarat' };
+const TCOLOR = { all: 0xece9ff, bj: 0xf1c75b, fb: 0x8ee0b0, mad: 0xff9f5a, uth: 0xe0507f, bac: 0x8f78f0 };
+/** A table's last close before day (its open for that day); 0 = the quarter's start. */
+const ixOpen = (B, k, day) => { const ds = Object.keys(B.ix.c).filter(f => f.endsWith('|' + k)).map(f => f.split('|')[0]).filter(d => d < day).sort(); return ds.length ? B.ix.c[ds.pop() + '|' + k] : 0; };
 export const BOARD_COMMAND = { name: 'board', description: 'The Board: casino players as stocks. Leave empty for the market, or pick a player', type: 1,
-  options: [{ type: 3, name: 'name', description: 'Player name', autocomplete: true, required: false }, { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false }] };
+  options: [{ type: 3, name: 'name', description: 'Player name', autocomplete: true, required: false }, { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
+    { type: 3, name: 'table', description: 'Or a table: back or fade the players vs the house, or one game', required: false, choices: Object.keys(INDEX.names).map(k => ({ name: `${INDEX.names[k]} · ${TLABEL[k]}`, value: k })) }] };
 const px = lp => { const v = 100 * Math.exp(+lp || 0); return v.toFixed(v < 10 ? 3 : 2); };
 const pct = (a, b) => { const c = (Math.exp(a - b) - 1) * 100; return `${c > 0 ? '▲ +' : c < 0 ? '▼ -' : ''}${Math.abs(c).toFixed(2)}%`; };
 const bn = n => `**${String(n).replace(/[*_~`|\\]/g, '')}**`;
@@ -82,8 +88,9 @@ const sum = a => a.reduce((t, x) => t + x.a, 0);
 const linkRow = (label, url, extra = []) => [{ type: 1, components: [...extra, { type: 2, style: 5, label, url }] }];
 
 /** Interaction response data for /board. who = { id } of a player to show, or { name } to look up, or null for the market. me = who asked. */
-export async function boardCommand(who, me) {
+export async function boardCommand(who, me, table = null) {
   const now = Date.now(), B = await base(now);
+  if (table && INDEX.names[table]) return tableCard(B, table, now);
   const L = B.players.filter(p => now - p.t < LIST_MS);
   if (who) {
     const want = who.name ? String(who.name).trim().toLowerCase() : null;
@@ -124,14 +131,32 @@ export async function boardCommand(who, me) {
     { name: '▼ Down today', value: rows(dn, p => `${bn(p.n)} ${pct(p.lp, p.o)}`), inline: true },
     { name: '🎯 Most backed', value: rows(backed, p => `${bn(p.n)} ${money(sum(p.b))}${p.f.length ? ` 🔻 ${money(sum(p.f))}` : ''}`), inline: true }];
   if (qd.length) fields.push({ name: '🏆 Best this quarter', value: `${bn(qd[0].n)} \`${px(qd[0].lp)}\``, inline: true });
-  if (B.ix.lp.all !== undefined) {   // Tables: players vs the house ($STUDY, _tables.js)
-    const ds = Object.keys(B.ix.c).filter(f => f.endsWith('|all')).map(f => f.split('|')[0]).filter(d => d < B.day).sort(), o = ds.length ? B.ix.c[ds.pop() + '|all'] : 0;
-    fields.push({ name: '🏦 Players vs House', value: `**$STUDY** \`${px(B.ix.lp.all)}\` ${pct(B.ix.lp.all, o)} today`, inline: true });
-  }
   if (qd.length > 1) fields.push({ name: '📉 Rough quarter', value: `${bn(qd[qd.length - 1].n)} \`${px(qd[qd.length - 1].lp)}\``, inline: true });
+  const tk = Object.keys(INDEX.names).filter(k => B.ix.lp[k] !== undefined);
+  if (tk.length) fields.push({ name: '🏦 Tables', value: tk.map(k => `**${INDEX.names[k]}** \`${px(B.ix.lp[k])}\` ${pct(B.ix.lp[k], ixOpen(B, k, B.day))}`).join('\n'), inline: false });
   const desc = !L.length ? 'Nobody has played a $5+ hand yet. A stock lists with its first hand.' : live.length ? `🟢 Playing now: ${live.map(p => `${bn(p.n)} \`${px(p.lp)}\``).join(', ')}` : 'Nobody is playing right now.';
   return { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, url: `${SITE}/board`, title: `📈 The Board · ${qLabel(B.q)}`, description: desc, fields: L.length ? fields : [],
-    footer: { text: `Quarter close ${new Date(qEnd(B.q)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · every ride settles, prices back to 100.00 · /board name for one stock` } }],
+    footer: { text: `Quarter close ${new Date(qEnd(B.q)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · every ride settles, prices back to 100.00 · /board name or table: for one` } }],
     components: linkRow('Open the Board', `${SITE}/board`) };
+}
+/** /board table:<key>: one table, public, with the Back / Fade button (private picker in _tables.js). */
+function tableCard(B, k, now) {
+  const t = INDEX.names[k], lp = B.ix.lp[k] || 0, day = Math.max(lastReset(now), qStartOf(B.q));
+  const H = B.ix.h.filter(r => k === 'all' || INDEX.key[r[4]] === k);   // oldest first: [t, lp all, lp game, x, game, id]
+  const today = H.filter(r => r[0] >= day), wkS = Math.max(qStartOf(B.q), now - 7 * 864e5), wkDay = new Date(lastReset(wkS)).toISOString().slice(0, 10);
+  const lastTen = H.slice(-10).map(r => r[3] > 0 ? '🟩' : r[3] < 0 ? '🟥' : '⬜').join('');
+  const M = B.ix.on[k] || { b: [], f: [] }, live = H.length && now - H[H.length - 1][0] < 10 * 60e3;
+  const fields = [
+    { name: 'Hands today', value: String(today.length), inline: true },
+    { name: 'Players today', value: String(new Set(today.map(r => r[5])).size), inline: true },
+    { name: 'This week', value: pct(lp, wkS <= qStartOf(B.q) ? 0 : ixOpen(B, k, wkDay)) || '—', inline: true }];
+  if (M.b.length || M.f.length) fields.push(
+    { name: `🎯 Backing · ${money(sum(M.b))}`, value: M.b.map(x => bn(x.n)).join(', ') || 'Nobody', inline: true },
+    { name: `🔻 Fading · ${money(sum(M.f))}`, value: M.f.map(x => bn(x.n)).join(', ') || 'Nobody', inline: true });
+  const what = k === 'all' ? 'Every $5+ hand in the casino. Up = players running hot.' : `Every $5+ ${TLABEL[k]} hand. Up = players running hot.`;
+  const desc = [live ? `🟢 Hands right now · ${what}` : what, lastTen ? `Last ${Math.min(10, H.length)}: ${lastTen}` : 'No hands this quarter yet.'].join('\n');
+  return { allowed_mentions: { parse: [] }, embeds: [{ color: TCOLOR[k], url: `${SITE}/board`, title: `${t} · ${px(lp)} ${pct(lp, ixOpen(B, k, B.day))} today`, description: desc, fields,
+    footer: { text: `Rides move ${TABLE.lev}x the price · wins pay ${Math.round((1 - TABLE.fee) * 100)}%` } }],
+    components: linkRow('Open on the Board', `${SITE}/board`, [{ type: 2, style: 1, label: `Back / Fade ${t}`, emoji: { name: '🎯' }, custom_id: `ix:pick:${k}` }]) };
 }
 const qStartOf = q => { const [y, n] = String(q).split('-Q'); return Date.UTC(+y, (+n - 1) * 3, 1, 16); };
