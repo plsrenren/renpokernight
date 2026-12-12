@@ -87,10 +87,12 @@ export const TROUBLE_EVENTS = [
   { k: 'irs', name: 'IRS audit', icon: '🧾', w: 10, cut: 0.5, irs: true, lines: ['🧾 The IRS noticed how many chips you\'re sitting on and took their cut, plus back taxes.'] }];
 /** % chance (0-1) of payroll trouble at this balance. */
 export const troubleChance = bal => (TROUBLE.tiers.find(([m]) => +bal >= m) || [0, 0])[1];
+/** Luck keeps payroll trouble away (Renato, Dec 12 2026): each luck point at the claim cuts the chance 10%, +10 = none. Only read, never used up here. */
+export const luckGuard = L => Math.max(0, 1 - Math.max(0, +L || 0) / 10);
 /** Maybe roll payroll trouble on an opened envelope (env from rollEnvelope, mult = 2 on payday): null, or
  *  { k, name, icon, lines, take (off today's envelope), tax (IRS back taxes off the balance) }. */
-export function rollTrouble(bal, env, mult = 1) {
-  const p = troubleChance(bal);
+export function rollTrouble(bal, env, mult = 1, L = 0) {
+  const p = troubleChance(bal) * luckGuard(L);
   if (!p || randomInt(10000) >= p * 10000) return null;
   let u = randomInt(TROUBLE_EVENTS.reduce((a, e) => a + e.w, 0)), e = TROUBLE_EVENTS[0];
   for (const x of TROUBLE_EVENTS) { if (u < x.w) { e = x; break; } u -= x.w; }
@@ -157,7 +159,7 @@ export const kvMarks = { n: 0 };
 export const jpSink = new AsyncLocalStorage();
 // kvHooks.onJackpot (Dec 3 2026, saves Redis commands): set by discord.js, called whenever kv() sees a jackpot EVAL pay out, on any
 // route (Discord, site, live tables, roulette), so the #casino win post goes out right away instead of every request checking jp:news.
-export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null };
+export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null, onPunch: null };
 // Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
 // result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
@@ -220,8 +222,15 @@ export async function kv(...cmds) {
     }
   }
   // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize. Returns the punch number or 0.
+  // kvHooks.onPunch (_featured.js) may re-roll the prize with luck (pays the difference) and answers the prize that stands.
   const ps = punchSink.getStore();
-  if (ps) cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0) ps.push({ id: c[11], n: +out[i].result, prize: +c[15] }); });
+  for (const [i, c] of cmds.entries()) {
+    if (!(c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0)) continue;
+    const id = c[11], n = +out[i].result;
+    let prize = +c[15];
+    if (kvHooks.onPunch) try { prize = await kvHooks.onPunch(id, n, prize); } catch (e) { console.error('punch hook', e); }
+    if (ps) ps.push({ id, n, prize });
+  }
   return out.map(x => { if (x.error) throw new Error(x.error); return x.result; });
 }
 
@@ -466,8 +475,9 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   // Luck (_luck.js) too: one-shot luck waiting, the bet snapshot from the last claim and the bets since (hidden luck).
   const wk = weekKey(now), prevWk = weekKey(now - 7 * DAY);
   // payroll trouble needs the balance before the claim (one more read in the same trip)
-  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, balNow, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
-    ...luckReads(me.id, wk, prevWk), ['HGET', 'bj:bal', me.id], ...(names ? [['HGETALL', 'bj:name']] : []));
+  // lk:h = hidden luck from the daily dividend (_dividend.js), never shown anywhere; used up by this claim like the one-shots
+  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, balNow, divLuck, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
+    ...luckReads(me.id, wk, prevWk), ['HGET', 'bj:bal', me.id], ['HGET', 'lk:h', me.id], ...(names ? [['HGETALL', 'bj:name']] : []));
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
   if (wait) return { wait, payday: claimAmt(last, now + wait) === WEEKLY_CLAIM, others };
@@ -476,15 +486,15 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   if (!got) return { wait: 0, busy: true };
   // luck = buffs + one-shots (shown) + hidden dice from bets since the last claim (never shown or mentioned to players)
   const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
-  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0), L = Math.max(LUCK_MIN, luck + hidden);
+  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0) + (+divLuck || 0), L = Math.max(LUCK_MIN, luck + hidden);
   const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope(L);
-  const base = env.amt * (weekly ? 2 : 1), trouble = rollTrouble(+balNow || 0, env, weekly ? 2 : 1);
+  const base = env.amt * (weekly ? 2 : 1), trouble = rollTrouble(+balNow || 0, env, weekly ? 2 : 1, L);
   // trouble takes a share of today's envelope (never the back pay) and, for the IRS, back taxes off the balance; all of it goes into the jackpot pot
   const lost = trouble ? Math.round((trouble.take + trouble.tax) * 100) / 100 : 0, today = Math.round((base - (trouble ? trouble.take : 0)) * 100) / 100;
   const amt = Math.round((today + bankAmt) * 100) / 100, move = Math.round((amt - (trouble ? trouble.tax : 0)) * 100) / 100;
   const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, move], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
     ...(lost > 0 ? [['HINCRBYFLOAT', 'jp', 'pot', lost]] : []),
-    ...(oneShot ? [['HDEL', 'lk', me.id]] : []), snapCmd(me.id, wk, volNow),
+    ...(oneShot ? [['HDEL', 'lk', me.id]] : []), ...(divLuck ? [['HDEL', 'lk:h', me.id]] : []), snapCmd(me.id, wk, volNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
   return { amt, today, base, env, trouble, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
@@ -500,8 +510,8 @@ export const dailyFrom = (last, now = Date.now(), bf = null, rs = null, id = nul
   const list = activeBuffs(bf, rs, id, now), luck = shownLuck(list, one);
   return { wait, env: true, payday, back: bank * DAILY, bank, bankMax: BANK_MAX, buffs: buffView(list), one: +one || 0, luck, odds: oddsFor(luck) };
 };
-/** dailyFrom plus the payroll trouble chance at this balance (the lobby card's risk tag). */
-export const withRisk = (d, bal) => ({ ...d, risk: troubleChance(+bal || 0) });
+/** dailyFrom plus the payroll trouble chance at this balance (the lobby card's risk tag), after the luck players can see (hidden luck never counted). */
+export const withRisk = (d, bal) => ({ ...d, risk: Math.round(troubleChance(+bal || 0) * luckGuard(d.luck) * 1000) / 1000 });
 export async function dailyStatus(id) {
   const [last, bf, rs, one] = await kv(['HGET', 'bj:last', id], ...buffReads(id), ['HGET', 'lk', id || '-']);
   return dailyFrom(last, Date.now(), bf, rs, id, one);

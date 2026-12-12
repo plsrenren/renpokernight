@@ -41,6 +41,7 @@
 import { randomInt } from 'node:crypto';
 import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
+import { maybeDividend } from './_dividend.js';
 import { sweepTables, closeTables } from './_tables.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
@@ -226,6 +227,7 @@ export async function stopRide(me, pid) {
 // table sweep runs in every fifth 5-minute slot by the clock (~every 25 minutes) instead of a SET NX lock each time.
 let qSeen = '';
 export async function sweepRides(now = Date.now()) {
+  await maybeDividend(now).catch(e => console.error('dividend', e));   // daily dividend (_dividend.js): only in the hour after the reset
   const q = quarterOf(now), askQ = qSeen !== q;
   const [due, ses, cur] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['HGET', 'ix:trg', 'ses'], ...(askQ ? [['GET', 'sk:q']] : []));
   const tbl = Math.floor(now / 300e3) % 5 === 0;

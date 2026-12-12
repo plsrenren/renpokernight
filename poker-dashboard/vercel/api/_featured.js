@@ -17,9 +17,10 @@
 //     gw:p:<week> (id -> punch hands), gw:pc:<week> (id -> "8s,3": prizes in order, s = scratched).
 // Live table hands count too: they go through feedCmds like every other house hand.
 // Redis: gw:<week> (id -> net on the featured game), gw:n:<week> (id -> hands), gw:pk:<week> (id -> peak net), 30 days; gw:done:<week> (award paid once).
-import { kv, money, weekKey, weekStart, paydayStart, expFirst } from './_blackjack.js';
+import { kv, kvHooks, money, weekKey, weekStart, paydayStart, expFirst } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
-import { BUFFS } from './_buffs.js';
+import { BUFFS, buffReads, activeBuffs } from './_buffs.js';
+import { shownLuck } from './_luck.js';
 
 export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
 export const PUNCH = { every: 25, max: 4, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
@@ -81,6 +82,25 @@ export function punchView(nRaw, pcRaw) {
 const SCRATCH = "local s=redis.call('HGET',KEYS[1],ARGV[1]) if not s then return 0 end local out={} local i=0 "
   + "for part in string.gmatch(s,'[^,]+') do i=i+1 if i==tonumber(ARGV[2]) and not string.find(part,'s') then part=part..'s' end out[#out+1]=part end "
   + "redis.call('HSET',KEYS[1],ARGV[1],table.concat(out,',')) return i";
+// Luck tilts punch prizes (Renato, Dec 12 2026): each luck point (buffs + one-shots + the hidden dividend luck in lk:h) = PUNCH_LUCK chance
+// the prize is rolled twice and the bigger one kept (avg $4.75 -> ~$5.65 at +5 -> ~$6.55 at +10). Luck is only read here, the next /daily uses it up.
+// Runs only when a hole was punched (kvHooks.onPunch from kv(), set in discord.js: _blackjack.js imports this file, so it can't be set here), so it costs nothing on normal hands. Never mentioned to players.
+export const PUNCH_LUCK = 0.1;
+// sets hole ARGV[2] (1-based) to prize ARGV[3], keeping its scratched mark
+const REPRIZE = "local s=redis.call('HGET',KEYS[1],ARGV[1]) if not s then return 0 end local out={} local i=0 "
+  + "for part in string.gmatch(s,'[^,]+') do i=i+1 if i==tonumber(ARGV[2]) then part=ARGV[3]..(string.find(part,'s') and 's' or '') end out[#out+1]=part end "
+  + "redis.call('HSET',KEYS[1],ARGV[1],table.concat(out,',')) return i";
+export async function luckyPunch(id, n, prize, now = Date.now(), r = Math.random) {
+  const [bf, rs, one, hid] = await kv(...buffReads(id), ['HGET', 'lk', id], ['HGET', 'lk:h', id]);
+  const L = shownLuck(activeBuffs(bf, rs, id, now), one) + (+hid || 0);
+  if (!(L > 0) || r() >= Math.min(1, L * PUNCH_LUCK)) return prize;
+  const again = punchPrize(r());
+  if (!(again > prize)) return prize;
+  const diff = again - prize, wk = weekKey(now);
+  await kv(['HINCRBYFLOAT', 'bj:bal', id, diff], ['HINCRBYFLOAT', 'hs:wk:' + wk, 'punch card', -diff], ['HINCRBYFLOAT', 'hs:all', 'punch card', -diff],
+    ['EVAL', REPRIZE, 1, 'gw:pc:' + wk, id, n, again]);
+  return again;
+}
 /** Site: you tapped a silver hole. Chips were paid when it was punched, so this only flips the look. */
 export async function scratchPunch(id, n, now = Date.now()) {
   const k = Math.floor(+n);
