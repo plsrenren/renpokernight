@@ -53,6 +53,7 @@ import { nightRows } from './_rewards.js';
 import { INFO_COMMAND, postInfo } from './_info.js';
 import { LIVE_COMMAND, liveCommand } from './_live.js';
 import { rideButton } from './_ride.js';
+import { tableButton } from './_tables.js';
 import { BOARD_COMMAND, boardCommand } from './_board.js';   // also sets kvHooks.onRide / onStreak (Back them rides + heater posts)
 import { SHEET_URL, MEMBERS_URL, gameRecords, findPlayer, latestQuarter, memberIds, toNights, hallOfFame, usd, wrapDefault, quartersWithGames } from '../recap-core.js';
 
@@ -224,6 +225,9 @@ async function answer(i) {
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('bg:')) { // /beg Give / Gamble / Toss / Nah
     try { return await begButton(i, cache.recs ? cache : null); } catch (e) { console.error('beg button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('ix:')) { // Tables on the Board: back / fade picker, close (see _tables.js)
+    try { return json(await tableButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('table button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('rd:')) { // Back them: the amount picker, start, stop (see _ride.js)
     try { return json(await rideButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('ride button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
@@ -275,7 +279,7 @@ async function answer(i) {
   if (i.data.name === 'trophy') return trophy(i, opts, s);
   if (i.data.name === 'board') { // The Board (see _board.js): the market, or one player's stock
     const me = (i.member && i.member.user || i.user || {}).id, nm = opts.name && String(opts.name.value).trim();
-    try { return json({ type: 4, data: await boardCommand(opts.user ? { id: opts.user.value } : nm ? { name: nm } : null, me) }); }
+    try { return json({ type: 4, data: await boardCommand(opts.user ? { id: opts.user.value } : nm ? { name: nm } : null, me, opts.table && String(opts.table.value)) }); }
     catch (e) { console.error('board', e); return say("Couldn't reach the chip storage just now."); }
   }
   if (i.data.name === 'house') { // public since Nov 27 2026: players vs the house this week (see _team.js), #casino only

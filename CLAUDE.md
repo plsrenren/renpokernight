@@ -62,6 +62,9 @@ poker-dashboard/
                        Same Quick/Advanced ticket as players (Renato): Advanced = amount, MOVES 2x/5x/10x (in place of per hand), no end/session/10/20/40 table hands,
                        TP/SL; those close on the crossing hand via ix:trg (INDEX_LUA HMGETs it, kvHooks.onIndex -> checkTables). Table symbols = the lobby's game rows (VS ♠ ♦ 2× ♣ ♥).
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
+                       Discord tables (Dec 11 2026, mockup C + D): /board table:<all|bj|fb|mad|uth|bac> = one table (tableCard in _board.js) + 'Back / Fade $X' button -> private picker (tableButton in _tables.js,
+                       ids ix:pick|go|stop|ref:<key>): Back / Fade x $10-100 = the site's Quick ticket (5x, no end), then the same private message shows the ride with Close + Refresh.
+                       The market embed lists every table under '🏦 Tables'. Needs ?setup=1 (new option).
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked
