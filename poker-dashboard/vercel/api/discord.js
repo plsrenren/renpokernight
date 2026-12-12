@@ -37,7 +37,7 @@ import { UTH_COMMAND, uthCommand, uthButton } from './_uth.js';
 import { ROULETTE_COMMAND, rouletteCommand, rouletteInteraction } from './_roulette.js';
 import { BACCARAT_COMMAND, baccaratCommand, baccaratButton } from './_baccarat.js';
 import { casinoWeb } from './_casino.js';
-import { featuredTag, punchNote } from './_featured.js';
+import { featuredTag, punchNote, luckyPunch } from './_featured.js';
 import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
@@ -138,6 +138,7 @@ const PIC_BUTTONS = /^(bj|du|uth|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'free
 // Jackpot win posts: kv() calls this the moment a jackpot pays out (any route), so requests no longer check jp:news every time
 // (Dec 3 2026, saves 2 Redis commands a request). The once-a-minute title check below also sweeps jp:news as a safety net.
 kvHooks.onJackpot = () => { try { waitUntil(afterJackpot().catch(e => console.error('jackpot', e))); } catch (e) { afterJackpot().catch(err => console.error('jackpot', err)); } };
+kvHooks.onPunch = luckyPunch;   // luck may re-roll a punch card prize (_featured.js)
 const accoladesLater = () => { if (!kvUrl() || !kvToken()) return;
   waitUntil(checkAccolades({ ids: cache.ids }).then(r => r && r.gated ? null : afterJackpot()).catch(e => console.error('accolades', e))); };
 export async function POST(req) {

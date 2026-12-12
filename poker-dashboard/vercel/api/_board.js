@@ -10,6 +10,7 @@
 import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_blackjack.js';
 import { myRides, RIDE } from './_ride.js';
 import { TABLE, tableMoney, myTables } from './_tables.js';
+import { DIV } from './_dividend.js';
 
 const LIST_MS = 30 * 86400e3, CACHE_MS = 30e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
@@ -24,8 +25,8 @@ async function base(now) {
   const q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
   if (cache && cache.q === q && cache.day === day && now - cache.at < CACHE_MS) return cache;
   const top = ixH.q === q && ixH.list.length ? IX_TOP : INDEX.keep;
-  const [tRaw, lpRaw, oRaw, names, wire, act, ixLp, ixC, ixNew, ixOn] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
-    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'ix:lp:' + q], ['HGETALL', 'ix:c:' + q], ['LRANGE', 'ix:h:' + q, 0, top], ['HGETALL', 'ix:on']);
+  const [tRaw, lpRaw, oRaw, names, wire, act, ixLp, ixC, ixNew, ixOn, dvRaw] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
+    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'ix:lp:' + q], ['HGETALL', 'ix:c:' + q], ['LRANGE', 'ix:h:' + q, 0, top], ['HGETALL', 'ix:on'], ['GET', 'dv:last']);
   // index hands, oldest first: [t, log price all, log price of its game, x, game, player id]
   const rows = (ixNew || []).map(s => { const [t, a, g, x, gm, id] = String(s).split('|'); return [+t, +a, +g, +x, gm, id]; }).reverse();
   if (ixH.q !== q || top === INDEX.keep) ixH = { q, list: rows };
@@ -45,7 +46,8 @@ async function base(now) {
     return { id, n: clean(N[id]), t: +T[id] || 0, lp, o, q: LP[id] !== undefined ? 1 : 0, b: r.b, f: r.f };
   });
   const feed = (wire || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
-  cache = { at: now, q, day, players, wire: feed, rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn), h: ixH.list } };
+  let dv = null; try { dv = dvRaw ? JSON.parse(dvRaw) : null; } catch (e) {}
+  cache = { at: now, q, day, players, dv, wire: feed, rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn), h: ixH.list } };
   return cache;
 }
 
@@ -63,7 +65,7 @@ export async function boardWeb(req, me, out) {
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
-    rides: mine, tables, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
+    rides: mine, tables, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
     ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
 

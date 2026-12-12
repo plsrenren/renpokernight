@@ -128,6 +128,8 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 
 .qc{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-left:3px solid var(--gold);padding:10px 14px}
 .qc .cd{font:600 20px var(--mono);color:var(--gold)}.qc p{margin:0;color:var(--mu);font-size:13px;flex:1;min-width:240px;line-height:1.45}
+.dv{margin-top:-6px;border-left-color:var(--up)}.dv .cd{font-size:16px}.dv p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv b[data-p]{cursor:pointer;color:var(--tx)}
+@media(max-width:640px){.dv .dx{display:none}.dv p{white-space:normal;min-height:38px}}
 .qc button{font:400 16px var(--title);letter-spacing:.08em;padding:7px 14px 5px;background:none;border:1px solid var(--gold);color:var(--gold);cursor:pointer}
 .ov{position:fixed;inset:0;background:rgba(10,8,25,.78);display:grid;place-items:center;padding:16px;z-index:20}
 .ov .bx{background:var(--card);border:1px solid var(--gold);width:min(560px,100%);max-height:92vh;overflow:auto;padding:20px}
@@ -152,6 +154,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <h1 class="pg-h1">The Board</h1>
 <p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p>
 <div class="card qc" id="qc"></div>
+<div class="card qc dv" id="dv"></div>
 <div class="grid">
   <div class="card" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
   <div class="card">
@@ -240,7 +243,7 @@ function mergeIx(j, inc) {
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
   mergeIx(j, inc); D.tables = j.tables || null;
-  D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
+  D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
     seen.add(s.id);
@@ -505,7 +508,7 @@ function posCard() {
     <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
     : tRows ? '' : '<p class="note">No open rides.</p>');
   const openBody = body;
-  body = X.done.length ? X.done.map(x => `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
+  body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
     : '<p class="note">Finished rides show here.</p>';
   const [a, b] = ptab === 'hist' ? [body, openBody] : [openBody, body];
   el.innerHTML = tabs + `<div class="stk pb"><div class="lay">${a}</div><div class="lay gh" aria-hidden="true" inert>${b}</div></div>`;
@@ -524,7 +527,16 @@ function qcBar() {
   if (!D.q) return; const ms = qEnd(D.q) - Date.now(), d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR);
   $('qc').innerHTML = `<span class="cd">${d}d ${h}h</span><p><b style="color:var(--tx)">Quarter close ${lab(qEnd(D.q))}</b> · rides settle, prices reset to 100.00</p>`;
 }
-function all() { list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); }
+// Daily dividend (_dividend.js): today's leaders worked out here from what the page already has (no extra calls); yesterday's from dv
+function dvBar() {
+  if (!D.q || !D.div) return; const ms = dayStart() + DAY - Date.now(), h = Math.floor(ms / HOUR), m = Math.floor(ms % HOUR / 60e3);
+  const since = dayStart(), pl = [...P.values()].filter(p => p.lp > p.o && p.h.filter(x => x.t >= since).length >= D.div.min).sort((a, b) => chg(b) - chg(a))[0];
+  const tb = [...T.values()].filter(t => t.lp > t.o && t.h.some(x => !x.close && x.t >= since)).sort((a, b) => chg(b) - chg(a))[0];
+  const who = x => x ? `<b data-p="${esc(x.id)}">${esc(x.ix ? x.tk : x.n)} <span class="up">+${chg(x).toFixed(2)}%</span></b>` : '—';
+  const y = D.dv && D.dv.day === new Date(since - DAY).toISOString().slice(0, 10) ? [D.dv.p && D.dv.p.n, D.dv.t && D.dv.t.tk].filter(Boolean).join(' + ') : '';
+  $('dv').innerHTML = `<span class="cd">💰 ${h}h ${m}m</span><p><b style="color:var(--tx)">Daily dividend</b><span class="dx"> · backers of the top stock + table get ${Math.round(D.div.pct * 100)}%</span> · leading ${who(pl)} · ${who(tb)}${y ? ` · yesterday ${esc(y)}` : ''}</p>`;
+}
+function all() { list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); dvBar(); }
 function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3600); }
 
 // ---------- actions ----------
@@ -580,7 +592,7 @@ document.addEventListener('click', async e => {
 });
 addEventListener('resize', () => chart());
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
-setInterval(qcBar, 60e3);
+setInterval(() => { qcBar(); dvBar(); }, 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D.at > 60e3) load(); });
 load();
 </script>
