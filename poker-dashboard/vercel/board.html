@@ -186,7 +186,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="toast" id="toast"></div>
 <script type="module">
 // The Board (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/1fgkRzQx75seJ6MPrS1bZ6). Data: GET /api/board (api/_board.js),
-// rides: POST /api/casino {a:'ride'|'ride-stop'} (api/_ride.js). Polls every 20s while the tab is visible.
+// rides: POST /api/casino {a:'ride'|'ride-stop'} (api/_ride.js). Polls every 60s while the tab is visible (20s before Dec 12 2026, cut to save Redis commands).
 const HOUR = 36e5, DAY = 24 * HOUR, LIVE_MS = 10 * 60e3;
 const COLORS = ['#f2c14e', '#8f78f0', '#4fd18b', '#e0507f', '#6fd6e8', '#ff9f5a', '#c9b6ff', '#9be38b', '#f59bb0', '#ffd88a', '#9fb4ff'];
 const $ = id => document.getElementById(id);
@@ -579,9 +579,9 @@ document.addEventListener('click', async e => {
   }
 });
 addEventListener('resize', () => chart());
-setInterval(() => { if (!document.hidden && !busy) load(); }, 20e3);
+setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
 setInterval(qcBar, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D.at > 20e3) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D.at > 60e3) load(); });
 load();
 </script>
 <script type="module" src="/badge.js"></script>

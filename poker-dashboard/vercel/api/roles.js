@@ -14,7 +14,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { SHEET_URL, MEMBERS_URL, gameRecords, memberIds } from '../recap-core.js';
 import { syncRoles } from './_roles.js';
 import { payRewards, nightRows } from './_rewards.js';
-import { kv, kvUrl, kvToken, weekKey, KEEP_WEEKS } from './_blackjack.js';
+import { kv, kvUrl, kvToken, weekKey, KEEP_WEEKS, rollHouse } from './_blackjack.js';
 import { buffsFrom, saveBuffCmds } from './_buffs.js';
 import { payRakeback } from './_rakeback.js';
 import { teamWeek } from './_team.js';
@@ -72,6 +72,7 @@ export default async function handler(req, res) {
       // players vs the house: last week's result, $25 for playing, team bonus + titles if the players won (see _team.js)
       // Trophy room: everyone's starting counts for the new week (and quarter), so /trophy can show this week vs last week
       try { out.trophy = await snapshotWeek(); } catch (e) { console.error('trophy', e); out.trophy = { error: e.message }; }
+      try { out.houseRoll = await rollHouse(); } catch (e) { console.error('house roll', e); out.houseRoll = { error: e.message }; }   // last week's house games into hs:all (_blackjack.js)
       try { out.team = await teamWeek(); } catch (e) { console.error('team', e); out.team = { error: e.message }; }
       try { out.featured = await awardWeek(Date.now(), (await readJackpot()).pot); } catch (e) { console.error('gotw', e); out.featured = { error: e.message }; }
       try { out.tables = await tablesWeek(); } catch (e) { console.error('tables', e); out.tables = { error: e.message }; }   // Bull Run (_tables.js), before the accolade check
