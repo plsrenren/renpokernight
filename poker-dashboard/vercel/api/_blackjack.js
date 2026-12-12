@@ -176,11 +176,18 @@ export const expOnce = (key, ttl) => expFirst(key) ? [['EXPIRE', key, ttl]] : []
 // Punch card punches seen by kv() (Dec 2026, see PUNCH in _featured.js): Discord replies (discord.js) and site game requests (_casino.js)
 // run inside punchSink.run([], ...) and every Game of the Week count EVAL that punched a hole lands here as { id, n, prize }.
 export const punchSink = new AsyncLocalStorage();
+// A null command (e.g. nameCmd when the name is already stored) is skipped and answers null in its place, so callers keep their positions.
 export async function kv(...cmds) {
   if (cmds.some(c => c && c.includes('ac:dirty') && (c[0] === 'SADD' || c[0] === 'EVAL'))) kvMarks.n++;
-  const r = await fetch(kvUrl().replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { Authorization: `Bearer ${kvToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds) });
-  if (!r.ok) throw new Error('storage said ' + r.status);
-  const out = await r.json();
+  const send = cmds.filter(Boolean);
+  let got = [];
+  if (send.length) {
+    const r = await fetch(kvUrl().replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { Authorization: `Bearer ${kvToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(send) });
+    if (!r.ok) throw new Error('storage said ' + r.status);
+    got = await r.json();
+  }
+  let at = 0;
+  const out = cmds.map(c => c ? got[at++] : { result: null });
   const sink = jpSink.getStore();
   // jackpot EVAL: KEYS start at [3] ('jp', 'bj:bal', ...), ARGV at [11]: id, ..., [17] name, [18] game. It returns the amount won or '0'.
   let paid = false;
@@ -284,7 +291,12 @@ export function otherPlayers(raw, meId, s) {
   }
   return out;
 }
-export const nameCmd = me => [me.guess ? 'HSETNX' : 'HSET', 'bj:name', me.id, me.name];
+// Dec 12 2026 (saves a Redis command on most hands): a name this instance already stored isn't written again. null = skipped by kv().
+const namesSent = new Map();
+export const nameCmd = me => { const k = (me.guess ? '?' : '') + me.name;
+  if (namesSent.get(me.id) === k) return null;
+  if (namesSent.size > 2000) namesSent.clear(); namesSent.set(me.id, k);
+  return [me.guess ? 'HSETNX' : 'HSET', 'bj:name', me.id, me.name]; };
 export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs its chip storage (Upstash) connected in Vercel.");
 
 // "Just now" feed on the site's /casino page: the last 300 finished hands, spins, duels and daily claims from Discord and the site.
@@ -292,7 +304,7 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 // stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds).
 export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
+  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
 /** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw, o: 1 = baccarat Tie (not faded) }. */
 function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
@@ -318,7 +330,7 @@ export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999,
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
 export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0)));
-const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) redis.call('HSETNX',KEYS[2],ARGV[1],tostring(tonumber(lp)-tonumber(ARGV[2]))) "
+const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) if ARGV[7]~='0' then redis.call('HSETNX',KEYS[2],ARGV[1],tostring(tonumber(lp)-tonumber(ARGV[2]))) end "
   + "local nw=redis.call('HSET',KEYS[3],ARGV[1],ARGV[3]) redis.call('LPUSH',KEYS[4],ARGV[3]..'|'..lp..'|'..ARGV[4]) "
   + "if ARGV[5]=='1' then redis.call('LTRIM',KEYS[4],0," + 2999 + ") redis.call('EXPIRE',KEYS[2],172800) redis.call('EXPIRE',KEYS[4],10368000) end "
   + "if nw==1 then redis.call('LPUSH','rd:wire',ARGV[6]) redis.call('LTRIM','rd:wire',0,29) end return lp";
@@ -330,8 +342,9 @@ function stockCmd(me, game, ride) {
   if (ride.t || !(+ride.b >= STOCK.min)) return [];
   const now = Date.now(), x = (+ride.m || 0) / +ride.b, dl = stockMove(x, game, ride.o), q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
   const hk = 'sk:h:' + q + ':' + me.id, tidy = expFirst(hk) || Math.random() < 0.04 ? '1' : '0';
+  // ARGV[7]: '1' = write today's open (HSETNX sk:o), sent only on this instance's first hand of the day for this player (saves a call a hand)
   return [['EVAL', STOCK_LUA, 4, 'sk:lp:' + q, 'sk:o:' + day, 'sk:t', hk, me.id, dl.toFixed(6), now, Math.round(x * 100) / 100 + '|' + game, tidy,
-    JSON.stringify({ t: now, s: `🔔 New listing: **${String(me.name || 'Someone').replace(/[*_~`|]/g, '')}** is on the board.` })], ...indexCmd(me, game, x, ride.o, now, q, day)];
+    JSON.stringify({ t: now, s: `🔔 New listing: **${String(me.name || 'Someone').replace(/[*_~`|]/g, '')}** is on the board.` }), expFirst('sk:o:' + day + ':' + me.id) ? '1' : '0'], ...indexCmd(me, game, x, ride.o, now, q, day)];
 }
 
 // ---------- Tables: index stocks on the Board (Dec 2026, Renato's "ship", mockup = the Board artifact's TABLES tab) ----------
@@ -409,7 +422,20 @@ function houseCmds(id, game, net, wager) {
   const wk = weekKey();
   return [['HINCRBYFLOAT', 'rb:wk:' + wk, id, net], ...expOnce('rb:wk:' + wk, KEEP_WEEKS),
     ...(wager ? [['HINCRBYFLOAT', 'rb:vol:' + wk, id, wager], ...expOnce('rb:vol:' + wk, KEEP_WEEKS)] : []),
-    ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ...expOnce('hs:wk:' + wk, KEEP_WEEKS), ['HINCRBYFLOAT', 'hs:all', game, -net]];
+    ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ...expOnce('hs:wk:' + wk, KEEP_WEEKS), ...(wk < ROLL_FROM ? [['HINCRBYFLOAT', 'hs:all', game, -net]] : [])];
+}
+// hs:all for the house games (Dec 12 2026, saves a Redis command a hand): from the week of ROLL_FROM on, hands only count in hs:wk:<week>
+// and the Monday cron adds last week's game lines to hs:all once (rollHouse). Other lines (jackpot, beg, rakeback, ...) still write hs:all directly.
+export const ROLL_FROM = '2026-12-14';
+export async function rollHouse(now = Date.now()) {
+  const lw = weekKey(now - 7 * DAY);
+  if (lw < ROLL_FROM) return { skipped: lw };
+  const [got, raw] = await kv(['SET', 'hs:roll:' + lw, '1', 'NX', 'EX', 60 * 86400], ['HGETALL', 'hs:wk:' + lw]);
+  if (!got) return { done: lw };
+  const add = [];
+  for (let k = 0; k < (raw || []).length; k += 2) if (HOUSE_GAMES.has(raw[k]) && +raw[k + 1]) add.push(['HINCRBYFLOAT', 'hs:all', raw[k], raw[k + 1]]);
+  if (add.length) await kv(...add);
+  return { week: lw, games: add.length };
 }
 // Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge). No cap since Dec 3 2026
 // (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).

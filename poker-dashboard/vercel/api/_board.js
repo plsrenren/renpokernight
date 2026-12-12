@@ -11,7 +11,7 @@ import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_bl
 import { myRides, RIDE } from './_ride.js';
 import { TABLE, tableMoney, myTables } from './_tables.js';
 
-const LIST_MS = 30 * 86400e3, CACHE_MS = 10e3, SPARK = 60;
+const LIST_MS = 30 * 86400e3, CACHE_MS = 30e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
 const IX_TOP = 199;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };

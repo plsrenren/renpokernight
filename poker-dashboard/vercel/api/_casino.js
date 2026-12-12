@@ -173,7 +173,12 @@ async function state(me, sheet) {
 }
 
 const int = (v, lo, hi, dflt) => { const n = Math.floor(+v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
-const remember = (me, game, gid) => kv(['HSET', 'cas:cur:' + me.id, game, gid], ['EXPIRE', 'cas:cur:' + me.id, 3600]).catch(() => {});
+// the EXPIRE goes out at most every 30 minutes per player on this instance (Dec 12 2026, saves a Redis command a hand); the hash still
+// expires 30-60 minutes after the last hand
+const curExp = new Map();
+const remember = (me, game, gid) => { const now = Date.now(), fresh = now - (curExp.get(me.id) || 0) > 1800e3;
+  if (fresh) { if (curExp.size > 2000) curExp.clear(); curExp.set(me.id, now); }
+  return kv(['HSET', 'cas:cur:' + me.id, game, gid], ...(fresh ? [['EXPIRE', 'cas:cur:' + me.id, 3600]] : [])).catch(() => {}); };
 const actResult = (r, view) => r.gone ? out({ err: 'That hand expired. Deal a new one.' }) : r.notYours ? out({ err: "That's not your hand." })
   : r.busy ? out({ busy: true }) : r.err ? out({ err: plain(r.err) }) : out({ bal: r.bal, hand: view(r.g, r.bal) });
 
@@ -182,10 +187,19 @@ const actResult = (r, view) => r.gone ? out({ err: 'That hand expired. Deal a ne
 // and the page turns the gold card over. Alongside the hand, one HMGET of the pot's last hit ({ jp: { wins, last } }) lets every
 // casino table show "X hit the jackpot" when someone else wins. That read runs at the same time as the hand, so it adds no wait.
 const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'bac', 'ro-open', 'ro-bet']);
+// The jackpot's last hit, kept JP_MS on this instance (Dec 12 2026, saves a Redis command a game request): someone else's hit shows up to
+// 30 seconds later on the other tables. A hit this instance pays is read from the hand itself (wins), so the winner never waits.
+const JP_MS = 30e3;
+let jpMemo = { at: 0, p: null };
+const jpLast = () => {
+  if (Date.now() - jpMemo.at < JP_MS && jpMemo.p) return jpMemo.p;
+  const p = kv(['HMGET', 'jp', 'wins', 'lastId', 'lastName', 'lastWin', 'lastAt', 'lastGame']).catch(() => { jpMemo = { at: 0, p: null }; return null; });
+  jpMemo = { at: Date.now(), p }; return p;
+};
 async function gameAct(req, me) {
   let a = ''; try { a = (await req.clone().json()).a; } catch (e) {}
   if (!GAME_ACTS.has(a)) return act(req, me);
-  const wins = [], punches = [], jpRead = kv(['HMGET', 'jp', 'wins', 'lastId', 'lastName', 'lastWin', 'lastAt', 'lastGame']).catch(() => null);
+  const wins = [], punches = [], jpRead = jpLast();
   const res = await punchSink.run(punches, () => jpSink.run(wins, () => act(req, me)));
   const h = ((await jpRead) || [])[0], mine = wins.find(w => w.id === me.id);
   if (res.status !== 200) return res;
@@ -198,6 +212,7 @@ async function gameAct(req, me) {
   const w = wins[wins.length - 1];
   body.jp = w ? { wins: (h ? +h[0] || 0 : 0) + 1, last: { id: w.id, name: w.name, win: w.win, at: Date.now(), game: w.game } }
     : { wins: +h[0] || 0, last: h[1] ? { id: h[1], name: h[2], win: +h[3], at: +h[4], game: h[5] } : null };
+  if (wins.length) jpMemo = { at: 0, p: null };   // this hand paid a jackpot: the next request reads the new last hit
   if (mine) {
     body.jackpot = { win: mine.win, game: mine.game };
     // the hand's own balance may have been read before the pot paid: send the real one (rare, so one extra read is fine)

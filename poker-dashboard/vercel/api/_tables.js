@@ -11,7 +11,7 @@
 //     minute), Rug Pulled ixrug (lose a whole ride), Bull Run ixbull (backing $STUDY in a week it ends up 10%+, Monday cron tablesWeek).
 // Redis: ix:on hash '<player id>|<key>' -> ride JSON { a amount, f 1 = fade, e log price in, q quarter, s start ms, nm name, k key };
 //   rd:held (shared with Back them) counts the amount toward the chip leaders; rd:done:<id> gets finished table rides too (ix: 1);
-//   ix:wk 'quarter|log price' of $STUDY at the last Monday cron (Bull Run); ix:sw the sweep's 25-minute gate.
+//   ix:wk 'quarter|log price' of $STUDY at the last Monday cron (Bull Run); ix:sw (old 25-minute sweep gate, unused since Dec 12 2026: the sweep now goes by the clock).
 import { kv, kvHooks, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds } from './_ride.js';
 

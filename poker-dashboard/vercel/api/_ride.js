@@ -33,7 +33,7 @@
 // RIDE.week (7 days); tp / sl = take profit / stop loss on the ride's net). Quick picks (Discord, lobby, /live, the Board's Quick tab) = no end.
 // Older rides (no v) keep the session + RIDE.hands rules. rd:act = zset player -> when the next of their rides could time out (the sweep).
 // rd:held hash rider -> chips sitting in open v2 rides (count toward the chip leaders). rd:wire = the Board's wire (last 30 ride posts).
-// Tables (index stocks, price-bet rides) live in _tables.js; the sweep runs sweepTables ~every 25 minutes (ix:sw), every 5 while a session table ride is open, and the quarter close closeTables.
+// Tables (index stocks, price-bet rides) live in _tables.js; the sweep runs sweepTables ~every 25 minutes (by the clock), every 5 while a session table ride is open, and the quarter close closeTables.
 // Quarter close: the first sweep after a new quarter's first 4 PM reset (sk:q) settles every ride quietly (why 'q') and posts a recap
 // (stock of the quarter, rough quarter, top backer / fader from sk:qw:<q> / sk:qf:<q>, most backed from sk:qb:<q>).
 // Cost: feedCmds adds one HGETALL rd:on:<player> to every ridden-game hand (the only per-hand cost); everything else runs only
@@ -222,11 +222,18 @@ export async function stopRide(me, pid) {
 
 /** The 5-minute scheduler: ends rides whose player stopped playing (RIDE.idle for session rides, RIDE.week for no-end ones), and runs the
  *  quarter close once a new quarter starts. One pipeline (2 commands) when nothing is waiting. */
+// Dec 12 2026 (halves this check's Redis commands): sk:q is read only until this instance has seen it match the current quarter, and the
+// table sweep runs in every fifth 5-minute slot by the clock (~every 25 minutes) instead of a SET NX lock each time.
+let qSeen = '';
 export async function sweepRides(now = Date.now()) {
-  const [due, cur, tbl, ses] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['GET', 'sk:q'], ['SET', 'ix:sw', '1', 'NX', 'EX', 1500], ['HGET', 'ix:trg', 'ses']);
-  const q = quarterOf(now);
-  if (!cur) await kv(['SET', 'sk:q', q]);
-  else if (cur !== q) { const [got] = await kv(['SET', 'sk:qlock:' + q, '1', 'NX', 'EX', 3600]); if (got) return closeQuarter(cur, q); }
+  const q = quarterOf(now), askQ = qSeen !== q;
+  const [due, ses, cur] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['HGET', 'ix:trg', 'ses'], ...(askQ ? [['GET', 'sk:q']] : []));
+  const tbl = Math.floor(now / 300e3) % 5 === 0;
+  if (askQ) {
+    if (!cur) await kv(['SET', 'sk:q', q]);
+    else if (cur !== q) { const [got] = await kv(['SET', 'sk:qlock:' + q, '1', 'NX', 'EX', 3600]); if (got) return closeQuarter(cur, q); }
+    else qSeen = q;
+  }
   if (tbl || +ses) await sweepTables(now).catch(e => console.error('table sweep', e));   // Tables (_tables.js): ~every 25 minutes
   let ended = 0;
   for (const pid of due || []) {

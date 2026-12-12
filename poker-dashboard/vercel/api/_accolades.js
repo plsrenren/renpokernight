@@ -169,13 +169,22 @@ const post = async text => { try { return await postCasino({ content: text, allo
 
 /** ms between after-answer title checks (see checkAccolades) */
 export const GATE_MS = 60e3;
+let gateShut = 0, initSeen = false;
 /** Checks players for new accolades, keeps them and posts the note. all = everyone with chips (the cron). ids = { sheet name: Discord id }
  *  (only used to match an older lottery draw that has no id stored). Returns a short report. */
 export async function checkAccolades({ all = false, ids = null, now = Date.now(), quiet = false } = {}) {
   // after-answer checks run at most once a minute across the whole site (Dec 3 2026, saves Redis commands: was every request).
   // Players stay in ac:dirty until then, so nothing is missed; a new title's note can just arrive up to a minute later.
-  if (!all) { const [open] = await kv(['SET', 'ac:gate', String(now), 'NX', 'PX', GATE_MS]); if (!open) return { checked: 0, gated: true }; }
-  const [init, setInit, popped] = await kv(['SET', 'ac:init', String(now), 'NX'], ['SET', 'ac:cinit:' + CASINO_SET, String(now), 'NX'], ...(all ? [] : [['SPOP', 'ac:dirty', 100]]));
+  // Dec 12 2026: this instance remembers when the gate was last seen shut, so most requests skip the SET (one Redis command each)
+  if (!all) {
+    if (now < gateShut) return { checked: 0, gated: true };
+    const [open] = await kv(['SET', 'ac:gate', String(now), 'NX', 'PX', GATE_MS]);
+    gateShut = now + (open ? GATE_MS : GATE_MS / 2);
+    if (!open) return { checked: 0, gated: true };
+  }
+  // ac:init / ac:cinit:<set> only matter the first time; once this instance saw them already set, it stops asking (2 commands a check)
+  const [init, setInit, popped] = await kv(initSeen ? null : ['SET', 'ac:init', String(now), 'NX'], initSeen ? null : ['SET', 'ac:cinit:' + CASINO_SET, String(now), 'NX'], ...(all ? [] : [['SPOP', 'ac:dirty', 100]]));
+  initSeen = true;
   const launch = !!init || !!setInit;   // first run ever, or the first run with a new set of accolades: everyone, quietly
   let uids;
   if (launch || all) {
