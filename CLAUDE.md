@@ -49,7 +49,7 @@ poker-dashboard/
                        (vercel.json rewrite into img.js fn=trophy, _trophycard.js + trophyCardTree in _late.js) = the PUBLIC view only (no net/bets/stakes amount);
                        traitsOf() in _trophy.js = the page's traits() wording, keep both in step. Needs ?setup=1.
     board.html         The Board (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/1fgkRzQx75seJ6MPrS1bZ6): every casino player as a stock (100.00 each
-                       quarter, STOCK in _blackjack.js: one EVAL a $5+ ridden-game hand, fair price = game edge added back; keys sk:lp:<q> sk:o:<day> sk:t sk:h:<q>:<id>),
+                       quarter, STOCK in _blackjack.js: one EVAL a $5+ ridden-game hand, fair price = game edge added back + STOCK.skew 0.005 a hand so good play creeps up (Dec 13 2026, Renato; tables have no skew); keys sk:lp:<q> sk:o:<day> sk:t sk:h:<q>:<id>),
                        Layout A "fill the gaps" (Dec 13 2026, Renato's pick, mockup https://claude.ai/artifact/2mddkEXVPvRUaLCVJPoCbM): banners beside the title, 3 columns that end together
                        (list + wire | chart 380px + one Movers card | ticket + rides; last card of each column stretches; chart never resizes), phones: chart, ticket, rides, list, movers, wire.
                        charts, movers, wire (rd:wire), Quick/Advanced Back-Fade ticket ($5-500, 5-50% a hand, no end/session/10/20/40, TP/SL; Quick = no end,

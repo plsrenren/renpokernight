@@ -333,12 +333,13 @@ function rideCmd(me, game, ride) {
 // first hand (today's change); sk:t hash id -> last hand ms (the Board lists players with a hand in the last 30 days);
 // sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
-export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999,
+// skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
+export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999, skew: 0.005,
   edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, tie: 0.531 } };
 /** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
-export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0)));
+export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0) + STOCK.skew));
 const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) if ARGV[7]~='0' then redis.call('HSETNX',KEYS[2],ARGV[1],tostring(tonumber(lp)-tonumber(ARGV[2]))) end "
   + "local nw=redis.call('HSET',KEYS[3],ARGV[1],ARGV[3]) redis.call('LPUSH',KEYS[4],ARGV[3]..'|'..lp..'|'..ARGV[4]) "
   + "if ARGV[5]=='1' then redis.call('LTRIM',KEYS[4],0," + 2999 + ") redis.call('EXPIRE',KEYS[2],172800) redis.call('EXPIRE',KEYS[4],10368000) end "
