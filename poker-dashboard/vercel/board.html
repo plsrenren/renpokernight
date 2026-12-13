@@ -28,8 +28,15 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .tape .in{display:inline-block;animation:tape 60s linear infinite;font-family:var(--mono);font-size:13px}
 .tape span{margin:0 18px;cursor:pointer}.tape b{color:var(--tx);font-weight:600;margin-right:6px}
 @keyframes tape{to{transform:translateX(-50%)}}
-.grid{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;gap:14px;align-items:start;margin-top:14px}
-@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
+.grid{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;gap:14px;align-items:stretch;margin-top:14px}
+/* Layout A "fill the gaps" (Renato's pick, Dec 13 2026, mockup https://claude.ai/artifact/2mddkEXVPvRUaLCVJPoCbM): every column ends on the same line.
+   Left = list + wire, middle = chart + movers, right = ticket + rides; the last card of each column stretches. The chart keeps one height
+   (380px) so switching Quick/Advanced never resizes it. Phones: chart, ticket, rides, list, movers, wire. */
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}.col>.card{margin:0}.col>.card:last-child{flex:1}
+@media(min-width:1101px){.mainc .chart svg{height:380px}}
+@media(max-width:1100px){.grid{display:flex;flex-direction:column}.col{display:contents}.mainc{order:1}#trade{order:2}#posCard{order:3}.lst{order:4}.mvc{order:5}.wire{order:6}.col>.card:last-child{flex:none}}
+.hdr{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}.hdr .ttl{flex:1;min-width:260px}.hdr .sub{margin-bottom:0}
+.hdr .bn{display:flex;flex-direction:column;gap:6px;width:min(620px,100%)}.hdr .bn .qc{margin:0;padding:7px 12px}.hdr .bn .qc .cd{font-size:16px}.hdr .bn .qc p{font-size:12.5px}.hdr .dx{display:none}
 /* market list */
 .mh{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);letter-spacing:.06em;padding:0 6px 6px;border-bottom:1px solid var(--line)}
 .mk{display:grid;grid-template-columns:30px minmax(0,1fr) 52px 66px;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -60,7 +67,7 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .stats div{background:var(--card2);padding:8px 10px}.stats small{display:block;font-size:10px;color:var(--mu);letter-spacing:.08em}
 .stats b{font-family:var(--mono);font-size:14px;font-weight:600;white-space:nowrap}
-@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.ph{flex-wrap:wrap}.ph>div:last-child{margin-left:70px!important;text-align:left!important}}
 .hands{display:flex;gap:3px;flex-wrap:wrap;margin-top:10px;min-height:17px;align-items:center}
 @media(max-width:640px){.hands{min-height:31px;align-content:flex-start}}
 .hands i{width:14px;height:14px;display:block}
@@ -82,10 +89,10 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .feed div{font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--line);line-height:1.4}
 .feed small{color:var(--mu);font-family:var(--mono);font-size:10px;margin-left:4px}
 /* movers */
-.mv{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
-@media(max-width:900px){.mv{grid-template-columns:1fr}}
-.mv .r{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
-.mv .r b{font-family:var(--mono);margin-left:auto;font-weight:600}
+.mvc .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.mvc h3{font:400 15px var(--title);letter-spacing:.1em;color:var(--mu);margin:0 0 2px}
+@media(max-width:640px){.mvc .three{grid-template-columns:1fr}}
+.mvc .r{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;min-width:0}.mvc .r>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mvc .r .mu{display:none}
+.mvc .r b{font-family:var(--mono);margin-left:auto;font-weight:600;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 16px;font-size:13px;display:none;z-index:9}
 .howto{margin-top:14px;font-size:13px;color:var(--mu);line-height:1.55}
 .howto b{color:var(--tx)}.howto summary{cursor:pointer;color:var(--tx);font-weight:600}.howto ul{margin:8px 0 0;padding-left:18px}.howto li{margin:3px 0}
@@ -128,7 +135,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 
 .qc{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-left:3px solid var(--gold);padding:10px 14px}
 .qc .cd{font:600 20px var(--mono);color:var(--gold)}.qc p{margin:0;color:var(--mu);font-size:13px;flex:1;min-width:240px;line-height:1.45}
-.dv{margin-top:-6px;border-left-color:var(--up)}.dv .cd{font-size:16px}.dv p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv b[data-p]{cursor:pointer;color:var(--tx)}
+.dv{border-left-color:var(--up)}.dv .cd{font-size:16px}.dv p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv b[data-p]{cursor:pointer;color:var(--tx)}
 @media(max-width:640px){.dv .dx{display:none}.dv p{white-space:normal;min-height:38px}}
 .qc button{font:400 16px var(--title);letter-spacing:.08em;padding:7px 14px 5px;background:none;border:1px solid var(--gold);color:var(--gold);cursor:pointer}
 .ov{position:fixed;inset:0;background:rgba(10,8,25,.78);display:grid;place-items:center;padding:16px;z-index:20}
@@ -151,13 +158,16 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <body>
 <div class="wrap">
 <div class="tape" id="tape"></div>
-<h1 class="pg-h1">The Board</h1>
-<p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p>
-<div class="card qc" id="qc"></div>
-<div class="card qc dv" id="dv"></div>
+<div class="hdr"><div class="ttl"><h1 class="pg-h1">The Board</h1>
+<p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p></div>
+<div class="bn"><div class="card qc" id="qc"></div><div class="card qc dv" id="dv"></div></div></div>
 <div class="grid">
-  <div class="card" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
-  <div class="card">
+ <div class="col">
+  <div class="card lst" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
+  <div class="card wire"><h2>On the wire</h2><div class="feed" id="feed"></div></div>
+ </div>
+ <div class="col mid">
+  <div class="card mainc">
     <div class="ph" id="head"></div>
     <div class="ctl">
       <div class="seg" id="range"><button data-r="d" class="on">TODAY</button><button data-r="w">WEEK</button><button data-r="q">QUARTER</button></div>
@@ -169,16 +179,12 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
     <div style="margin-top:12px;font-size:11px;color:var(--mu);letter-spacing:.08em">LAST 30 HANDS</div>
     <div class="hands" id="hands"></div><div id="vsb"></div>
   </div>
-  <div>
-    <div class="card" id="trade"></div>
-    <div class="card" style="margin-top:14px" id="posCard"></div>
-    <div class="card" style="margin-top:14px"><h2>On the wire</h2><div class="feed" id="feed"></div></div>
-  </div>
-</div>
-<div class="mv">
-  <div class="card"><h2>Top movers today</h2><div id="mvUp"></div></div>
-  <div class="card"><h2>Biggest drops today</h2><div id="mvDn"></div></div>
-  <div class="card"><h2>Most backed</h2><div id="mvBk"></div></div>
+  <div class="card mvc"><h2>Movers today</h2><div class="three"><div><h3>Up</h3><div id="mvUp"></div></div><div><h3>Down</h3><div id="mvDn"></div></div><div><h3>Most backed</h3><div id="mvBk"></div></div></div></div>
+ </div>
+ <div class="col">
+  <div class="card" id="trade"></div>
+  <div class="card" id="posCard"></div>
+ </div>
 </div>
 <details class="howto card"><summary>How it works</summary><ul>
 <li>Every player starts the quarter at 100.00. Each $5+ hand moves it: a win about +0.6%, a loss -0.6%, doubles and blackjacks more, a jackpot +2.4%. Bet size and side bets don't matter.</li>
@@ -325,7 +331,7 @@ let geo = null;
 function chart() {
   const svg = $('svg'), p = cur();
   if (!p) { svg.innerHTML = ''; $('cap').textContent = ''; return; }
-  const S = series(p), W = svg.clientWidth || 700, H = 300, pl = 8, pr = 52, pt = 14, pb = 24; $('cap').textContent = S.lab;
+  const S = series(p), W = svg.clientWidth || 700, H = svg.clientHeight || 300, pl = 8, pr = 52, pt = 14, pb = 24; $('cap').textContent = S.lab;
   let vals = []; const o = range === 'd' ? (dayStart() <= qStart(D.q) ? 100 : openToday(p)) : openOf(p, S.since);
   if (kind === 'candle' && !S.c) S.c = bucketToday(p);
   if (kind === 'candle') S.c.forEach(c => vals.push(c.hi, c.lo)); else { vals = S.pts.map(h => h.px); vals.push(o); }
@@ -563,7 +569,7 @@ document.addEventListener('click', async e => {
     if (j.err) toast(j.err); else { toast(`${f ? 'Fading' : 'Backing'} ${p.tk} at ${j.at}${j.lev && j.lev !== 5 ? ` (${j.lev}x)` : ''}.`); ptab = 'open'; }
     D.at = 0; return load();
   }
-  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view2', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mv,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
+  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view2', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mvc,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
   if (t.dataset.r) { range = t.dataset.r; document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.k) { kind = t.dataset.k; document.querySelectorAll('#kind button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.s) { side = t.dataset.s; trade(); return; }
