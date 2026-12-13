@@ -20,7 +20,7 @@ import { say, bookCmds } from './_ride.js';
 // take profit / stop loss on the ride's net. Those close on the hand that crosses them: _tables.js keeps ix:trg '<key>' = 'lo|hi|f' (the nearest
 // closing log prices of all rides on that table, f = 1 when one counts hands) and ix:trg 'ses' = 1 while a session ride is open; INDEX_LUA reads it
 // each hand (one HMGET) and kv() calls checkTables through kvHooks.onIndex when one is crossed.
-export const TABLE = { lev: 5, levs: [2, 5, 10], durs: ['gtc', 's', 10, 20, 40], idle: 10 * 60e3, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], fund: 7 * 86400e3, paper: 60e3, diamond: 0.5, bull: 0.10,
+export const TABLE = { lev: 5, levs: [2, 5, 10, 20], durs: ['gtc', 's', 10, 20, 40], idle: 10 * 60e3, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], fund: 7 * 86400e3, paper: 60e3, diamond: 0.5, bull: 0.10,
   keys: Object.keys(INDEX.names), titles: { team: 250, house: 250 } };
 const r2 = n => Math.round(n * 100) / 100;
 const clean = s => String(s || 'Someone').replace(/[*_~`|]/g, '');
@@ -64,7 +64,7 @@ const LINES = {
 const fill = (t, v) => t.replaceAll('{R}', `**${clean(v.r)}**`).replaceAll('{T}', `**${v.t}**`).replaceAll('{A}', v.a || '').replaceAll('{P}', v.p || '').replaceAll('{I}', v.i || '');
 
 /** Opens a table ride: me = { id, name }, k = all|bj|fb|mad|uth|bac, amt $5-$500, fade = bet on the house,
- *  opt (Advanced) = { lev 2|5|10, dur 'gtc'|'s'|10|20|40, tp, sl }; left out = Quick (5x, no end). { ok, k, t, at } or { err }. */
+ *  opt (Advanced) = { lev 2|5|10|20, dur 'gtc'|'s'|10|20|40, tp, sl }; left out = Quick (5x, no end). { ok, k, t, at } or { err }. */
 export async function startTable(me, k, amt, fade = false, opt = {}) {
   if (!TABLE.keys.includes(k)) return { err: 'Pick a table.' };
   amt = r2(+amt);

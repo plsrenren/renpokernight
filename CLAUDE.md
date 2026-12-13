@@ -59,7 +59,7 @@ poker-dashboard/
                        (1 + 5 x price move, fade inverted), wins pay 95%, worth $0 = rugged (sweep ~every 25 min via ix:sw), quarter close settles them; ix:on hash '<id>|<key>'.
                        Titles Index Fund, Team Player, The House Always Wins, Diamond Hands, Paper Hands, Rug Pulled, Bull Run (Monday cron tablesWeek, ix:wk). TABLES|PLAYERS
                        toggle on the page (PLAYERS first + default, localStorage bd:view2); POST /api/casino {a:'ix-ride'|'ix-stop'}; Discord /board market shows $STUDY.
-                       Same Quick/Advanced ticket as players (Renato): Advanced = amount, MOVES 2x/5x/10x (in place of per hand), no end/session/10/20/40 table hands,
+                       Same Quick/Advanced ticket as players (Renato): Advanced = amount, MOVES 2x/5x/10x/20x (in place of per hand; 20x added Dec 13 2026, Renato: pink button, wipe-out price in the summary + on open rides, warning line; wipe-outs ride the existing ix:trg bounds, no extra Redis), no end/session/10/20/40 table hands,
                        TP/SL; those close on the crossing hand via ix:trg (INDEX_LUA HMGETs it, kvHooks.onIndex -> checkTables). Table symbols = the lobby's game rows (VS ♠ ♦ 2× ♣ ♥).
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
                        Discord tables (Dec 11 2026, mockup C + D): /board table:<all|bj|fb|mad|uth|bac> = one table (tableCard in _board.js) + 'Back / Fade $X' button -> private picker (tableButton in _tables.js,
