@@ -25,7 +25,7 @@ const SITE = 'https://www.thepoker.study';
 import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
 import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
-import { oddsFor, luckReads, playedSince, snapCmd, diceFor, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
+import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
 export const MAX_BET = 2000;
 /** Most hands one deal can be split into (both games). */
 export const MAX_HANDS = 6;
@@ -476,7 +476,7 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const wk = weekKey(now), prevWk = weekKey(now - 7 * DAY);
   // payroll trouble needs the balance before the claim (one more read in the same trip)
   // lk:h = hidden luck from the daily dividend (_dividend.js), never shown anywhere; used up by this claim like the one-shots
-  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, balNow, divLuck, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
+  const [last, got, bfRaw, rsRaw, oneShot, snap, volNow, volPrev, netNow, netPrev, balNow, divLuck, ids] = await kv(['HGET', 'bj:last', me.id], ['SET', 'bj:dlock:' + me.id, '1', 'NX', 'PX', 3000], ...buffReads(me.id),
     ...luckReads(me.id, wk, prevWk), ['HGET', 'bj:bal', me.id], ['HGET', 'lk:h', me.id], ...(names ? [['HGETALL', 'bj:name']] : []));
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
@@ -486,7 +486,9 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   if (!got) return { wait: 0, busy: true };
   // luck = buffs + one-shots (shown) + hidden dice from bets since the last claim (never shown or mentioned to players)
   const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
-  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0) + (+divLuck || 0), L = Math.max(LUCK_MIN, luck + hidden);
+  // bad day luck: down $100+ at the house games since the last claim = +1..+5, hidden too
+  const rough = badDayLuck(netSince(snap, netNow, netPrev, wk, prevWk));
+  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0) + (+divLuck || 0) + rough, L = Math.max(LUCK_MIN, luck + hidden);
   const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope(L);
   const base = env.amt * (weekly ? 2 : 1), trouble = rollTrouble(+balNow || 0, env, weekly ? 2 : 1, L);
   // trouble takes a share of today's envelope (never the back pay) and, for the IRS, back taxes off the balance; all of it goes into the jackpot pot
@@ -494,7 +496,7 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const amt = Math.round((today + bankAmt) * 100) / 100, move = Math.round((amt - (trouble ? trouble.tax : 0)) * 100) / 100;
   const [bal] = await kv(['HINCRBYFLOAT', 'bj:bal', me.id, move], ['HSET', 'bj:last', me.id, now], nameCmd(me), ...feedCmds(me, 'daily', amt),
     ...(lost > 0 ? [['HINCRBYFLOAT', 'jp', 'pot', lost]] : []),
-    ...(oneShot ? [['HDEL', 'lk', me.id]] : []), ...(divLuck ? [['HDEL', 'lk:h', me.id]] : []), snapCmd(me.id, wk, volNow),
+    ...(oneShot ? [['HDEL', 'lk', me.id]] : []), ...(divLuck ? [['HDEL', 'lk:h', me.id]] : []), snapCmd(me.id, wk, volNow, netNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
     ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
   return { amt, today, base, env, trouble, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
