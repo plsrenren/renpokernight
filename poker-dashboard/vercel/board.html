@@ -146,6 +146,9 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .ava.ic{background:var(--card2);color:var(--c);border-left:3px solid var(--c)}
 .vs{margin-top:12px;font-size:12px;color:var(--mu)}.vs .bar{display:flex;height:10px;margin:6px 0 4px}.vs .bar i{display:block;height:100%}.vs b{color:var(--tx)}
 .tv{font:600 22px var(--mono);margin:6px 0 2px}
+/* 20x (Renato, Dec 13 2026): pink button, wipe-out price + a short warning (its spot is kept at every multiplier so the ticket doesn't grow) */
+.sg button[data-lev="20"]{color:var(--pink)}.sg button[data-lev="20"].on{color:var(--pink);box-shadow:inset 0 -2px 0 var(--pink)}
+.rk{background:rgba(224,80,127,.12);border:1px solid var(--pink);color:#ffd2de;padding:7px 9px;font-size:12px;line-height:1.4;margin-top:8px}
 </style>
 </head>
 <body>
@@ -184,7 +187,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <li>Every player starts the quarter at 100.00. Each $5+ hand moves it: a win about +0.6%, a loss -0.6%, doubles and blackjacks more, a jackpot +2.4%. Bet size and side bets don't matter.</li>
 <li>Back or fade with $5-$500. A slice rides on each of their hands until you close it, or 7 days with no play.</li>
 <li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
-<li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in. Fade = bet on the house. Wins pay 95%.</li></ul></details>
+<li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -474,7 +477,7 @@ function advHtml(p) {
   <div class="sg">${[['gtc', 'NO END'], ['s', 'SESSION'], ['10', '10'], ['20', '20'], ['40', '40']].map(([v, l]) => `<button data-dur="${v}" class="${ord.dur === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="two"><div><div class="fl"><span>TAKE PROFIT</span></div><div class="sm"><span>+$</span><input id="oTp" inputmode="decimal" placeholder="none" value="${esc(ord.tp)}"></div></div>
   <div><div class="fl"><span>STOP LOSS</span></div><div class="sm"><span>-$</span><input id="oSl" inputmode="decimal" placeholder="none" value="${esc(ord.sl)}"></div></div></div>
-  <div class="sum" id="oSum">${sm.html}</div><div class="err2" id="oErr">${sm.err}</div>
+  <div class="sum" id="oSum">${sm.html}</div>${ix ? `<div class="rk"${ord.lev >= 20 ? '' : ' style="visibility:hidden" aria-hidden="true"'}>High risk: every 1% move is 20% of your ride. About 1 in 3 rides gets wiped out within 1,000 table hands.</div>` : ''}<div class="err2" id="oErr">${sm.err}</div>
   <button class="go${f ? ' f' : ''}" id="oGo"${busy || sm.err ? ' disabled' : ''}>${(f ? 'FADE ' : 'BACK ') + esc(nm.toUpperCase())}</button>`;
 }
 const perOf = a => Math.max(.5, Math.round(a * ord.per) / 100);
@@ -483,7 +486,7 @@ function sumOf(p) {
   const ends = ord.dur === 'gtc' ? 'when you close it' : ord.dur === 's' ? 'after 10 quiet min' : `after ${ord.dur} ${ix ? 'table ' : ''}hands`;
   const tp = +ord.tp || 0, sl = +ord.sl || 0;
   const err = a < D.ride.lo ? `Minimum is ${money(D.ride.lo)}.` : a > D.ride.hi ? `Maximum is ${money(D.ride.hi)} per ride.` : a > bal ? `You only have ${money(bal)}.` : !ix && R().rides.length >= D.ride.max ? `You can hold ${D.ride.max} rides at once.` : (ord.tp !== '' && !(tp > 0)) || (ord.sl !== '' && !(sl > 0)) ? 'TP and SL need a dollar amount.' : '';
-  return { err, per: ix ? `${p.tk} ${f ? '-' : '+'}1% = +${money(a * ord.lev / 100)}` : money(per) + ' a hand', html: `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(ix ? p.tk : p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>${ix ? 'Moves' : 'Per hand'}</span><b>${ix ? ord.lev + 'x the price' : money(per)}</b></div><div><span>Ends</span><b>${ends}</b></div>
+  return { err, per: ix ? `${p.tk} ${f ? '-' : '+'}1% = +${money(a * ord.lev / 100)}` : money(per) + ' a hand', html: `<div><span>${f ? 'Fading' : 'Backing'}</span><b>${esc(ix ? p.tk : p.n)}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>${ix ? 'Moves' : 'Per hand'}</span><b>${ix ? ord.lev + 'x the price' : money(per)}</b></div>${ix ? `<div><span>Rugged if ${esc(p.tk)} ${f ? 'rises' : 'drops'} ${+(100 / ord.lev).toFixed(1)}%</span><b class="dn">${fmt(last(p) * (1 + (f ? 1 : -1) / ord.lev))}</b></div>` : ''}<div><span>Ends</span><b>${ends}</b></div>
   <div><span>Auto-stop</span><b>${tp ? `<span class="up">+${money(tp)}</span>` : ''}${tp && sl ? ' / ' : ''}${sl ? `<span class="dn">-${money(sl)}</span>` : ''}${tp || sl ? '' : 'none'}</b></div>
   <div><span>${ix || f ? 'Wins pay' : `${esc(p.n)} gets`}</span><b>${ix || f ? fee + '%' : '5% of your wins'}</b></div>` };
 }
@@ -502,7 +505,7 @@ function posCard() {
   const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Your rides${held ? `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">in rides <b style="color:var(--tx)">${money(held)}</b></span>` : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
   const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
-    <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
+    <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
   body = tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
     <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
