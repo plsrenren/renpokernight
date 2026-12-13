@@ -10,6 +10,8 @@
 //   The bets come from rb:vol (already counted per hand by feedCmds), snapshotted per player at each claim in `lk:v`
 //   (id -> "week|vol"), so hands cost no extra Redis commands. Dice steps (~$100/250/500/1k/2k/3.5k bet since the last claim) move
 //   ±25% per player per day, and a few $5+ hands find a bonus die, so nobody can work out the numbers.
+//   Bad day luck (Dec 13 2026): down $100+ at the house games since the last claim adds +1..+5 (badDayLuck; net from rb:wk,
+//   snapshotted next to the bets in lk:v as "week|vol|net").
 // No cap (Renato, Dec 9 2026); the floor is LUCK_MIN. Envelope odds by luck: oddsFor(). /beg reads luck only up to BEG_LUCK_MAX.
 import { createHash, randomInt } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
@@ -77,8 +79,9 @@ export function diceFor(played, id, day) {
   return Math.min(6, n);
 }
 export const rollDice = n => Array.from({ length: n }, () => 1 + randomInt(0, 6));
-/** Reads for the claim: [lk one-shots, lk:v snapshot, this week's bets, last week's bets]. */
-export const luckReads = (id, wk, prevWk) => [['HGET', 'lk', id], ['HGET', 'lk:v', id], ['HGET', 'rb:vol:' + wk, id], ['HGET', 'rb:vol:' + prevWk, id]];
+/** Reads for the claim: [lk one-shots, lk:v snapshot, this week's bets, last week's bets, this week's net, last week's net]. */
+export const luckReads = (id, wk, prevWk) => [['HGET', 'lk', id], ['HGET', 'lk:v', id], ['HGET', 'rb:vol:' + wk, id], ['HGET', 'rb:vol:' + prevWk, id],
+  ['HGET', 'rb:wk:' + wk, id], ['HGET', 'rb:wk:' + prevWk, id]];
 /** Dollars bet since the last claim, from luckReads' answers (no snapshot yet = 0: counting starts at the first claim). */
 export function playedSince(snap, cur, prev, wk, prevWk) {
   const [w, v] = String(snap || '').split('|');
@@ -87,7 +90,20 @@ export function playedSince(snap, cur, prev, wk, prevWk) {
   if (w === prevWk) return Math.max(0, (+prev || 0) - (+v || 0)) + (+cur || 0);
   return +cur || 0;
 }
-export const snapCmd = (id, wk, cur) => ['HSET', 'lk:v', id, `${wk}|${+cur || 0}`];
+/** Net at the house games since the last claim (rb:wk, the same numbers rakeback pays from). Old snapshots without a net = 0
+ *  (counting starts at the next claim). Negative = a down day. */
+export function netSince(snap, cur, prev, wk, prevWk) {
+  const [w, , n] = String(snap || '').split('|');
+  if (!w || n === undefined || n === '') return 0;
+  if (w === wk) return (+cur || 0) - (+n || 0);
+  if (w === prevWk) return (+prev || 0) - (+n || 0) + (+cur || 0);
+  return +cur || 0;
+}
+/** Bad day luck (Renato, Dec 13 2026: "bad day luck increase on next envelope"), HIDDEN like the dice: down $100/250/500/1k/2k+
+ *  at the house games since the last claim = +1..+5 on the next envelope. ~$4 an envelope per point, so losing on purpose never pays. */
+export const BAD_DAY = [100, 250, 500, 1000, 2000];
+export const badDayLuck = net => BAD_DAY.filter(x => -net >= x).length;
+export const snapCmd = (id, wk, cur, net) => ['HSET', 'lk:v', id, `${wk}|${+cur || 0}|${Math.round((+net || 0) * 100) / 100}`];
 /** The luck players see for a claim: buffs + one-shots. list = activeBuffs() answer. */
 export const shownLuck = (list, oneShot) => Math.max(LUCK_MIN, ((list && list.luck) || 0) + (+oneShot || 0));
 
