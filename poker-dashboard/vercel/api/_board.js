@@ -3,6 +3,7 @@
 // GET /api/board (vercel.json rewrite into discord.js?web=board, routed by _casino.js):
 //   ?since=<at of your last answer>  the list + wire + your rides, plus recent hands only for players who played since then
 //   &p=<id>                          that player's whole quarter (up to 3,000 hands) for the Week / Quarter charts
+// Open trades are public (Renato, Dec 14 2026): every ride in players[].b/f and ix.on carries { id, n rider, a amount, s start, net now, h hands | lev }.
 // Tables (_tables.js): the same answer carries ix = { lp, c (daily closes), h (index hands newer than ?since), on (money on each table) }
 // and your table rides; the index history is kept in memory per warm instance and topped up with a short LRANGE (IX_TOP) after the first read.
 // Cost: one pipeline of 10 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
@@ -39,7 +40,7 @@ async function base(now) {
   pids.forEach((pid, k) => {
     const r = riders[pid] = { b: [], f: [] };
     const h = pairs(on[k]);
-    for (const [rid, raw] of Object.entries(h)) { try { const x = JSON.parse(raw); (x.d ? r.f : r.b).push({ id: rid, n: clean(x.nm), a: +x.a || 0 }); } catch (e) {} }
+    for (const [rid, raw] of Object.entries(h)) { try { const x = JSON.parse(raw); (x.d ? r.f : r.b).push({ id: rid, n: clean(x.nm), a: +x.a || 0, s: +x.s || 0, h: +x.n || 0, fr: x.f ? 1 : 0, net: Math.round(((+x.l || 0) - (+x.a || 0)) * 100) / 100 }); } catch (e) {} }
   });
   const players = Object.keys(T).map(id => {
     const lp = +LP[id] || 0, o = O[id] !== undefined ? +O[id] : lp, r = riders[id] || { b: [], f: [] };
@@ -47,7 +48,7 @@ async function base(now) {
   });
   const feed = (wire || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
   let dv = null; try { dv = dvRaw ? JSON.parse(dvRaw) : null; } catch (e) {}
-  cache = { at: now, q, day, players, dv, wire: feed, rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn), h: ixH.list } };
+  cache = { at: now, q, day, players, dv, wire: feed, rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn, num(ixLp)), h: ixH.list } };
   return cache;
 }
 

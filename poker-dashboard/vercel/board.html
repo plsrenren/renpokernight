@@ -127,7 +127,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .pt{display:flex;gap:4px;margin-bottom:8px}.pt button{font:400 15px var(--title);letter-spacing:.08em;padding:5px 10px 3px;background:var(--card2);border:0;color:var(--mu);cursor:pointer}
 .pt button.on{background:var(--gold);color:#15132a}
 .pos{border-bottom:1px solid var(--line);padding:8px 0;font-size:12px}
-.pos .t{display:flex;align-items:center;gap:8px}.pos .t b{font-size:13px}.pos .t .v{margin-left:auto;font-family:var(--mono);font-weight:600;font-size:14px}
+.pos .t{display:flex;align-items:center;gap:8px}.pos .ow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pos .t b{font-size:13px}.pos .t .v{margin-left:auto;font-family:var(--mono);font-weight:600;font-size:14px}
 .pos .m{color:var(--mu);font-family:var(--mono);font-size:11px;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .pos .m button{font:400 13px var(--title);letter-spacing:.08em;background:none;border:1px solid var(--line);color:var(--tx);padding:3px 8px 1px;cursor:pointer}
 .pg{height:4px;background:#2a2650;margin-top:5px}.pg i{display:block;height:100%;background:var(--gold)}
@@ -505,10 +505,26 @@ function summary() {
 // ---------- your rides ----------
 const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'they skipped 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
+// Everyone's open trades (Renato, Dec 14 2026: "make current trades public"): every back / fade on a player or a table, newest first,
+// from the b / f lists the board already sends (no extra reads). Signed out = this view only.
+function allTrades() {
+  const out = [];
+  for (const p of [...P.values(), ...T.values()]) for (const [list, f] of [[p.b || [], 0], [p.f || [], 1]]) for (const x of list) out.push({ ...x, f, p });
+  return out.sort((a, b) => (b.s || 0) - (a.s || 0) || b.a - a.a);
+}
+function allBody(L) {
+  if (!L.length) return '<p class="note">No open trades right now.</p>';
+  return L.map(x => { const p = x.p, me = D.me && x.id === D.me.id, net = +x.net || 0;
+    return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><span class="ow"><b${me ? ' style="color:var(--gold)"' : ''}>${esc(me ? 'You' : x.n)}</b> <span class="mu">on</span> <b data-p="${esc(p.id)}" style="cursor:pointer">${esc(p.ix ? p.tk : p.n)}</b></span><span class="v ${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${net >= 0 ? '+' : '-'}${money(Math.abs(net))}</span></div>
+    <div class="m"><span>${money(x.a)}${p.ix ? ` · ${x.lev || 5}x` : ` · ${x.h || 0} hand${x.h === 1 ? '' : 's'}`}${x.fr ? ' · 🎟 free' : ''}${x.s ? ` · opened ${ago(x.s)}` : ''}</span></div></div>`; }).join('');
+}
 function posCard() {
-  const el = $('posCard'); if (!D.me) { el.style.display = 'none'; return; } el.style.display = '';
+  const el = $('posCard'); el.style.display = '';
+  const L = allTrades(), onBoard = L.reduce((t, x) => t + x.a, 0);
+  const sumTag = v => `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">${v}</span>`;
+  if (!D.me) { el.innerHTML = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Open trades${onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : ''}</h2><div class="stk pb"><div class="lay">${allBody(L)}</div></div>`; return; }
   const X = R(), open = X.rides, tb = D.tables || [], held = X.held + tb.reduce((t, x) => t + x.a, 0);
-  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Your rides${held ? `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">in rides <b style="color:var(--tx)">${money(held)}</b></span>` : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
+  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">${ptab === 'all' ? 'Open trades' : 'Your rides'}${ptab === 'all' ? (onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : '') : held ? sumTag(`in rides <b style="color:var(--tx)">${money(held)}</b>`) : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="all" class="${ptab === 'all' ? 'on' : ''}">EVERYONE ${L.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
   const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
     <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
@@ -519,8 +535,8 @@ function posCard() {
   const openBody = body;
   body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
     : '<p class="note">Finished rides show here.</p>';
-  const [a, b] = ptab === 'hist' ? [body, openBody] : [openBody, body];
-  el.innerHTML = tabs + `<div class="stk pb"><div class="lay">${a}</div><div class="lay gh" aria-hidden="true" inert>${b}</div></div>`;
+  const layers = { open: openBody, all: allBody(L), hist: body }, on = layers[ptab] ? ptab : 'open';
+  el.innerHTML = tabs + `<div class="stk pb"><div class="lay">${layers[on]}</div>${Object.keys(layers).filter(k => k !== on).map(k => `<div class="lay gh" aria-hidden="true" inert>${layers[k]}</div>`).join('')}</div>`;
 }
 function feed() { $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 5).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Quiet so far.</p>'; }
 function movers() {
