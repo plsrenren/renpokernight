@@ -543,6 +543,7 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .gotw .holes { display: flex; gap: 6px; flex: none; }
 .gotw .hole { width: 30px; height: 30px; border-radius: 50%; position: relative; display: grid; place-items: center; flex: none; padding: 0; overflow: hidden; border: 0; }
 .gotw .hole.empty { border: 2px dashed var(--line); }
+.gotw .hole.empty.last { border-color: var(--gc); color: var(--gc); font: 400 13px/1 var(--title); }
 .gotw .hole.foil { background: conic-gradient(from 30deg, #d9dce3, #8f96a3, #e6e8ee, #9aa1ad, #d9dce3); box-shadow: 0 0 0 2px var(--gc); animation: pkpulse 1.6s ease-in-out infinite; cursor: pointer; }
 .gotw .hole.foil::after { content: "?"; font: 400 17px/1 var(--title); color: #3a3550; }
 .gotw .hole.won { background: #15132a; box-shadow: inset 0 0 0 2px var(--gc); color: var(--gc); font: 400 14px/1 var(--title); letter-spacing: .01em; }
@@ -1364,21 +1365,21 @@ function punchRow(f) {
   const P = f.punch; if (!P) return '';
   const holes = P.holes, open = holes.filter(h => !h.seen).length, won = holes.reduce((s, h) => s + (h.seen ? h.prize : 0), 0);
   const cells = Array.from({ length: P.max }, (_, i) => { const h = holes[i];
-    if (!h) return `<span class="hole empty" title="${P.every} hands in a day"></span>`;
+    if (!h) return i === P.max - 1 && P.big ? `<span class="hole empty last" title="Full card: ${money(P.big)}">${pkAmt(P.big)}</span>` : `<span class="hole empty" title="Day ${i + 1}"></span>`;
     if (!h.seen) return `<button type="button" class="hole foil" data-punch="${i + 1}" aria-label="Scratch punch ${i + 1}"></button>`;
     return `<span class="hole won${h.prize >= 15 ? ' big' : ''}" title="Punch ${i + 1}: ${money(h.prize)}">${pkAmt(h.prize)}</span>`; }).join('');
-  // one punch a day (Dec 14 2026): P.hands = today's $5+ hands, P.today = today's punch is in
-  const left = Math.max(0, P.every - P.hands), wonTxt = won ? ` · <span class="m">${money(won)}</span> won` : '';
+  // one punch a day on a secret random hand 1-25 (Dec 14 2026): P.hands = today's $5+ hands, P.today = today's punch is in
+  const wonTxt = won ? ` · <span class="m">${money(won)}</span> won` : '';
   const txt = open ? `<b>${open === 1 ? 'A punch is' : open + ' punches are'} ready.</b> Tap to scratch.`
     : holes.length >= P.max ? `<b>Card full.</b> <span class="m">${money(won)}</span> won · new card Monday`
     : P.today ? `<b>Today's punch is in.</b>${wonTxt}<br>Next one after the daily reset`
-    : `<b>${left} hand${left === 1 ? '' : 's'}</b> to today's punch${wonTxt}<br>One punch a day · ${money(P.minBet)}+ bets count`;
+    : `<b>Today's punch</b> lands on a random hand in your first ${P.every}${wonTxt}<br>One a day · fill all ${P.max} for ${money(P.big || 0)} · ${money(P.minBet)}+ bets count`;
   return `<div class="punch"><span class="pk">PUNCH</span><div class="holes">${cells}</div><span class="ptx">${txt}</span></div>`;
 }
 // a hand that punched (game answers carry { punch: [{ n, prize }] }, chips already in the balance): add the holes, note it under the table
 function punchTake(list) {
   const P = F() && F().punch; if (!P || !list) return;
-  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.hands = Math.max(P.hands, P.every); P.today = true; }
+  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.today = true; }
   T.punchNote = list[list.length - 1]; K.SND && K.SND.win && K.SND.win();
 }
 document.addEventListener('click', async e => {
