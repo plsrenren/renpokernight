@@ -407,6 +407,16 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .nowc .go { margin-top: auto; font: 400 15px var(--title); letter-spacing: .1em; color: var(--c, var(--vio)); }
 .nowc .meter { height: 6px; background: var(--panel2); } .nowc .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--pink)); transition: width .9s; }
 .nowc.hit { animation: jpflash 1.6s ease-out; }
+/* fresh pot hooks (Dec 14 2026, see JP.early / JP.fresh in api/_jackpot.js): early bird row + fresh round row under the jackpot meter */
+.nowc .meter, .jpb .meter { position: relative; }
+.meter s.ebm { position: absolute; top: -3px; bottom: -3px; width: 3px; background: #6fd6e8; text-decoration: none; }
+.meter s.ebm.off { background: var(--muted); }
+.jpx { display: block; font-size: 12px; line-height: 1.3; color: var(--muted); padding: 6px 8px; background: rgba(111,214,232,.1); border-left: 3px solid #6fd6e8; }
+.jpx > b { display: block; margin-bottom: 3px; font: 400 15px/1 var(--title); letter-spacing: .06em; color: #6fd6e8; }
+.jpx.off { background: rgba(255,255,255,.04); border-color: var(--muted); } .jpx.off > b { color: var(--muted); }
+.jpx.fr { background: rgba(224,80,127,.12); border-color: var(--pink); } .jpx.fr > b { color: var(--pink); }
+.jpx .pips { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: -1px; } .jpx .pips i { width: 8px; height: 8px; background: rgba(255,255,255,.14); } .jpx .pips i.on { background: var(--pink); }
+.jpb .jpx { grid-column: 1 / -1; }
 /* jackpot "just hit" (10 min after a win): gold card with the winner, chips pop when it happens while you watch */
 .nowc.jhit { position: relative; overflow: hidden; background: linear-gradient(120deg, #3a2a0a, #2a2550 70%); box-shadow: inset 0 0 0 2px var(--gold); }
 .nowc.jhit.hit { animation: none; }
@@ -1035,16 +1045,31 @@ function jackpot() {
   const pct = Math.max(0, Math.min(100, (J.pot - J.seed) / Math.max(1, J.cap - J.seed) * 100));
   return `<div class="jpb" id="jpb"><div><div class="k">🎰 Casino jackpot</div><div class="n" id="jpN">${cents(J.pot)}</div></div>
     <div class="jps"><b>MUST DROP BY ${money(J.cap)}</b>at a secret amount</div>
-    <div class="meter"><i id="jpBar" style="width:${pct}%"></i></div>
+    <div class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</div>${jpExtras(J)}
     <div class="hint" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every losing hand goes in${J.featured ? ` (${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)})` : ''}. Drops at a secret amount.`}</div></div>`;
+}
+// fresh pot hooks (Dec 14 2026): the early bird (an extra drop before J.early.max, once per pot) and the fresh round after a hit
+// (pot fills faster, every N hands = +1 luck). J.fresh.mine = your hands this round (lobby load only; a hit starts it again at 0).
+const ebTick = J => J.early ? `<s class="ebm${J.early.up ? '' : ' off'}" style="left:${Math.max(0, Math.min(100, (J.early.max - J.seed) / Math.max(1, J.cap - J.seed) * 100))}%"></s>` : '';
+function jpExtras(J) {
+  let h = '';
+  const E = J.early, F = J.fresh;
+  if (E && E.up) h += `<span class="jpx"><b>EARLY BIRD ${money(E.amt)}</b><span>Drops before ${money(E.max)}.</span></span>`;
+  else if (E && E.taken && Date.now() - E.taken.at < 864e5) h += `<span class="jpx off"><b>EARLY BIRD</b><span>Taken by ${esc(E.taken.name)} · ${jpAgo(E.taken.at)}</span></span>`;
+  if (F && F.until > Date.now()) {
+    const n = Math.min(F.every * F.max, F.mine || 0), got = Math.floor(n / F.every), left = n % F.every;
+    const end = new Date(F.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    h += `<span class="jpx fr"><b>FRESH POT · ${F.fill}X</b><span>Until ${end}. +1 luck per ${F.every} hands.${S.me && F.mine !== undefined ? (got >= F.max ? ` Maxed: +${F.max}.` : `<br>You ${left}/${F.every}${got ? ` · +${got}` : ''}<span class="pips">${Array.from({ length: F.every }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`) : ''}</span></span>`;
+  }
+  return h;
 }
 function jackpotCard(J) {
   const pct = Math.max(0, Math.min(100, (J.pot - J.seed) / Math.max(1, J.cap - J.seed) * 100));
   // for 10 minutes after a hit the card turns gold with the winner (the pot under it has already started over)
   if (J.last && Date.now() - J.last.at < JP_FRESH) return `<div class="nowc jhit" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot <i class="g">JUST HIT</i></span>
     <span class="jwho">${av(J.last.id, J.last.name)}<span><b>${cents(J.last.win)}</b><small>${esc(J.last.name)} won it${J.last.game ? ` on ${esc(J.last.game)}` : ''} · ${jpAgo(J.last.at)}</small></span></span>
-    <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i></span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
-  return `<div class="nowc" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot</span><b id="jpN">${cents(J.pot)}</b><span class="meter"><i id="jpBar" style="width:${pct}%"></i></span>
+    <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}<span class="go">Must drop by ${money(J.cap)}</span></div>`;
+  return `<div class="nowc" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot</span><b id="jpN">${cents(J.pot)}</b><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}
     <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every hand the house wins goes in${J.featured ? `, ${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)} this week` : ''}. Drops at a secret amount before ${money(J.cap)}.`}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
 }
 let jpTimer = null;
@@ -1058,8 +1083,13 @@ function jpRefresh() {
     if (!j || !j.jackpot || !S) return;
     if (j.vs) { S.vs = j.vs; const v = document.querySelector('.vsh'); if (v) v.outerHTML = vsCard(); }
     const old = S.jackpot, hit = old && j.jackpot.wins > old.wins;
+    // keep your fresh-round count from the lobby load (this refresh doesn't carry it); a hit starts a new round at 0
+    if (!hit && old && old.fresh && j.jackpot.fresh && old.fresh.mine !== undefined && j.jackpot.fresh.until === old.fresh.until) j.jackpot.fresh.mine = old.fresh.mine;
+    else if (hit && S.me && j.jackpot.fresh) j.jackpot.fresh.mine = 0;
     S.jackpot = j.jackpot;
     const box = document.getElementById('jpb'); if (!box) return;
+    // early bird taken (or the round ended) since the last look: redraw the card, no fanfare
+    if (!hit && old && ((old.early && old.early.up) !== (j.jackpot.early && j.jackpot.early.up) || (old.fresh && old.fresh.until) !== (j.jackpot.fresh && j.jackpot.fresh.until))) { box.outerHTML = jackpot(); return; }
     if (hit) {
       jpSeen = jpKey(j.jackpot.last);
       box.outerHTML = jackpot(); const b = document.getElementById('jpb');
