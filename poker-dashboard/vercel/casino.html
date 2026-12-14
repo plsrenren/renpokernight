@@ -1364,19 +1364,21 @@ function punchRow(f) {
   const P = f.punch; if (!P) return '';
   const holes = P.holes, open = holes.filter(h => !h.seen).length, won = holes.reduce((s, h) => s + (h.seen ? h.prize : 0), 0);
   const cells = Array.from({ length: P.max }, (_, i) => { const h = holes[i];
-    if (!h) return `<span class="hole empty" title="${(i + 1) * P.every} hands"></span>`;
+    if (!h) return `<span class="hole empty" title="${P.every} hands in a day"></span>`;
     if (!h.seen) return `<button type="button" class="hole foil" data-punch="${i + 1}" aria-label="Scratch punch ${i + 1}"></button>`;
     return `<span class="hole won${h.prize >= 15 ? ' big' : ''}" title="Punch ${i + 1}: ${money(h.prize)}">${pkAmt(h.prize)}</span>`; }).join('');
-  const left = P.every - P.hands % P.every;
+  // one punch a day (Dec 14 2026): P.hands = today's $5+ hands, P.today = today's punch is in
+  const left = Math.max(0, P.every - P.hands), wonTxt = won ? ` · <span class="m">${money(won)}</span> won` : '';
   const txt = open ? `<b>${open === 1 ? 'A punch is' : open + ' punches are'} ready.</b> Tap to scratch.`
     : holes.length >= P.max ? `<b>Card full.</b> <span class="m">${money(won)}</span> won · new card Monday`
-    : `<b>${left} hand${left === 1 ? '' : 's'}</b> to ${holes.length ? 'the next punch' : 'your first punch'}${won ? ` · <span class="m">${money(won)}</span> won` : ''}<br>${money(P.minBet)}+ bets count`;
+    : P.today ? `<b>Today's punch is in.</b>${wonTxt}<br>Next one after the daily reset`
+    : `<b>${left} hand${left === 1 ? '' : 's'}</b> to today's punch${wonTxt}<br>One punch a day · ${money(P.minBet)}+ bets count`;
   return `<div class="punch"><span class="pk">PUNCH</span><div class="holes">${cells}</div><span class="ptx">${txt}</span></div>`;
 }
 // a hand that punched (game answers carry { punch: [{ n, prize }] }, chips already in the balance): add the holes, note it under the table
 function punchTake(list) {
   const P = F() && F().punch; if (!P || !list) return;
-  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.hands = Math.max(P.hands, p.n * P.every); }
+  for (const p of list) { if (!P.holes[p.n - 1]) P.holes[p.n - 1] = { prize: p.prize, seen: true }; P.hands = Math.max(P.hands, P.every); P.today = true; }
   T.punchNote = list[list.length - 1]; K.SND && K.SND.win && K.SND.win();
 }
 document.addEventListener('click', async e => {
