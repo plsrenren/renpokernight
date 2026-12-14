@@ -1054,12 +1054,12 @@ const ebTick = J => J.early ? `<s class="ebm${J.early.up ? '' : ' off'}" style="
 function jpExtras(J) {
   let h = '';
   const E = J.early, F = J.fresh;
-  if (E && E.up) h += `<span class="jpx"><b>EARLY BIRD ${money(E.amt)}</b><span>Still up: an extra drop on a losing hand ($5+) before the pot hits ${money(E.max)}.</span></span>`;
-  else if (E && E.taken && Date.now() - E.taken.at < 864e5) h += `<span class="jpx off"><b>EARLY BIRD</b><span>Taken by ${esc(E.taken.name)} at ${cents(E.taken.pot)} · ${jpAgo(E.taken.at)}</span></span>`;
+  if (E && E.up) h += `<span class="jpx"><b>EARLY BIRD ${money(E.amt)}</b><span>Drops before ${money(E.max)}.</span></span>`;
+  else if (E && E.taken && Date.now() - E.taken.at < 864e5) h += `<span class="jpx off"><b>EARLY BIRD</b><span>Taken by ${esc(E.taken.name)} · ${jpAgo(E.taken.at)}</span></span>`;
   if (F && F.until > Date.now()) {
     const n = Math.min(F.every * F.max, F.mine || 0), got = Math.floor(n / F.every), left = n % F.every;
     const end = new Date(F.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    h += `<span class="jpx fr"><b>FRESH POT · ${F.fill}X FILL</b><span>Until ${end}. +1 luck every ${F.every} hands ($5+), up to +${F.max}.${S.me && F.mine !== undefined ? (got >= F.max ? ` You got all +${F.max}.` : `<br>You: ${left} of ${F.every}${got ? ` · +${got} so far` : ''}<span class="pips">${Array.from({ length: F.every }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`) : ''}</span></span>`;
+    h += `<span class="jpx fr"><b>FRESH POT · ${F.fill}X</b><span>Until ${end}. +1 luck per ${F.every} hands.${S.me && F.mine !== undefined ? (got >= F.max ? ` Maxed: +${F.max}.` : `<br>You ${left}/${F.every}${got ? ` · +${got}` : ''}<span class="pips">${Array.from({ length: F.every }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`) : ''}</span></span>`;
   }
   return h;
 }

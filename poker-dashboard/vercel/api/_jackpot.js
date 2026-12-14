@@ -133,9 +133,9 @@ export function jackpotEmbed(v) {
     description: `Drops on a losing hand (${money(JP.minBet)}+ bet) before **${usd(v.cap)}**.\n`
       + `Grows ${Math.round(JP.cut * 100)}% of every losing hand, **${Math.round(GOTW.cut * 100)}% on ${GAME_INFO[featuredGame()].short}** this week with double the odds.`,
     fields: [
-      ...(v.early.up ? [{ name: '🐣 Early bird', value: `An extra **${money(v.early.amt)}** drops on a losing hand before the pot reaches **${money(v.early.max)}**.` }]
+      ...(v.early.up ? [{ name: '🐣 Early bird', value: `Extra **${money(v.early.amt)}** drops before **${money(v.early.max)}**.` }]
         : v.early.taken ? [{ name: '🐣 Early bird', value: `Taken by <@${v.early.taken.id}> · ${ago(v.early.taken.at)}` }] : []),
-      ...(v.fresh.until ? [{ name: '🍻 Fresh pot', value: `Until <t:${Math.floor(v.fresh.until / 1000)}:t>, losing hands put in **${v.fresh.fill}x** the usual share, and every ${v.fresh.every} hands you play ($${JP.minBet}+) = **+1 luck**, up to +${v.fresh.max}.` }] : []),
+      ...(v.fresh.until ? [{ name: '🍻 Fresh pot', value: `**${v.fresh.fill}x** fill until <t:${Math.floor(v.fresh.until / 1000)}:t>. +1 luck per ${v.fresh.every} hands (max +${v.fresh.max}).` }] : []),
       ...(v.last ? [{ name: 'Last hit', value: `<@${v.last.id}> won **${usd(v.last.win)}** · ${ago(v.last.at)}` }] : []),
     ] };
 }
@@ -144,11 +144,11 @@ const winEmbed = w => ({ color: 0xf1c75b, title: `💥 JACKPOT! ${w.name} wins $
   description: `<@${w.id}> lost a ${String(w.why).replace('mystery drop · ', '')} hand and hit the mystery drop. **${usd(w.net)}** is already in their balance.`,
   thumbnail: { url: `${SITE}/api/avatar?id=${w.id}` },
   fields: [{ name: `🍻 ${w.name}'s round`, value: `Everyone else gets **+${BUFFS.jp.luck} luck** on /daily until tomorrow's reset.\n`
-      + `Fresh pot: until then every losing hand puts in **${JP.fresh.fill}x** the usual share, and every ${JP.fresh.every} hands you play ($${JP.minBet}+) = **+1 luck**, up to +${JP.fresh.max}.` },
-    { name: '🐣 Early bird', value: `An extra **${money(JP.early.amt)}** drops before the new pot reaches **${money(JP.early.max)}**.` }],
+      + `Fresh pot: **${JP.fresh.fill}x** fill, +1 luck per ${JP.fresh.every} hands (max +${JP.fresh.max}).` },
+    { name: '🐣 Early bird', value: `Extra **${money(JP.early.amt)}** drops before **${money(JP.early.max)}**.` }],
   footer: { text: `Next pot starts at ${money(JP.seed)} · must drop by ${money(JP.cap)} · /jackpot` } });
 const ebEmbed = w => ({ color: 0x6fd6e8, title: `🐣 Early bird! ${w.name} grabs ${usd(w.net)}`, url: `${SITE}/casino`,
-  description: `Hit on a ${String(w.why).replace('early bird · ', '')} hand with the pot at ${usd(+w.pot || 0)}. The pot keeps growing, the big drop is still out there.`,
+  description: `${String(w.why).replace('early bird · ', '')} hand, pot at ${usd(+w.pot || 0)}. The big drop is still out there.`,
   footer: { text: `Must drop by ${money(JP.cap)} · /jackpot` } });
 
 /** Posts any new jackpot wins in #casino.

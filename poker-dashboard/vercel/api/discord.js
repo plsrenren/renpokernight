@@ -313,7 +313,7 @@ function earnEmbed() {
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, ${RAKE.loss * 100}% of last week's losses + ${RAKE.volume * 100}% of everything you bet, back` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },
-      { name: '🎰 Jackpot', value: `Drops on a losing hand before $${JP.cap.toLocaleString('en-US')}. An extra $${JP.early.amt} early bird drops before $${JP.early.max.toLocaleString('en-US')}, and after each hit the fresh pot fills ${JP.fresh.fill}x and pays luck. /jackpot` },
+      { name: '🎰 Jackpot', value: `Drops on a losing hand before $${JP.cap.toLocaleString('en-US')}. Early bird $${JP.early.amt} before $${JP.early.max.toLocaleString('en-US')}. /jackpot` },
       { name: '🎟️ Lottery', value: `1 ticket per $${TICKET} bought in at poker night. /lottery odds` },
       { name: '🤝 /tip · 🥺 /beg', value: "Get chips from a friend, or beg when you're broke" },
     ],
