@@ -151,7 +151,7 @@ async function state(me, sheet) {
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
     body.featured = featuredView(gwNet, gwN, gwPk, id => sn[id] || nm[id] || 'Someone', me ? me.id : null);
-    if (me) body.featured.punch = punchView(pcN, pcRaw); } // your punch card (see PUNCH in _featured.js)
+    if (me) body.featured.punch = punchView(pcN, pcRaw, me.id); } // your punch card (see PUNCH in _featured.js)
   // the quarter lottery panel (needs the sheet; left out if it can't be read)
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
@@ -206,7 +206,7 @@ async function gameAct(req, me) {
   let body; try { body = await res.clone().json(); } catch (e) { return res; }
   // punch card (see PUNCH in _featured.js): a hole this hand punched comes back as { punch: [{ n, prize }] }; the chips are already paid
   const myPunch = punches.filter(p => p.id === me.id).map(p => ({ n: p.n, prize: p.prize }));
-  if (myPunch.length && !mine) { body.punch = myPunch; const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } // rare: 4 a week at most
+  if (myPunch.length && !mine) { body.punch = myPunch; const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } // rare: 7 a week at most
   else if (myPunch.length) body.punch = myPunch;
   if (!h && !wins.length) return myPunch.length ? out(body) : res;
   const w = wins[wins.length - 1];

@@ -10,20 +10,23 @@
 //     #casino post names the winner and kicks off the new week's game.
 //   - Titles (ACC in loot.js): Headliner (gwwin 1), Floor Favorite (gwwin 3), VIP (gwbest 4 = minHands+ featured hands 4 weeks
 //     running; gwrun/gwbest kept by awardWeek, gw:run = who has a run going), Comped (gwjack, bumped by the jackpot Lua on a featured hand).
-//   - Punch card (Dec 2026, Renato's pick "mystery punches", mockup https://claude.ai/artifact/9Na4SeGankZDn5EYHZPHpH): every PUNCH.every
-//     featured hands with a PUNCH.minBet+ bet punches a hole, PUNCH.max a week. Each hole pays a random prize (PUNCH.prizes) on the spot,
+//   - Punch card (Dec 2026, Renato's pick "mystery punches", mockup https://claude.ai/artifact/9Na4SeGankZDn5EYHZPHpH): 7 holes, one a casino
+//     DAY (Dec 14 2026, Renato: the 4-hole card got used up too fast at one hole per 25 hands). Each player's hole for the day lands on a
+//     secret random featured hand with a PUNCH.minBet+ bet, 1 to PUNCH.every (punchAt: hash of id + day + a server secret, so nobody can work it out).
+//     The last hole (a full card) always pays PUNCH.big $25 (Renato, Dec 14 2026); the others roll PUNCH.prizes. Each hole pays a random prize (PUNCH.prizes) on the spot,
 //     inside the same count EVAL (books line 'punch card', a Game of the Week perk in players vs the house). Every punch is scratched the
 //     moment it's earned: site = note under the table; Discord = a private follow-up only the player sees, prize behind a spoiler.
-//     gw:p:<week> (id -> punch hands), gw:pc:<week> (id -> "8s,3": prizes in order, s = scratched).
+//     gw:p:<week> ('<id>:<MM-DD>' -> that day's $5+ featured hands; plain '<id>' fields are week totals from before Dec 14 2026), gw:pc:<week> (id -> "8s,3": prizes in order, s = scratched).
 // Live table hands count too: they go through feedCmds like every other house hand.
 // Redis: gw:<week> (id -> net on the featured game), gw:n:<week> (id -> hands), gw:pk:<week> (id -> peak net), 30 days; gw:done:<week> (award paid once).
-import { kv, kvHooks, money, weekKey, weekStart, paydayStart, expFirst } from './_blackjack.js';
+import { kv, kvHooks, money, weekKey, weekStart, paydayStart, expFirst, lastReset } from './_blackjack.js';
+import { createHash } from 'node:crypto';
 import { postCasino } from './_rewards.js';
 import { BUFFS, buffReads, activeBuffs } from './_buffs.js';
 import { shownLuck } from './_luck.js';
 
 export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
-export const PUNCH = { every: 25, max: 4, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
+export const PUNCH = { every: 25, max: 7, big: 25, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
 /** A random hole prize (picked in JS, used by the Lua only when the hand punches). */
 export function punchPrize(r = Math.random()) { let x = r * 100; for (const [v, w] of PUNCH.prizes) if ((x -= w) < 0) return v; return PUNCH.prizes[0][0]; }
 export const FEATURED = ['blackjack', 'UTH', 'free bet', 'baccarat', 'roulette'];
@@ -48,20 +51,27 @@ export function featuredGame(now = Date.now()) {
 /** When this week's game switches (ms). */
 export const featuredEnds = (now = Date.now()) => weekStart(now) + WEEK;
 
+/** The casino day (from the 16:00 UTC reset) as 'MM-DD': the punch card counts hands per day. */
+export const punchDay = (now = Date.now()) => new Date(lastReset(now)).toISOString().slice(5, 10);
+/** Which $5+ featured hand of the day punches this player's hole: 1..PUNCH.every, fixed per player per day, secret (salted with a server env value). */
+export const punchAt = (id, day = punchDay()) => 1 + createHash('sha256').update(`${id}|${day}|punch|${process.env.KV_REST_API_TOKEN || ''}`).digest().readUInt32BE(0) % PUNCH.every;
 // one command per featured hand: net + hand count + peak net for the week, kept 30 days; plus the punch card (returns the punch number or 0)
-// KEYS: gw, gw:n, gw:pk, gw:p, gw:pc, bj:bal, hs:wk, hs:all. ARGV: id, net, keep, wager, prize, seen ('s' or ''), every, max, minBet, keepP, keepFull
+// KEYS: gw, gw:n, gw:pk, gw:p, gw:pc, bj:bal, hs:wk, hs:all. ARGV: id, net, keep, wager, prize, seen ('s' or ''), punchAt, max, minBet, keepP, keepFull, '<id>:<day>', big (the last hole's prize)
+// Punch = the day's count reaching exactly ARGV[7] = punchAt (so one a day) while the card has fewer than `max` holes; reads gw:pc only on that hand.
 // keep / keepP = 0 skips the EXPIREs on gw/gw:n/gw:pk and gw:p once this instance has set them this week (expFirst; Dec 3 2026, saves Redis
 // commands: every redis.call inside a script is billed); the Monday cron sets them again on last week's keys (weeklyExpires).
 const COUNT = "local t=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local n=tonumber(t) redis.call('HINCRBY',KEYS[2],ARGV[1],1) "
   + "local p=redis.call('HGET',KEYS[3],ARGV[1]) if (not p) or n>tonumber(p) then redis.call('HSET',KEYS[3],ARGV[1],t) end "
   + "if tonumber(ARGV[3])>0 then for i=1,3 do redis.call('EXPIRE',KEYS[i],ARGV[3]) end end "
   + "if tonumber(ARGV[4])<tonumber(ARGV[9]) then return 0 end "
-  + "local c=redis.call('HINCRBY',KEYS[4],ARGV[1],1) if tonumber(ARGV[10])>0 then redis.call('EXPIRE',KEYS[4],ARGV[10]) end "
-  + "local e=tonumber(ARGV[7]) if c%e~=0 or c/e>tonumber(ARGV[8]) then return 0 end "
-  + "local z=tonumber(ARGV[5]) redis.call('HINCRBYFLOAT',KEYS[6],ARGV[1],z) "
+  + "local c=redis.call('HINCRBY',KEYS[4],ARGV[12],1) if tonumber(ARGV[10])>0 then redis.call('EXPIRE',KEYS[4],ARGV[10]) end "
+  + "if c~=tonumber(ARGV[7]) then return 0 end "
+  + "local o=redis.call('HGET',KEYS[5],ARGV[1]) local h=0 if o then h=select(2,string.gsub(o,',',','))+1 end "
+  + "if h>=tonumber(ARGV[8]) then return 0 end "
+  + "local z=tonumber(ARGV[5]) if h+1==tonumber(ARGV[8]) then z=tonumber(ARGV[13]) end redis.call('HINCRBYFLOAT',KEYS[6],ARGV[1],z) "
   + "redis.call('HINCRBYFLOAT',KEYS[7],'punch card',-z) redis.call('HINCRBYFLOAT',KEYS[8],'punch card',-z) "
-  + "local o=redis.call('HGET',KEYS[5],ARGV[1]) local v=ARGV[5]..ARGV[6] redis.call('HSET',KEYS[5],ARGV[1],o and (o..','..v) or v) redis.call('EXPIRE',KEYS[5],ARGV[11]) "
-  + "return c/e";
+  + "local v=z..ARGV[6] redis.call('HSET',KEYS[5],ARGV[1],o and (o..','..v) or v) redis.call('EXPIRE',KEYS[5],ARGV[11]) "
+  + "return h+1";
 /** Headliner race + punch card counters for one finished house hand ([] unless it was the featured game). Appended by feedCmds.
  *  Every punch arrives already scratched, the moment it's earned (Renato, Dec 2026); src is kept for callers. */
 export function featuredCmds(id, game, net, wager = 0, src = 'discord') {
@@ -69,14 +79,14 @@ export function featuredCmds(id, game, net, wager = 0, src = 'discord') {
   const wk = weekKey(), bet = Math.round((+wager || 0) * 100) / 100;
   const keep = expFirst('gw:' + wk) ? KEEP : 0, keepP = bet >= PUNCH.minBet && expFirst('gw:p:' + wk) ? KEEP : 0;
   return [['EVAL', COUNT, 8, 'gw:' + wk, 'gw:n:' + wk, 'gw:pk:' + wk, 'gw:p:' + wk, 'gw:pc:' + wk, 'bj:bal', 'hs:wk:' + wk, 'hs:all',
-    id, Math.round((+net || 0) * 100) / 100, keep, bet, punchPrize(), 's', PUNCH.every, PUNCH.max, PUNCH.minBet, keepP, KEEP]];
+    id, Math.round((+net || 0) * 100) / 100, keep, bet, punchPrize(), 's', punchAt(id), PUNCH.max, PUNCH.minBet, keepP, KEEP, id + ':' + punchDay(), PUNCH.big]];
 }
 /** Lobby reads for your punch card this week. */
-export const punchReads = (id, now = Date.now()) => [['HGET', 'gw:p:' + weekKey(now), id], ['HGET', 'gw:pc:' + weekKey(now), id]];
-/** { hands, holes: [{ prize, seen }], every, max } from the two punchReads answers. */
-export function punchView(nRaw, pcRaw) {
-  const holes = String(pcRaw || '').split(',').filter(Boolean).map(x => ({ prize: parseFloat(x), seen: x.endsWith('s') }));
-  return { hands: +nRaw || 0, holes, every: PUNCH.every, max: PUNCH.max, minBet: PUNCH.minBet };
+export const punchReads = (id, now = Date.now()) => [['HGET', 'gw:p:' + weekKey(now), id + ':' + punchDay(now)], ['HGET', 'gw:pc:' + weekKey(now), id]];
+/** { hands (today's), today (today's hole is punched), holes: [{ prize, seen }], every, max } from the two punchReads answers. The hand it lands on stays secret. */
+export function punchView(nRaw, pcRaw, id = '', now = Date.now()) {
+  const holes = String(pcRaw || '').split(',').filter(Boolean).map(x => ({ prize: parseFloat(x), seen: x.endsWith('s') })), hands = +nRaw || 0;
+  return { hands, today: !!id && hands >= punchAt(id, punchDay(now)), holes, every: PUNCH.every, max: PUNCH.max, big: PUNCH.big, minBet: PUNCH.minBet, perDay: 1 };
 }
 // marks hole ARGV[2] (1-based) scratched; returns how many holes there are
 const SCRATCH = "local s=redis.call('HGET',KEYS[1],ARGV[1]) if not s then return 0 end local out={} local i=0 "
@@ -91,6 +101,7 @@ const REPRIZE = "local s=redis.call('HGET',KEYS[1],ARGV[1]) if not s then return
   + "for part in string.gmatch(s,'[^,]+') do i=i+1 if i==tonumber(ARGV[2]) then part=ARGV[3]..(string.find(part,'s') and 's' or '') end out[#out+1]=part end "
   + "redis.call('HSET',KEYS[1],ARGV[1],table.concat(out,',')) return i";
 export async function luckyPunch(id, n, prize, now = Date.now(), r = Math.random) {
+  if (n >= PUNCH.max) return prize;   // the full-card $25 is fixed
   const [bf, rs, one, hid] = await kv(...buffReads(id), ['HGET', 'lk', id], ['HGET', 'lk:h', id]);
   const L = shownLuck(activeBuffs(bf, rs, id, now), one) + (+hid || 0);
   if (!(L > 0) || r() >= Math.min(1, L * PUNCH_LUCK)) return prize;
@@ -107,7 +118,7 @@ export async function scratchPunch(id, n, now = Date.now()) {
   if (!(k >= 1 && k <= PUNCH.max)) return null;
   await kv(['EVAL', SCRATCH, 1, 'gw:pc:' + weekKey(now), id, k]);
   const [nRaw, pcRaw] = await kv(...punchReads(id, now));
-  return punchView(nRaw, pcRaw);
+  return punchView(nRaw, pcRaw, id, now);
 }
 /** Redis reads for the lobby's race box (this week). */
 export const raceReads = (now = Date.now()) => [['HGETALL', 'gw:' + weekKey(now)], ['HGETALL', 'gw:n:' + weekKey(now)], ['HGETALL', 'gw:pk:' + weekKey(now)]];
@@ -196,7 +207,7 @@ export async function punchNote(i, punches = []) {
   const uid = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id);
   const mine = punches.filter(p => p.id === uid);
   if (!mine.length || !i.token || !i.application_id) return;
-  const content = mine.map(p => `🎟️ **Punch ${p.n} of ${PUNCH.max}!** ${p.n * PUNCH.every} Game of the Week hands. Prize: ||+${money(p.prize)}|| (already in your chips)`).join('\n');
+  const content = mine.map(p => `🎟️ **Punch ${p.n} of ${PUNCH.max}!** Today's Game of the Week punch. Prize: ||+${money(p.prize)}|| (already in your chips)${p.n < PUNCH.max ? '. Next punch after the daily reset.' : ''}`).join('\n');
   const url = `https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}`;
   for (let k = 0; k < 4; k++) {
     await new Promise(ok => setTimeout(ok, k ? 1500 * k : 1200));
