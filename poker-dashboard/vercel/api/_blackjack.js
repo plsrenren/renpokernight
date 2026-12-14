@@ -221,6 +221,17 @@ export async function kv(...cmds) {
     try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.cap + '|' + game + '|jp',
       JSON.stringify({ t: Date.now(), s: `💥 **${nm}** hit the jackpot. Counts as a ${STOCK.cap}x win: stock up ${(STOCK.step * STOCK.cap * 100).toFixed(1)}%.` })]); } catch (e) { console.error('jackpot stock', e); }
   }
+  // Early bird (Dec 14 2026, Renato: "add the early bird bump"): the hand that takes it counts as a STOCK.early (1x) win for the player's price,
+  // history entry '|eb' (🐣 on the chart). Rides keep the hand's own result. Skipped when the same hand also hit the main jackpot (above).
+  if (early) for (const [i, c] of cmds.entries()) {
+    if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && String(out[i].result || '')[0] === 'e')) continue;
+    const s = cmds.find(x => x && x[0] === 'EVAL' && x[1] === STOCK_LUA && x[7] === c[11]);
+    if (!s) continue;
+    const delta = Math.log(1 + STOCK.step * STOCK.early) - +s[8], game = String(s[10]).split('|')[1];
+    const nm = String(c[17] || 'Someone').replace(/[*_~`|]/g, '');
+    try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.early + '|' + game + '|eb',
+      JSON.stringify({ t: Date.now(), s: `🐣 **${nm}** grabbed the early bird. Counts as a ${STOCK.early}x win: stock up ${(STOCK.step * STOCK.early * 100).toFixed(1)}%.` })]); } catch (e) { console.error('early bird stock', e); }
+  }
   // Back them: a ridden player's hand (see rideInfo above); a 5-win blackjack run (the STREAK script's answer) = the heater post
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
@@ -350,7 +361,7 @@ function rideCmd(me, game, ride) {
 // sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
 // skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
-export const STOCK = { step: 0.006, cap: 4, min: 5, keep: 2999, skew: 0.005,
+export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005,
   edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, tie: 0.531 } };
 /** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
