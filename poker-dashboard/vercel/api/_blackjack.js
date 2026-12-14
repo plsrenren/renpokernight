@@ -221,13 +221,13 @@ export async function kv(...cmds) {
       try { await kvHooks.onStreak(String(c[3]).slice(5), 5); } catch (e) { console.error('heater hook', e); }
     }
   }
-  // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize (.. [18] max, [23] big). Returns the punch number or 0.
+  // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize (.. [23] big, [24] bigHole). Returns the punch number or 0.
   // kvHooks.onPunch (_featured.js) may re-roll the prize with luck (pays the difference) and answers the prize that stands.
   const ps = punchSink.getStore();
   for (const [i, c] of cmds.entries()) {
     if (!(c && c[0] === 'EVAL' && c[2] === 8 && String(c[3]).startsWith('gw:') && out[i] && +out[i].result > 0)) continue;
     const id = c[11], n = +out[i].result;
-    let prize = n === +c[18] && c[23] != null ? +c[23] : +c[15];   // last hole = ARGV[13] (PUNCH.big), else ARGV[5]
+    let prize = c[24] != null && n === +c[24] ? +c[23] : +c[15];   // the secret big hole (ARGV[14]) pays ARGV[13] (PUNCH.big), else ARGV[5]
     if (kvHooks.onPunch) try { prize = await kvHooks.onPunch(id, n, prize); } catch (e) { console.error('punch hook', e); }
     if (ps) ps.push({ id, n, prize });
   }
