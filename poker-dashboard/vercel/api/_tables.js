@@ -199,10 +199,14 @@ export async function myTables(id, lp = null) {
     return { k: r.k, t: INDEX.names[r.k], a: r.a, f: r.f ? 1 : 0, e: r.e, s: r.s, lev: levOf(r), mx: +r.mx || 0, ses: r.ses ? 1 : 0, tp: +r.tp || 0, sl: +r.sl || 0, v, net };
   });
 }
-/** Everyone's table rides (the Board's "money on $X"): { key: { b: [{ id, n, a }], f: [...] } }. raw = HGETALL ix:on. */
-export function tableMoney(raw) {
+/** Everyone's table rides (the Board's "money on $X" + public open trades): { key: { b: [{ id, n, a, s, lev, net }], f: [...] } }.
+ *  raw = HGETALL ix:on, lp = this quarter's prices (net = what closing now would pay, after the fee). */
+export function tableMoney(raw, lp = {}) {
   const out = {}; for (const k of TABLE.keys) out[k] = { b: [], f: [] };
-  for (const [id, r] of rides(raw)) if (out[r.k]) (r.f ? out[r.k].f : out[r.k].b).push({ id, n: clean(r.nm), a: +r.a || 0 });
+  for (const [id, r] of rides(raw)) if (out[r.k]) {
+    const g = r2(worth(r, lp[r.k] || 0) - r.a), net = g > 0 ? r2(g * (1 - TABLE.fee)) : g;
+    (r.f ? out[r.k].f : out[r.k].b).push({ id, n: clean(r.nm), a: +r.a || 0, s: +r.s || 0, lev: levOf(r), net });
+  }
   return out;
 }
 
