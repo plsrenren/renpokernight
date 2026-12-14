@@ -2,8 +2,8 @@
 // day that just ended pays out on the Board:
 //   - Top player stock = biggest % gain that day among players with DIV.minHands+ hands that day, and it has to be up.
 //   - Top table = biggest % gain of the 6 tables (_tables.js), also has to be up. No winner = nothing for that side.
-//   - Everyone BACKING them at the reset gets DIV.pct (2%) of their ride amount (free rides too; faders nothing). Rides started in the last
-//     DIV.late (1 hour) before the reset don't count. The top stock's player gets DIV.player ($5).
+//   - Everyone BACKING them at the reset gets DIV.pct (2%) of their ride amount (free rides too; faders nothing). A ride has to have been open
+//     DIV.late (24 hours, Dec 14 2026, Renato: was 1 hour) before the reset, i.e. the whole day, so nobody can jump on the leader late and leave after. The top stock's player gets DIV.player ($5).
 //   - Plus HIDDEN luck (Renato: never named anywhere): backers +1 per winner they back, the player +2, kept in hash lk:h (id -> points) and
 //     added to the next pay envelope by claimDaily with the hidden bet luck. Players only see a vague 🍀 line in the post (HINTS).
 // Paid as new chips, house books 'dividend' (not a TEAM perk, so it stays out of the players vs the house score), ride history gets DIVIDEND rows
@@ -12,7 +12,7 @@
 import { kv, money, quarterOf, lastReset, weekKey, expOnce, KEEP_WEEKS, INDEX } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const DIV = { pct: 0.02, player: 5, minHands: 10, late: 3600e3, luck: 1, playerLuck: 2, window: 3600e3 };
+export const DIV = { pct: 0.02, player: 5, minHands: 10, late: 24 * 3600e3, luck: 1, playerLuck: 2, window: 3600e3 };
 const DAY = 864e5, r2 = n => Math.round(n * 100) / 100;
 const HINTS = ['🍀 Something tells me tomorrow\'s paycheck looks good for a few of you.', '🍀 A few of you might want to open your next envelope slowly.',
   '🍀 Word is the day job is feeling generous to some of you.', '🍀 Somebody\'s next payday is looking up.'];

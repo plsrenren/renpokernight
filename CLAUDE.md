@@ -69,7 +69,7 @@ poker-dashboard/
                        The market embed lists every table under '🏦 Tables'. Needs ?setup=1 (new option).
                        Daily dividend (Dec 12 2026, Renato's "ship", mockup https://claude.ai/artifact/CtTwqJp64zEbboDtC9w62q): _dividend.js, run by sweepRides in the hour after each 16:00 UTC reset
                        (dv:done:<day> SET NX). Top player stock (biggest % up that day, 10+ hands that day) + top table (biggest % up): their BACKERS at the reset get 2% of the ride amount
-                       (free rides too; faders nothing; rides started in the last hour don't count), the player $5; books 'dividend' (not a TEAM perk). HIDDEN luck (Renato: never named
+                       (free rides too; faders nothing; a ride must be open 24h+ before the reset, DIV.late, Dec 14 2026 (was 1h; stopped jump-in sniping)), the player $5; books 'dividend' (not a TEAM perk). HIDDEN luck (Renato: never named
                        anywhere): backers +1 per winner, the player +2, in hash lk:h, used up by the next claimDaily with the hidden dice. The #casino post only has a vague 🍀 line (HINTS).
                        rd:done rows {dv:1} (Board history DIVIDEND, lobby Riding note), wire lines, dv:last (Board strip: countdown + today's leaders worked out in the page + yesterday).
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
