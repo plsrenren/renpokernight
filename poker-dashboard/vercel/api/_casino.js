@@ -135,12 +135,12 @@ async function fixNames(names, sn) {
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands (+ your Back them rides alongside, see _ride.js)
   const ridesP = me ? myRides(me.id).catch(e => { console.error('rides', e); return null; }) : null;
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw, frN] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id)] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id]] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh, held);   // chip leaders count chips in open rides (see _ride.js)
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -155,6 +155,7 @@ async function state(me, sheet) {
   // the quarter lottery panel (needs the sheet; left out if it can't be read)
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
+  if (body.jackpot.fresh.until) body.jackpot.fresh.mine = +frN || 0;   // your hands this fresh pot round (see JP.fresh in _jackpot.js)
   body.rides = await ridesP;
   const mine0 = board.find(r => r.id === me.id), mine = mine0 && { ...mine0, bal: (() => { for (let k = 0; k < (bal || []).length; k += 2) if (bal[k] === me.id) return Math.round(+bal[k + 1] * 100) / 100; return 0; })() }, wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);

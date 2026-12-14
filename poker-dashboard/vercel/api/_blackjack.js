@@ -159,6 +159,11 @@ export const kvMarks = { n: 0 };
 export const jpSink = new AsyncLocalStorage();
 // kvHooks.onJackpot (Dec 3 2026, saves Redis commands): set by discord.js, called whenever kv() sees a jackpot EVAL pay out, on any
 // route (Discord, site, live tables, roulette), so the #casino win post goes out right away instead of every request checking jp:news.
+// Fresh pot round (Dec 14 2026, see JP.fresh in _jackpot.js): when the round after a jackpot hit ends, as this instance last heard it
+// from a jackpot EVAL answer ('-<ms>') or saw a hit itself. While it's on, feedCmds counts $5+ house hands in jp:fr (freshCmd).
+export const jpFresh = { until: 0 };
+const FRESH = { every: 10, max: 3, minBet: 5 };   // keep in step with JP.fresh / JP.minBet in _jackpot.js
+const freshCmd = (me, game, wager) => me && me.id && HOUSE_GAMES.has(game) && (+wager || 0) >= FRESH.minBet && Date.now() < jpFresh.until ? [['HINCRBY', 'jp:fr', me.id, 1]] : [];
 export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null, onPunch: null };
 // Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
 // result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
@@ -194,7 +199,18 @@ export async function kv(...cmds) {
   // jackpot EVAL: KEYS start at [3] ('jp', 'bj:bal', ...), ARGV at [11]: id, ..., [17] name, [18] game. It returns the amount won or '0'.
   let paid = false;
   cmds.forEach((c, i) => { if (c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0) { paid = true; if (sink) sink.push({ id: c[11], name: c[17], game: c[18], win: +out[i].result }); } });
-  if (paid && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
+  // fresh pot round + early bird (see the top of JACKPOT in _jackpot.js): '-<ms>' = a round is on until then, 'e<amt>' = an early bird paid
+  let early = false;
+  cmds.forEach((c, i) => { if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i])) return;
+    const r = String(out[i].result || '');
+    if (r[0] === '-') jpFresh.until = Math.max(jpFresh.until, +r.slice(1) || 0);
+    else if (r[0] === 'e') early = true;
+    else if (+r > 0) jpFresh.until = lastReset() + 2 * DAY; });
+  // every FRESH.every hands counted during the round = +1 shown luck (lk, used by the next /daily), up to FRESH.max
+  const luck = [];
+  cmds.forEach((c, i) => { if (c && c[0] === 'HINCRBY' && c[1] === 'jp:fr' && out[i]) { const n = +out[i].result; if (n > 0 && n % FRESH.every === 0 && n <= FRESH.every * FRESH.max) luck.push(['HINCRBY', 'lk', c[2], 1]); } });
+  if (luck.length) try { await kv(...luck); } catch (e) { console.error('fresh luck', e); }
+  if ((paid || early) && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
   // The Board: a jackpot hand counts as a STOCK.cap (4x) win for the player's price (Renato, Dec 11 2026), so the STOCK EVAL sent with it is corrected here
   if (paid) for (const [i, c] of cmds.entries()) {
     if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0)) continue;
@@ -313,7 +329,7 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 // stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds).
 export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
+  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src), ...freshCmd(me, game, wager)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
 /** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw, o: 1 = baccarat Tie (not faded) }. */
 function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];

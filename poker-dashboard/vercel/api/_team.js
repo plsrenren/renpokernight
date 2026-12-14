@@ -16,7 +16,7 @@
 //     who played that week gets the Bank Run overall bar.
 //   - one #casino post with the result either way.
 // Keys: tm (hash: streak, best, last = last settled week, lastNet), tm:done:<week> (settles once).
-import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES } from './_blackjack.js';
+import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES, lastReset } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
 export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card', 'riding'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
@@ -155,13 +155,49 @@ export function teamText({ team, won, streak, n, pot = 0, top = 0, from, to }) {
   return lines.join('\n');
 }
 
+// Bets by day (Dec 14 2026, Renato: "can we store bet volume?"). rb:vol:<week> already holds each player's bets for the week; once a day,
+// in the hour after the 16:00 UTC reset, sweepRides (every 5 min via invite.js) copies that week's running total into hash bv
+// (field = the day that just ended, as its start date; value = { wk, cum, n players, at }). A day's bets = its cum minus the day before's
+// (same week) or its whole cum (first day of a week). ~3 commands a day, nothing per hand. /house shows the last 7 days.
+const DAY = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
+let bvSeen = '';
+export async function snapBets(now = Date.now()) {
+  const end = lastReset(now), day = iso(end - DAY);
+  if (now - end > 3600e3 || bvSeen === day) return null;
+  bvSeen = day;
+  const [had] = await kv(['HEXISTS', 'bv', day]);
+  if (+had) return null;
+  const wk = weekKey(end - 1), [vol] = await kv(['HGETALL', 'rb:vol:' + wk]), v = pairs(vol);
+  const row = { wk, cum: r2(Object.values(v).reduce((t, x) => t + (+x || 0), 0)), n: Object.keys(v).length, at: now };
+  await kv(['HSETNX', 'bv', day, JSON.stringify(row)]);
+  return { day, ...row };
+}
+/** [{ day, bets, n }] oldest first, from HGETALL bv, plus today so far from this week's rb:vol (curVol) when given. */
+export function betDays(bvRaw, curVol = null, now = Date.now()) {
+  const rows = Object.entries(pairs(bvRaw)).map(([day, j]) => { try { return { day, ...JSON.parse(j) }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => a.day < b.day ? -1 : 1);
+  const out = rows.map((r, i) => { const p = rows[i - 1], same = p && p.wk === r.wk;
+    return { day: r.day, bets: r2(r.cum - (same ? p.cum : 0)), n: same ? null : r.n }; });
+  if (curVol) {
+    const v = pairs(curVol), cum = Object.values(v).reduce((t, x) => t + (+x || 0), 0), wk = weekKey(now), p = rows[rows.length - 1];
+    out.push({ day: iso(lastReset(now)), bets: r2(cum - (p && p.wk === wk ? p.cum : 0)), today: true });
+  }
+  return out;
+}
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function betDaysBlock(days) {
+  const last = days.slice(-8), top = Math.max(1, ...last.map(d => d.bets));
+  return '```\n' + last.map(d => (d.today ? 'Today' : WD[new Date(d.day + 'T12:00:00Z').getUTCDay()] + ' ' + d.day.slice(5).replace('-', '/')).padEnd(10)
+    + money(d.bets).padStart(11) + ' ' + '█'.repeat(Math.round(d.bets / top * 12))).join('\n') + '\n```';
+}
+
 const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madness', UTH: 'UTH', baccarat: 'baccarat', roulette: 'roulette', rakeback: 'rakeback', jackpot: 'jackpot', riding: 'riding' };
 const sg = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
 /** The public /house embed (D1): players vs the house this week. */
 export async function houseEmbed(now = Date.now()) {
   await jpBackfill(now);
   const wk = weekKey(now);
-  const [hs, net, vol, tm] = await kv(['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm']);
+  const [hs, net, vol, tm, bv] = await kv(['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm'], ['HGETALL', 'bv']);
+  const days = betDays(bv, vol, now), weekBets = Object.values(pairs(vol)).reduce((t, x) => t + (+x || 0), 0);
   const owed = owedFrom(net, vol), team = teamNet(hs, owed), up = team > 0, t = pairs(tm), P = potFrom(vol);
   const pos = Math.round(5 - Math.max(-1, Math.min(1, team / TEAM.cap)) * 5);
   const meter = 'Players ' + '▬'.repeat(pos) + '🔘' + '▬'.repeat(10 - pos) + ' House';
@@ -171,6 +207,7 @@ export async function houseEmbed(now = Date.now()) {
     description: [`**${up ? `🟢 Players are up ${money(team)}` : `🔴 The house is up ${money(-team || 0)}`} this week**`, meter, goalLine(team, weekStart(now) + WEEK, now)].join('\n'),
     fields: [
       { name: `This week · ${players} player${players === 1 ? '' : 's'}`, value: rows.length ? '```\n' + rows.join('\n') + '\n```' : 'Nobody has played yet.' },
+      { name: `🎲 Bets · ${money(weekBets)} this week`, value: days.length > 1 ? betDaysBlock(days) : 'By-day totals start after the next daily reset.' },
       { name: `🏆 Team pot ${money(P.pot)}`, value: `Grows 1% of every bet${P.cap ? `, up to ${money(P.cap)}` : ''}. Paid Monday if players finish up ${money(TEAM.pot.minWin)}+, split by how much each player bet (max ${money(TEAM.pot.maxEach)} each).` },
       { name: 'Monday', value: `Bet ${money(TEAM.minBet)}+ → **${money(TEAM.playing)}**. Players win → team pot + **Bust the House** title${+t.streak ? ` · 🔥 ${t.streak} week${+t.streak === 1 ? '' : 's'} in a row` : ''}` },
     ],

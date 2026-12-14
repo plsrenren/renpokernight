@@ -238,6 +238,15 @@ poker-dashboard/
                        card drops on the felt, flips, counts up, rail glows, chips fly to the balance); someone else's hit = TK.jpBanner (gold strip, 6s),
                        deduped by id:win. Lobby jackpot card shows JUST HIT (winner + amount) for 10 min after a hit. /live: payOut runs feedCmds inside
                        jpSink, the update that paid it carries table.jp (Ably + the answer): winner gets the card, others the banner + seat spotlight (.jpspot).
+                       fresh pot hooks (Dec 14 2026, Renato's "ship all", mockup https://claude.ai/artifact/UouresEWD1wny4Xzg7voLh): EARLY BIRD (JP.early) = a 2nd secret point
+                       between the seed and min($1,000, drop point), picked with the drop point (jp field eb; -2 none, 0 taken; ebId/ebName/ebWin/ebAt/ebPot/ebGame); the losing $5+ hand
+                       crossing it gets $100 NEW chips on top (pot untouched, once per pot), books 'jackpot paid' + 'jackpot early bird', jpw, feed + jp:news entry {eb:1} -> ebEmbed post.
+                       FRESH ROUND (JP.fresh) = from a hit until roundEnds (same as <winner>'s round, jp field fr): losing hands put 2x the slice in; every 10 $5+ house hands = +1 shown
+                       luck (lk) up to +3, counted in hash jp:fr (DEL'd at each hit) by freshCmd in feedCmds ONLY while jpFresh.until (instance memory, learned from the JACKPOT answer
+                       '-<fr>' or a hit) is in the future; kv() adds the lk point when HINCRBY jp:fr hits 10/20/30. JACKPOT answers: win amount | 'e<amt>' | '-<fr>' | '0'; reads pot/drop/eb/fr
+                       in ONE HMGET (a command cheaper than before). Lobby card rows (jpExtras/ebTick in casino.html, J.fresh.mine = HGET jp:fr in the lobby trip), /jackpot fields, win post lines.
+                       Bets by day (same day): snapBets in _team.js (from sweepRides, hour after the reset) copies the ended day's week total from rb:vol into hash bv (field = day start
+                       date, {wk, cum, n}); betDays() diffs them; /house shows a '🎲 Bets' field with the last 8 days. ~3 Redis commands a day.
                        luck: _luck.js (Dec 9 2026, Renato's pick, mockup https://claude.ai/artifact/MsCkwsgLN7iPzkKVhr6hfu): buffs now give LUCK points instead of a % (BUFFS[k].luck:
                        RSVP 3, Showed Up 3, Regular 1, Comeback 5, Plus One 4, Full House 2, Team Spirit 3, round 3, Headliner 4; the % lines below are history). Luck moves the
                        envelope odds (oddsFor: each point to +10 turns 5% Thin into Pay+1/Fat+3/Golden+1; then Pay into Fat/Golden; then Fat into Golden), NO cap, floor -3; crits
