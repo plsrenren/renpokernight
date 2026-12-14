@@ -559,7 +559,7 @@ function dvBar() {
   const tb = [...T.values()].filter(t => t.lp > t.o && t.h.some(x => !x.close && x.t >= since)).sort((a, b) => chg(b) - chg(a))[0];
   const who = x => x ? `<b data-p="${esc(x.id)}">${esc(x.ix ? x.tk : x.n)} <span class="up">+${chg(x).toFixed(2)}%</span></b>` : '—';
   const y = D.dv && D.dv.day === new Date(since - DAY).toISOString().slice(0, 10) ? [D.dv.p && D.dv.p.n, D.dv.t && D.dv.t.tk].filter(Boolean).join(' + ') : '';
-  $('dv').innerHTML = `<span class="cd">💰 ${h}h ${m}m</span><p><b style="color:var(--tx)">Daily dividend</b><span class="dx"> · backers of the top stock + table get ${Math.round(D.div.pct * 100)}%${D.div.hold ? ` (rides open ${D.div.hold}h+ before the reset)` : ''}</span> · leading ${who(pl)} · ${who(tb)}${y ? ` · yesterday ${esc(y)}` : ''}</p>`;
+  $('dv').innerHTML = `<span class="cd">💰 ${h}h ${m}m</span><p><b style="color:var(--tx)">Daily dividend</b><span class="dx"> · backers of the top stock get ${Math.round(D.div.pct * 100)}%${D.div.hold ? ` (rides open ${D.div.hold}h+ before the reset)` : ''}</span> · leading ${who(pl)} · ${who(tb)}${y ? ` · yesterday ${esc(y)}` : ''}</p>`;
 }
 function all() { list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); dvBar(); }
 function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3600); }

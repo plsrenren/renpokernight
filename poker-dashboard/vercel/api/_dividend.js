@@ -2,7 +2,8 @@
 // day that just ended pays out on the Board:
 //   - Top player stock = biggest % gain that day among players with DIV.minHands+ hands that day, and it has to be up.
 //   - Top table = biggest % gain of the 6 tables (_tables.js), also has to be up. No winner = nothing for that side.
-//   - Everyone BACKING them at the reset gets DIV.pct (2%) of their ride amount (free rides too; faders nothing). A ride has to have been open
+//   - Everyone BACKING the top stock at the reset gets DIV.pct (2%) of their ride amount (free rides too; faders nothing).
+//     Table backers get NO chips (Dec 14 2026, Renato: low-margin table rides on every table farmed it), only the hidden luck below. A ride has to have been open
 //     DIV.late (24 hours, Dec 14 2026, Renato: was 1 hour) before the reset, i.e. the whole day, so nobody can jump on the leader late and leave after. The top stock's player gets DIV.player ($5).
 //   - Plus HIDDEN luck (Renato: never named anywhere): backers +1 per winner they back, the player +2, kept in hash lk:h (id -> points) and
 //     added to the next pay envelope by claimDaily with the hidden bet luck. Players only see a vague 🍀 line in the post (HINTS).
@@ -69,16 +70,16 @@ export async function payDividend(start, end) {
   const got = await kv(...(p ? [['HGETALL', 'rd:on:' + p.id]] : []), ...(t ? [['HGETALL', 'ix:on']] : []));
   const pRaw = p ? got[0] : null, ixRaw = t ? got[p ? 1 : 0] : null;
   const cut = end - DIV.late, cmds = [], wire = [], lines = ['💰 **Daily dividend**'];
-  const pay = (rid, amt, pn, ix, a) => {
+  const pay = (rid, amt, pn, a) => {
     cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, amt], ['HINCRBY', 'lk:h', rid, DIV.luck],
-      ['LPUSH', 'rd:done:' + rid, JSON.stringify({ dv: 1, ...(ix ? { ix: 1 } : {}), pn, a, d: 0, n: 0, profit: amt, back: amt, why: 'dividend', at: end })],
+      ['LPUSH', 'rd:done:' + rid, JSON.stringify({ dv: 1, pn, a, d: 0, n: 0, profit: amt, back: amt, why: 'dividend', at: end })],
       ['LTRIM', 'rd:done:' + rid, 0, 4], ['EXPIRE', 'rd:done:' + rid, 30 * 86400]);
   };
   let total = 0;
   if (p) {
     const back = Object.entries(pairs(pRaw)).map(([rid, raw]) => [rid, json(raw)]).filter(([, r]) => r && !r.d && (+r.s || 0) <= cut);
     let sum = 0;
-    for (const [rid, r] of back) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, p.n, false, r.a); }
+    for (const [rid, r] of back) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, p.n, r.a); }
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, DIV.player], ['HINCRBY', 'lk:h', p.id, DIV.playerLuck]);
     p.backers = back.length; p.paid = r2(sum); total += sum + DIV.player;
     lines.push(`📈 Top stock: **${p.n}** ${pctTxt(p.c)} · ${back.length ? `${back.length === 1 ? '1 backer gets' : `${back.length} backers split`} **${money(p.paid)}**, ` : ''}${p.n} gets **${money(DIV.player)}**`);
@@ -87,10 +88,10 @@ export async function payDividend(start, end) {
   if (t) {
     const back = Object.entries(pairs(ixRaw)).map(([f, raw]) => [f.split('|')[0], json(raw)]).filter(([, r]) => r && r.k === t.k && !r.f && r.q === quarterOf(start) && (+r.s || 0) <= cut);
     let sum = 0;
-    for (const [rid, r] of back) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, t.tk, true, r.a); }
-    t.backers = back.length; t.paid = r2(sum); total += sum;
-    lines.push(`🏦 Top table: **${t.tk}** ${pctTxt(t.c)}${back.length ? ` · ${back.length === 1 ? '1 backer gets' : `${back.length} backers split`} **${money(t.paid)}**` : ' · nobody was backing it'}`);
-    wire.push(`💰 Dividend: **${t.tk}** was the top table (${pctTxt(t.c)})${back.length ? `. Backers got ${money(t.paid)}.` : '.'}`);
+    for (const [rid] of back) cmds.push(['HINCRBY', 'lk:h', rid, DIV.luck]);   // hidden luck only, no chips, no history row
+    t.backers = back.length; t.paid = 0;
+    lines.push(`🏦 Top table: **${t.tk}** ${pctTxt(t.c)}`);
+    wire.push(`💰 **${t.tk}** was the top table (${pctTxt(t.c)}).`);
   }
   total = r2(total);
   const last = { day: iso(start), at: end, p: p ? { id: p.id, n: p.n, c: p.c, paid: p.paid, b: p.backers } : null, t: t ? { k: t.k, tk: t.tk, c: t.c, paid: t.paid, b: t.backers } : null };
