@@ -382,8 +382,12 @@ function stockCmd(me, game, ride) {
 // charts, today's open); ix:h:<q> list 't|lp all|lp game|x|game|player id' newest first (INDEX.keep kept: today's charts).
 export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC' },
   key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' },
-  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 } };
-export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : INDEX.edge[game] || 0)));
+  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 },
+  // skew (Renato, Dec 14 2026): the edges above assume perfect play, so real (looser) play sank every table. A little extra a hand per game,
+  // sized to typical play: Q4 2026's first 855 table hands ran ~0.06 x a hand under flat, mostly UTH (passive play, few 4x bets; a sim of a
+  // passive strategy loses ~0.09 x a hand more than a decent one). Baccarat has no choices, so none. $STUDY gets the skew of the hand's game.
+  skew: { UTH: 0.06, blackjack: 0.015, 'free bet': 0.015, madness: 0.015 } };
+export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : (INDEX.edge[game] || 0) + (INDEX.skew[game] || 0))));
 const INDEX_LUA = "local a=redis.call('HINCRBYFLOAT',KEYS[1],'all',ARGV[1]) local g=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[2],ARGV[1]) "
   + "redis.call('HSET',KEYS[2],ARGV[5]..'|all',a,ARGV[5]..'|'..ARGV[2],g) redis.call('LPUSH',KEYS[3],ARGV[3]..'|'..a..'|'..g..'|'..ARGV[4]) "
   + "if ARGV[6]=='1' then redis.call('LTRIM',KEYS[3],0," + 2999 + ") redis.call('EXPIRE',KEYS[1],10368000) redis.call('EXPIRE',KEYS[2],10368000) redis.call('EXPIRE',KEYS[3],10368000) end "
