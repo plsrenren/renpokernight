@@ -225,7 +225,7 @@ export async function kv(...cmds) {
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
     if (info) {
-      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.filter((v, k) => k % 2 && !String(v).includes('"d":1')).length : 0;   // backers only
+      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.filter((v, k) => k % 2 && v !== 'pair' && !String(v).includes('"d":1')).length : 0;   // backers only (not the pair marker)
       if (n) rideCount.set(id, n); else rideCount.delete(id);
       if (Array.isArray(res) && res.length && kvHooks.onRide) {
         const jpAt = cmds.findIndex((x, k) => x && x[0] === 'EVAL' && x[3] === 'jp' && x[4] === 'bj:bal' && x[11] === id && out[k] && +out[k].result > 0);

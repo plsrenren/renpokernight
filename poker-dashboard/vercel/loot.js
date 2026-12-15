@@ -346,6 +346,9 @@ export const ACC = [
   { k: 'paperhands', slot: 'Title', name: 'Paper Hands', why: 'Bailed within a minute', need: 'close a table ride within a minute of opening it' },
   { k: 'rugpulled', slot: 'Title', name: 'Rug Pulled', why: 'Lost a whole table ride', need: 'lose everything on a table ride' },
   { k: 'bullrun', slot: 'Title', name: 'Bull Run', why: 'Rode a +10% $STUDY week', need: 'be backing $STUDY in a week it finishes up 10% or more' },
+  // Pair trades on the Board (Dec 15 2026, Renato's "ship"; ac:n prwon, prneutral from api/_pairs.js)
+  { k: 'arbitrage', slot: 'Title', name: 'Arbitrage', why: '$250 won on pair trades', need: 'win $250 in total on pair trades' },
+  { k: 'marketneutral', slot: 'Title', name: 'Market Neutral', why: 'Won a pair while both fell', need: 'win a pair trade while both players went down' },
 ];
 // the earned bars' Discord looks sit in LOOK.bar like the pack bars (key acc-<k>)
 for (const a of ACC) if (a.look) LOOK.bar['acc-' + a.k] = a.look;

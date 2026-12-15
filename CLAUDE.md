@@ -64,6 +64,13 @@ poker-dashboard/
                        toggle on the page (PLAYERS first + default, localStorage bd:view2); POST /api/casino {a:'ix-ride'|'ix-stop'}; Discord /board market shows $STUDY.
                        Same Quick/Advanced ticket as players (Renato): Advanced = amount, MOVES 2x/5x/10x/20x (in place of per hand; 20x added Dec 13 2026, Renato: pink button, wipe-out price in the summary + on open rides, warning line; wipe-outs ride the existing ix:trg bounds, no extra Redis), no end/session/10/20/40 table hands,
                        TP/SL; those close on the crossing hand via ix:trg (INDEX_LUA HMGETs it, kvHooks.onIndex -> checkTables). Table symbols = the lobby's game rows (VS ♠ ♦ 2× ♣ ♥).
+                       Pair trades (Dec 15 2026, Renato's "finish pairs, ship", mockup https://claude.ai/artifact/AvHY9os5WYN5hDJXqpaKDX): PAIRS tab (PLAYERS|TABLES|PAIRS, bd:view2 'r'),
+                       back one player + fade another as ONE price bet (_pairs.js): pair price = long price / short price x 100, value = amount x (1 + lev x move), lev 5 Quick / 2-20x Advanced,
+                       TP/SL, wins pay 95%, $0 = rugged; one pair a person, never yourself, both on the Board + one of them played in 7 days; closes on Close/TP/SL/$0/7 days neither plays/quarter close.
+                       Redis pr:on (rider id -> JSON). No extra Redis a hand: an open pair puts marker field '~pr' = 'pair' in rd:on:<player>, which feedCmds already reads, so onHand -> checkPairs.
+                       The weekly free $25 (rd:free:<payday>) works on a player back OR a pair (never tables), locked 7 days, profit only, coupon back if the price never moved.
+                       Left list = your pair, home-game rivals (sheet h2h, 3+ nights), hot vs cold, most traded; #pr-<long>-<short> opens one. POST /api/casino {a:'pr-open'|'pr-stop'}.
+                       Titles Arbitrage ($250 won, ac:n prwon) + Market Neutral (won while both fell, prneutral). No Discord /board pair yet.
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
                        Discord tables (Dec 11 2026, mockup C + D): /board table:<all|bj|fb|mad|uth|bac> = one table (tableCard in _board.js) + 'Back / Fade $X' button -> private picker (tableButton in _tables.js,
                        ids ix:pick|go|stop|ref:<key>): Back / Fade x $10-100 = the site's Quick ticket (5x, no end), then the same private message shows the ride with Close + Refresh.
