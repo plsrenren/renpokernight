@@ -9,10 +9,11 @@
 // Cost: one pipeline of 10 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
 // + one LRANGE per player who played since your last look (all listed players on the first load), + your rides (3 + your rides).
 import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_blackjack.js';
-import { myRides, RIDE } from './_ride.js';
+import { myRides, RIDE, freeKey } from './_ride.js';
 import { TABLE, tableMoney, myTables } from './_tables.js';
 import { DIV } from './_dividend.js';
-import { pairRows, pairCfg } from './_pairs.js';
+import { pairRows, pairCfg, startPair, stopPair, PAIR } from './_pairs.js';
+import { nextFree } from './_coupons.js';
 
 const LIST_MS = 30 * 86400e3, CACHE_MS = 30e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
@@ -84,7 +85,9 @@ const TCOLOR = { all: 0xece9ff, bj: 0xf1c75b, fb: 0x8ee0b0, mad: 0xff9f5a, uth: 
 const ixOpen = (B, k, day) => { const ds = Object.keys(B.ix.c).filter(f => f.endsWith('|' + k)).map(f => f.split('|')[0]).filter(d => d < day).sort(); return ds.length ? B.ix.c[ds.pop() + '|' + k] : 0; };
 export const BOARD_COMMAND = { name: 'board', description: 'The Board: casino players as stocks. Leave empty for the market, or pick a player', type: 1,
   options: [{ type: 3, name: 'name', description: 'Player name', autocomplete: true, required: false }, { type: 6, name: 'user', description: 'Or pick them by Discord account', required: false },
-    { type: 3, name: 'table', description: 'Or a table: back or fade the players vs the house, or one game', required: false, choices: Object.keys(INDEX.names).map(k => ({ name: `${INDEX.names[k]} · ${TLABEL[k]}`, value: k })) }] };
+    { type: 3, name: 'table', description: 'Or a table: back or fade the players vs the house, or one game', required: false, choices: Object.keys(INDEX.names).map(k => ({ name: `${INDEX.names[k]} · ${TLABEL[k]}`, value: k })) },
+    { type: 3, name: 'long', description: 'Pair trade: the player you think does better (with short:)', autocomplete: true, required: false },
+    { type: 3, name: 'short', description: 'Pair trade: the player you think does worse (with long:)', autocomplete: true, required: false }] };
 const px = lp => { const v = 100 * Math.exp(+lp || 0); return v.toFixed(v < 10 ? 3 : 2); };
 const pct = (a, b) => { const c = (Math.exp(a - b) - 1) * 100; return `${c > 0 ? '▲ +' : c < 0 ? '▼ -' : ''}${Math.abs(c).toFixed(2)}%`; };
 const bn = n => `**${String(n).replace(/[*_~`|\\]/g, '')}**`;
@@ -94,9 +97,16 @@ const sum = a => a.reduce((t, x) => t + x.a, 0);
 const linkRow = (label, url, extra = []) => [{ type: 1, components: [...extra, { type: 2, style: 5, label, url }] }];
 
 /** Interaction response data for /board. who = { id } of a player to show, or { name } to look up, or null for the market. me = who asked. */
-export async function boardCommand(who, me, table = null) {
+export async function boardCommand(who, me, table = null, pair = null, recs = null) {
   const now = Date.now(), B = await base(now);
   if (table && INDEX.names[table]) return tableCard(B, table, now);
+  if (pair && (pair.l || pair.s)) {
+    if (!pair.l || !pair.s) return { flags: 64, content: 'A pair needs both: **long:** (who you think does better) and **short:** (who does worse).', allowed_mentions: { parse: [] } };
+    const l = findP(B, pair.l), s = findP(B, pair.s);
+    if (!l || !s) return { flags: 64, content: `${!l ? bn(pair.l) : bn(pair.s)} isn't on the Board yet: no $5+ hand at a ridden game.`, allowed_mentions: { parse: [] } };
+    if (l.id === s.id) return { flags: 64, content: 'Pick two different players.', allowed_mentions: { parse: [] } };
+    return pairCard(B, l, s, me, recs, now);
+  }
   const L = B.players.filter(p => now - p.t < LIST_MS);
   if (who) {
     const want = who.name ? String(who.name).trim().toLowerCase() : null;
@@ -139,10 +149,12 @@ export async function boardCommand(who, me, table = null) {
   if (qd.length) fields.push({ name: '🏆 Best this quarter', value: `${bn(qd[0].n)} \`${px(qd[0].lp)}\``, inline: true });
   if (qd.length > 1) fields.push({ name: '📉 Rough quarter', value: `${bn(qd[qd.length - 1].n)} \`${px(qd[qd.length - 1].lp)}\``, inline: true });
   const tk = Object.keys(INDEX.names).filter(k => B.ix.lp[k] !== undefined);
+  const pt = topPair(B);
+  if (pt) fields.push({ name: '🔀 Most traded pair', value: `${bn(pt.ln)} over ${bn(pt.sn)} \`${px(pt.lp)}\` · ${money(pt.a)}`, inline: false });
   if (tk.length) fields.push({ name: '🏦 Tables', value: tk.map(k => `**${INDEX.names[k]}** \`${px(B.ix.lp[k])}\` ${pct(B.ix.lp[k], ixOpen(B, k, B.day))}`).join('\n'), inline: false });
   const desc = !L.length ? 'Nobody has played a $5+ hand yet. A stock lists with its first hand.' : live.length ? `🟢 Playing now: ${live.map(p => `${bn(p.n)} \`${px(p.lp)}\``).join(', ')}` : 'Nobody is playing right now.';
   return { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, url: `${SITE}/board`, title: `📈 The Board · ${qLabel(B.q)}`, description: desc, fields: L.length ? fields : [],
-    footer: { text: `Quarter close ${new Date(qEnd(B.q)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · every ride settles, prices back to 100.00 · /board name or table: for one` } }],
+    footer: { text: `Quarter close ${new Date(qEnd(B.q)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · every ride settles, prices back to 100.00 · /board name, table: or long: + short: for one` } }],
     components: linkRow('Open the Board', `${SITE}/board`) };
 }
 /** /board table:<key>: one table, public, with the Back / Fade button (private picker in _tables.js). */
@@ -166,3 +178,104 @@ function tableCard(B, k, now) {
     components: linkRow('Open on the Board', `${SITE}/board`, [{ type: 2, style: 1, label: `Back / Fade ${t}`, emoji: { name: '🎯' }, custom_id: `ix:pick:${k}` }]) };
 }
 const qStartOf = q => { const [y, n] = String(q).split('-Q'); return Date.UTC(+y, (+n - 1) * 3, 1, 16); };
+
+// ---------- Discord pair trades (Dec 15 2026, Renato's "ship", mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP E + F) ----------
+// /board long:<name> short:<name> = the pair card (public): pair price, both legs, poker night head to head (sheet), who's in it, Trade / Flip.
+// Trade opens a private picker = the site's Quick pair ticket: $10-$100 at 5x + the free coupon (weekly or desk). After a tap the same private
+// message shows your pair with Close + Refresh (a free pair shows 🔒 and pays out by itself). Custom amounts, 2x-20x, TP/SL stay on the site.
+// Ids: pr:pick:<l>:<s>, pr:go:<l>:<s>:<amt|free>, pr:flip:<l>:<s>, pr:stop, pr:ref. No extra Redis per hand (reads only when someone taps).
+const findP = (B, x) => { const w = String(x).trim().toLowerCase().replace(/^<@!?(\d+)>$/, '$1'); return B.players.find(p => p.id === w || p.n.toLowerCase() === w) || B.players.find(p => p.n.toLowerCase().startsWith(w)) || null; };
+const tick = n => '$' + String(n).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+/** The open pair with the most money on it (summed over riders on the same long / short). */
+function topPair(B) {
+  const g = {};
+  for (const r of B.pairs || []) { const k = r.l + '|' + r.s; (g[k] = g[k] || { ln: r.ln, sn: r.sn, l: r.l, s: r.s, a: 0, n: 0 }).a += r.a; g[k].n++; }
+  const top = Object.values(g).sort((a, b) => b.a - a.a || b.n - a.n)[0];
+  if (!top) return null;
+  const P = Object.fromEntries(B.players.map(p => [p.id, p]));
+  return { ...top, lp: (P[top.l] ? P[top.l].lp : 0) - (P[top.s] ? P[top.s].lp : 0) };
+}
+/** Home game nights both played (sheet records): how often the long one finished with the better net. null when none. */
+export function homeH2H(recs, ln, sn) {
+  if (!recs || !recs.length) return null;
+  const a = String(ln).toLowerCase(), b = String(sn).toLowerCase(), N = {};
+  for (const r of recs) { const k = r.key + '|' + r.type, n = String(r.player).toLowerCase(); if (n === a || n === b) (N[k] = N[k] || {})[n] = (N[k][n] || 0) + r.net; }
+  let w = 0, t = 0;
+  for (const n of Object.values(N)) if (a in n && b in n) { t++; if (n[a] > n[b]) w++; }
+  return t ? { w, t } : null;
+}
+function pairCard(B, l, s, me, recs, now) {
+  const lp = l.lp - s.lp, o = l.o - s.o, live = x => now - x.t < 10 * 60e3;
+  const when = x => live(x) ? `🟢 ${x.n.replace(/[*_~`|]/g, '')} playing now` : `${x.n.replace(/[*_~`|]/g, '')} last played <t:${Math.floor(x.t / 1000)}:R>`;
+  const fields = [
+    { name: '🎯 Long', value: `${bn(l.n)} \`${px(l.lp)}\`\n${pct(l.lp, 0)} quarter`, inline: true },
+    { name: '🔻 Short', value: `${bn(s.n)} \`${px(s.lp)}\`\n${pct(s.lp, 0)} quarter`, inline: true },
+    { name: 'This quarter', value: pct(lp, 0) || '—', inline: true }];
+  const h = homeH2H(recs, l.n, s.n);
+  if (h) fields.push({ name: '🃏 At poker night', value: `${bn(l.n)} finished higher ${h.w} of ${h.t} night${h.t === 1 ? '' : 's'} together`, inline: true });
+  const inIt = (B.pairs || []).filter(r => r.l === l.id && r.s === s.id);
+  if (inIt.length) fields.push({ name: '🔀 In this pair', value: inIt.map(r => `${bn(r.n)} ${money(r.a)}`).join('\n'), inline: true });
+  const flip = { type: 2, style: 2, label: 'Flip', emoji: { name: '⇄' }, custom_id: `pr:flip:${s.id}:${l.id}` };
+  const trade = { type: 2, style: 1, label: `Trade ${l.n.slice(0, 20)} over ${s.n.slice(0, 20)}`, emoji: { name: '🔀' }, custom_id: `pr:pick:${l.id}:${s.id}` };
+  const mine = l.id === me || s.id === me;
+  return { allowed_mentions: { parse: [] }, embeds: [{ color: 0x5fd0a8, url: `${SITE}/board`, title: `🔀 ${tick(l.n)} / ${tick(s.n)} · ${px(lp)} ${pct(lp, o)} today`,
+    description: `Up = ${bn(l.n)} beats ${bn(s.n)} at the casino. Down = ${bn(s.n)} catches up.\n${[l, s].sort((a, b) => b.t - a.t).map(when).join(' · ')}`, fields,
+    footer: { text: `Pair price = ${l.n} ÷ ${s.n} × 100 · rides move ${PAIR.lev}x · wins pay ${Math.round((1 - PAIR.fee) * 100)}%` } }],
+    components: linkRow('Open on the Board', `${SITE}/board#pr-${l.id}-${s.id}`, mine ? [flip] : [trade, flip]) };
+}
+const peph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
+const pupd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
+const pbtn = (id, label, style = 2) => ({ type: 2, style, label, custom_id: id });
+/** Your open pair, private: worth now + Close / Refresh (🔒 for a free pair). null = none. */
+async function pairView(me) {
+  const q = quarterOf(), [raw, lpRaw] = await kv(['HGET', 'pr:on', me.id], ['HGETALL', 'sk:lp:' + q]);
+  if (!raw) return null;
+  const LP = num(lpRaw), r = pairRows([me.id, raw], LP)[0];
+  if (!r) return null;
+  const now = px((+LP[r.l] || 0) - (+LP[r.s] || 0)), net = r.net, sign = net > 0 ? '+' : net < 0 ? '-' : '';
+  const locked = r.f && r.lk > Date.now();
+  const extra = [r.tp ? `take profit +${money(r.tp)}` : '', r.sl ? `stop loss -${money(r.sl)}` : ''].filter(Boolean).join(' · ');
+  const head = `${r.f ? '🎟 Free · ' : '🔀 '}**${r.ln}** over **${r.sn}** · ${sign}${money(Math.abs(net))}`;
+  const line = `${money(r.a)}${r.f ? ' free' : ''} at ${r.lev}x · in at ${px(r.e)} · now ${now}${extra ? ' · ' + extra : ''}`;
+  const end = locked ? `🔒 Locked · pays out by itself <t:${Math.floor(r.lk / 1000)}:D> · you keep the profit` : 'Closes if neither plays for 7 days.';
+  const back = r.f ? Math.max(0, net) : Math.max(0, r.a + net);
+  return { content: `${head}\n${line}\n${end}`, components: [{ type: 1, components: [...(locked ? [] : [pbtn('pr:stop', `Close · ${money(back)} back`)]), pbtn('pr:ref', 'Refresh')] }] };
+}
+/** Pair buttons. me = { id, name } of whoever pressed; recs = the sheet records (Flip redraws the card). */
+export async function pairButton(me, customId, recs = null) {
+  const [, act, l, s, amt] = String(customId).split(':');
+  if (act === 'flip') {
+    const B = await base(Date.now()), L = B.players.find(p => p.id === l), S = B.players.find(p => p.id === s);
+    if (!L || !S) return peph("One of them isn't on the Board any more.");
+    return { type: 4, data: { ...pairCard(B, L, S, me.id, recs, Date.now()), flags: 64 } };
+  }
+  if (act === 'ref') { const v = await pairView(me); return v ? pupd(v.content, v.components) : pupd('Your pair already ended.'); }
+  if (act === 'stop') {
+    const r = await stopPair(me);
+    if (r.err) return r.lock ? peph(r.err) : pupd(r.err);
+    boardBust();
+    const d = r.done;
+    return pupd(`🔀 Closed **${d.pn.replace(' / ', '** over **')}** (${d.in} → ${d.out}): ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}` : 'even'}. ${money(d.back)} back in your chips.`);
+  }
+  if (act === 'pick') {
+    const v = await pairView(me);
+    if (v) return peph(`You already have a pair open (one at a time).\n\n${v.content}`, v.components);
+    if (l === me.id || s === me.id) return peph("You can't be in your own pair.");
+    const [ln, sn, lpl, lps, freeUsed, cpRaw] = await kv(['HGET', 'bj:name', l], ['HGET', 'bj:name', s], ['HGET', 'sk:lp:' + quarterOf(), l], ['HGET', 'sk:lp:' + quarterOf(), s], ['SISMEMBER', freeKey(), me.id], ['HGET', 'cp', me.id]);
+    const fr = nextFree(freeUsed, cpRaw, RIDE.free);
+    const a = String(ln || 'them').replace(/[*_~`|]/g, ''), b = String(sn || 'them').replace(/[*_~`|]/g, '');
+    const amts = PAIR.amts.map(x => pbtn(`pr:go:${l}:${s}:${x}`, money(x).replace('.00', ''), 3));
+    return peph(`🔀 **${a} over ${b} at ${px((+lpl || 0) - (+lps || 0))}**\nWins if ${a} does better than ${b} from here.\nEvery 1% the pair moves = ${PAIR.lev}% of your trade. Close any time, wins pay ${Math.round((1 - PAIR.fee) * 100)}%. More options on the Board: <${SITE}/board>`,
+      [{ type: 1, components: [{ ...pbtn(`pr:x:${l}:${s}`, '🔀 Trade'), disabled: true }, ...amts] },
+       ...(fr.amt ? [{ type: 1, components: [pbtn(`pr:go:${l}:${s}:free`, `🎟 Free ${money(fr.amt).replace('.00', '')}${fr.n > 1 ? ` · ${fr.n} waiting` : ''} (pays out in 7 days)`, 1)] }] : [])]);
+  }
+  if (act === 'go') {
+    if (amt !== 'free' && !PAIR.amts.includes(+amt)) return pupd('Pick an amount.');
+    const r = await startPair(me, l, s, amt === 'free' ? 'free' : +amt);
+    if (r.err) { const v = await pairView(me); return v ? pupd(`${r.err}\n\n${v.content}`, v.components) : pupd(r.err); }
+    boardBust();
+    const v = await pairView(me);
+    return v ? pupd(v.content, v.components) : pupd(`🔀 **${r.ln}** over **${r.sn}** at ${r.at} (${money(r.amt)}).`);
+  }
+  return peph('Unknown button.');
+}

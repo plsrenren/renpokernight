@@ -70,7 +70,10 @@ poker-dashboard/
                        Redis pr:on (rider id -> JSON). No extra Redis a hand: an open pair puts marker field '~pr' = 'pair' in rd:on:<player>, which feedCmds already reads, so onHand -> checkPairs.
                        The weekly free $25 (rd:free:<payday>) works on a player back OR a pair (never tables), locked 7 days, profit only, coupon back if the price never moved.
                        Left list = your pair, home-game rivals (sheet h2h, 3+ nights), hot vs cold, most traded; #pr-<long>-<short> opens one. POST /api/casino {a:'pr-open'|'pr-stop'}.
-                       Titles Arbitrage ($250 won, ac:n prwon) + Market Neutral (won while both fell, prneutral). No Discord /board pair yet.
+                       Titles Arbitrage ($250 won, ac:n prwon) + Market Neutral (won while both fell, prneutral).
+                       Discord pairs (Dec 15 2026, mockup E + F): /board long:<name> short:<name> = pair card (pairCard in _board.js: price, both legs, poker night head to head from the sheet copy
+                       in memory (homeH2H), who's in it) + Trade / Flip buttons; Trade = private picker (pairButton, ids pr:pick|go|flip|stop|ref) $10-$100 at 5x + the free coupon, then your
+                       pair with Close + Refresh (free = 🔒, no Close). The market embed adds '🔀 Most traded pair'. Needs ?setup=1 (new options).
                        Discord /board (Dec 2026, mockup https://claude.ai/artifact/Lo3C1N5UNDdPabMWHGrTXP, #casino, public): empty = market embed, name|user = one stock + Back button (boardCommand in _board.js). Needs ?setup=1.
                        Discord tables (Dec 11 2026, mockup C + D): /board table:<all|bj|fb|mad|uth|bac> = one table (tableCard in _board.js) + 'Back / Fade $X' button -> private picker (tableButton in _tables.js,
                        ids ix:pick|go|stop|ref:<key>): Back / Fade x $10-100 = the site's Quick ticket (5x, no end), then the same private message shows the ride with Close + Refresh.
