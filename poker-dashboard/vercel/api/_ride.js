@@ -2,7 +2,7 @@
 // ride a slice of each of their next house-game hands for the rest of their session.
 //   - Pick $10 / $25 / $50 / $100 (RIDE.amts). Each hand rides a tenth of it (RIDE.part), never more than the player's own main bet.
 //   - Each hand pays the rider the same as the player's MAIN bet: main net / main bet (a double = 2x, blackjack 3:2), capped at
-//     ±RIDE.cap times the slice. Side bets never count. Roulette isn't ridden (shared table). A hit on a hard 18+ in blackjack
+//     ±RIDE.cap times the slice, plus RIDE.edge + STOCK.skew since Dec 15 2026 (the Board price's move). Side bets never count. Roulette isn't ridden (shared table). A hit on a hard 18+ in blackjack
 //     (g.thr, an obvious throw) doesn't count for riders.
 //   - A ride ends after RIDE.idle with no hand from the player (swept by the 5-minute scheduler, /api/invite?refresh=1), after
 //     RIDE.hands hands, when its chips run out, or when the rider presses Stop. What's left comes back.
@@ -41,7 +41,7 @@
 // while someone is riding that player.
 import { maybeHustlePost } from './_hustle.js';
 import { randomInt } from 'node:crypto';
-import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf } from './_blackjack.js';
+import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf, STOCK } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
@@ -53,7 +53,12 @@ export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, id
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
   // The Board's ticket (Dec 2026): custom $5-$500, a share per hand, how long, take profit / stop loss. Quick picks = no end.
   lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5, lock: 7 * 86400e3,
-  games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']) };
+  games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']),
+  // Rides pay the price move (Renato, Dec 15 2026): each hand pays x + the game's house edge + STOCK.skew, so a back earns what the Board
+  // shows (perfect play = slightly +EV) and a fade pays the opposite (95% on wins). edge = the pure house edge per main bet, x capped at
+  // +-cap first; = (4 x INDEX.edge - STOCK.edge) / 3, i.e. STOCK.edge without its variance part (rides add up, they don't compound).
+  // A baccarat Tie bet uses 'tie'. Hands the price skips (main bet under STOCK.min, obvious throws) don't count for rides either.
+  edge: { blackjack: -0.0011, 'free bet': 0.0132, madness: 0.0095, UTH: 0.0307, baccarat: 0.0114, 'three card': 0.0436, tie: 0.5245 } };
 const r2 = n => Math.round(n * 100) / 100;
 const isSes = r => r.v ? !!r.ses : true;                  // older rides = this session only
 const maxOf = r => r.v ? +r.mx || 0 : RIDE.hands;         // 0 = no hand limit
@@ -146,17 +151,18 @@ async function onHand(pid, raw, info) {
   let due = Infinity;
   for (const [rid, r] of riders) {
     if (now >= endAt(r)) { ends.push([rid, r, endWhy(r, now)]); continue; }   // their session had already ended / they skipped a week
-    const counts = RIDE.games.has(info.game) && !info.t && info.b > 0 && !(r.d && info.o);
+    const counts = RIDE.games.has(info.game) && !info.t && info.b >= STOCK.min && !(r.d && info.o);
     if (counts) {
       const per = Math.min(+r.p, info.b, r.f ? +r.p : +r.l);
       // a jackpot hand counts as a RIDE.cap (4x) win for backers and a 4x loss for faders (Renato, Dec 11 2026; replaced the 10% split)
-      const x = info.jp > 0 ? (r.d ? -RIDE.cap : RIDE.cap) : Math.max(-RIDE.cap, Math.min(RIDE.cap, (r.d ? -1 : 1) * info.m / info.b));
+      const x = info.jp > 0 ? (r.d ? -RIDE.cap : RIDE.cap) : (r.d ? -1 : 1) * (Math.max(-RIDE.cap, Math.min(RIDE.cap, info.m / info.b)) + (info.o ? RIDE.edge.tie : RIDE.edge[info.game] || 0) + STOCK.skew);
       let net = r2(per * x * (r.d && x > 0 ? 1 - RIDE.fee : 1));
       if (net < -r.l) net = -r2(r.l);
       if (r.v && !r.f && net) cmds.push(['HINCRBYFLOAT', 'rd:held', rid, net]);
       if (info.jp > 0 && !r.d) { r.jp = r2((+r.jp || 0) + net); cmds.push(['HSET', 'ac:n:' + rid, 'glazer', 1], ['SADD', 'ac:dirty', rid]); posts.push(`**${r.nm}** +${money(net)}`); }
       r.l = r2(r.l + net); r.n = (+r.n || 0) + 1; r.w = r2((+r.w || 0) + per); r.g = info.game;
-      r.k = x > 0 ? (+r.k || 0) + 1 : x < 0 ? 0 : +r.k || 0;
+      const raw = info.jp > 0 ? 1 : Math.sign(info.m) * (r.d ? -1 : 1);   // win runs go by the real result (a push isn't a win)
+      r.k = raw > 0 ? (+r.k || 0) + 1 : raw < 0 ? 0 : +r.k || 0;
       if (r.k >= 10) r.c = 1;
     }
     r.t = now;
