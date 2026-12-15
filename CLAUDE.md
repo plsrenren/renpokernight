@@ -277,7 +277,7 @@ poker-dashboard/
                        envelope odds (oddsFor: each point to +10 turns 5% Thin into Pay+1/Fat+3/Golden+1; then Pay into Fat/Golden; then Fat into Golden), NO cap, floor -3; crits
                        and payday unchanged, no more multiplying. Shown luck = buffs + one-shots in hash lk (house /beg events ~18%: BEG_EVENTS +1..+3 / -1..-2; tip karma: /tip or
                        /beg Give $10+ = 20/35/50% chance +1, one roll a day lk:k:<id>, none for a tip-back within 24h lk:t:<from>:<to>; Nah = 10% -1), used up (HDEL) by the claim.
-                       HIDDEN luck, never shown or mentioned anywhere (Renato): bets since the last claim (rb:vol diff vs snapshot lk:v "week|vol|net", written at each claim) earn up to
+                       HIDDEN luck, never shown anywhere EXCEPT the private Discord /luck reply (Dec 15 2026, Renato: dividend luck, rough day, lucky dice count; site, /daily reply and posts stay silent): bets since the last claim (rb:vol diff vs snapshot lk:v "week|vol|net", written at each claim) earn up to
                        6 dice at ~$100/250/500/1k/2k/3.5k (each ±25% per player per day, sha256 of id+day) + a rare bonus die, rolled silently at the claim (1-2 = 0, 3-5 = +1, 6 = +2).
                        Bad day luck (Dec 13 2026, Renato's ask, also HIDDEN): down $100/250/500/1k/2k+ at the house games since the last claim (rb:wk net diff vs lk:v) = +1..+5 (badDayLuck).
                        /beg odds read shown luck up to 10 (begOdds). /luck (ephemeral, #casino) = shown luck + odds. Lobby day job card: one folded "Luck +N" bar with buff chips

@@ -5,7 +5,8 @@
 //   buffs       each running buff adds its BUFFS[k].luck (_buffs.js), for as long as it runs
 //   one-shots   /beg events (Fortune cookie +1 ... Broken mirror -2) and tip karma (+1 / -1), kept in Redis hash `lk`
 //               (id -> points) until the next claim uses them up
-// HIDDEN luck, never shown or mentioned to players anywhere (Renato): betting at the house games (incl. live tables) earns up
+// HIDDEN luck: never shown on the site, the /daily reply or #casino posts. ONLY /luck in Discord (private reply) lists it (Renato,
+//   Dec 15 2026: "unhide the hidden luck, but only show it when you /luck on discord"): betting at the house games (incl. live tables) earns up
 //   to 6 secret dice, rolled silently at the claim (1-2 = 0, 3-5 = +1, 6 = +2) and added to the luck the envelope rolls with.
 //   The bets come from rb:vol (already counted per hand by feedCmds), snapshotted per player at each claim in `lk:v`
 //   (id -> "week|vol"), so hands cost no extra Redis commands. Dice steps (~$100/250/500/1k/2k/3.5k bet since the last claim) move
@@ -82,6 +83,8 @@ export function diceFor(played, id, day) {
   if (n < 6 && hands && randomInt(0, 10000) < (1 - Math.pow(0.98, hands)) * 10000) n++;
   return Math.min(6, n);
 }
+/** Dice reached so far by the steps alone (no bonus die roll), for /luck. The claim may land on a different day's ±25%, so it's a guide. */
+export const diceSteps = (played, id, day) => played > 0 ? jitter(id, day).filter(x => played >= x).length : 0;
 export const rollDice = n => Array.from({ length: n }, () => 1 + randomInt(0, 6));
 /** Reads for the claim: [lk one-shots, lk:v snapshot, this week's bets, last week's bets, this week's net, last week's net]. */
 export const luckReads = (id, wk, prevWk) => [['HGET', 'lk', id], ['HGET', 'lk:v', id], ['HGET', 'rb:vol:' + wk, id], ['HGET', 'rb:vol:' + prevWk, id],
