@@ -213,7 +213,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
 <li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li>
 <li>Pairs: back one player and fade another in one ride. The pair price is their prices divided (both start at 100), so you win when your player runs better, even if both lose. Moves 5x the pair (Advanced: 2x to 20x), one pair at a time, wins pay 95%. Closes after 7 days with neither playing.</li>
-<li>Free ride: one $25 a week from Thursday payday, on a player or a pair. Keep the profit, a loss costs nothing, locked for 7 days.</li></ul></details>
+<li>Free ride: one $25 a week from Thursday payday, on a player or a pair. Keep the profit, a loss costs nothing. It's locked and pays out by itself after 7 days.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -537,12 +537,12 @@ function tradePair(p) {
     const lk = m.lk > Date.now() && Math.abs((p.A.lp - p.B.lp) - m.e) > 1e-9;
     el.innerHTML = `<h2 style="margin-bottom:2px">Your pair</h2><div class="tv ${m.net > 0 ? 'up' : m.net < 0 ? 'dn' : ''}">${m.net >= 0 ? '+' : '-'}${money(Math.abs(m.net))}</div>
       <p class="note" style="margin-top:0">${m.f ? '🎟 Free ride · ' : ''}${money(m.a)} at ${m.lev}x on ${esc(p.A.n)} over ${esc(p.B.n)}, in at ${fmt(pxOf(m.e))}, now ${fmt(last(p))}${m.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p>
-      ${lk ? `<p class="note">🔒 Free rides are locked for 7 days: unlocks in ${left(m.lk - Date.now())}.</p>` : `<button class="go" data-pc="1"${busy ? ' disabled' : ''}>CLOSE · ${money(m.f ? Math.max(0, m.net) : Math.max(0, m.a + m.net))} BACK</button>`}` + sent; return;
+      ${lk ? `<p class="note">🔒 Free rides run 7 days: pays out in ${left(m.lk - Date.now())}.</p>` : `<button class="go" data-pc="1"${busy ? ' disabled' : ''}>CLOSE · ${money(m.f ? Math.max(0, m.net) : Math.max(0, m.a + m.net))} BACK</button>`}` + sent; return;
   }
   if (m) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">One pair at a time. Close your <b data-p="${esc(pid2(m.l, m.s))}" style="cursor:pointer;color:var(--tx)">${esc(m.ln)} / ${esc(m.sn)}</b> pair first.</p>` + sent; return; }
   if (tab === 'quick') {
     el.innerHTML = top + legs + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free $${C.free || 25} pair (keep what you win, locked 7 days)</button>` : ''}
+      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free $${C.free || 25} pair (keep what you win, pays out in 7 days)</button>` : ''}
       <p class="note">One tap opens it. No end, close any time. Wins pay ${fee}%. One free ride a week: use it on a player or a pair.</p>` + sent;
     return;
   }
@@ -581,7 +581,7 @@ function trade() {
     const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
     el.innerHTML = top + stack(sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(nm)}</h2>
     <div class="am">${(ix ? (IX && IX.amts) || [10, 25, 50, 100] : D.ride.amts).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win, locked 7 days)</button>` : ''}
+    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win, pays out in 7 days)</button>` : ''}
     <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml, advHtml(p), tab === 'quick');
     return;
   }
@@ -635,7 +635,7 @@ function summary() {
 
 
 // ---------- your rides ----------
-const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
+const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', free7: 'free ride done (7 days)', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
 // Everyone's open trades (Renato, Dec 14 2026: "make current trades public"): every back / fade on a player or a table, newest first,
 // from the b / f lists the board already sends (no extra reads). Signed out = this view only.
@@ -663,10 +663,10 @@ function posCard() {
     <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
   const pRow = !mp ? '' : (() => { const A = P.get(mp.l), B = P.get(mp.s), now = A && B ? A.lp - B.lp : mp.e, lk = mp.lk > Date.now() && Math.abs(now - mp.e) > 1e-9;
     return `<div class="pos"><div class="t"><span class="bdg p">PAIR</span><b data-p="${esc(pid2(mp.l, mp.s))}" style="cursor:pointer">${esc(mp.ln)} / ${esc(mp.sn)}</b>${mp.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${mp.net > 0 ? 'up' : mp.net < 0 ? 'dn' : ''}">${mp.net >= 0 ? '+' : '-'}${money(Math.abs(mp.net))}</span></div>
-    <div class="m"><span>${money(mp.a)} · ${mp.lev}x · in ${fmt(pxOf(mp.e))} · now ${fmt(pxOf(now))}${mp.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(mp.e) * (1 - 1 / mp.lev))}</span>` : ''}${mp.tp ? ` · TP +${money(mp.tp)}` : ''}${mp.sl ? ` · SL -${money(mp.sl)}` : ''}<br>until you close it</span>${lk ? `<span title="Free rides are locked for 7 days">🔒 ${left(mp.lk - Date.now())}</span>` : `<button data-pc="1"${busy ? ' disabled' : ''}>CLOSE</button>`}</div></div>`; })();
+    <div class="m"><span>${money(mp.a)} · ${mp.lev}x · in ${fmt(pxOf(mp.e))} · now ${fmt(pxOf(now))}${mp.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(mp.e) * (1 - 1 / mp.lev))}</span>` : ''}${mp.tp ? ` · TP +${money(mp.tp)}` : ''}${mp.sl ? ` · SL -${money(mp.sl)}` : ''}<br>until you close it</span>${lk ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(mp.lk - Date.now())}</span>` : `<button data-pc="1"${busy ? ' disabled' : ''}>CLOSE</button>`}</div></div>`; })();
   body = pRow + tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
-    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span>${x.lk > Date.now() ? `<span title="Free rides are locked for 7 days">🔒 ${left(x.lk - Date.now())}</span>` : `<button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button>`}</div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
+    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span>${x.lk > Date.now() ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(x.lk - Date.now())}</span>` : `<button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button>`}</div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
     : tRows || pRow ? '' : '<p class="note">No open rides.</p>');
   const openBody = body;
   body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.pr ? 'p' : x.d ? 'f' : 'b'}">${x.pr ? 'PAIR' : x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix || x.pr ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')

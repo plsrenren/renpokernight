@@ -56,6 +56,9 @@ const r2 = n => Math.round(n * 100) / 100;
 const isSes = r => r.v ? !!r.ses : true;                  // older rides = this session only
 const maxOf = r => r.v ? +r.mx || 0 : RIDE.hands;         // 0 = no hand limit
 const limitOf = r => isSes(r) ? RIDE.idle : RIDE.week;    // how long the player can skip before it closes
+/** When a ride closes by itself: the player skipped too long, or (free rides) 7 days after it started (Renato, Dec 15 2026: free rides auto-close at RIDE.lock). */
+const endAt = r => Math.min((+r.t || 0) + limitOf(r), r.f ? (+r.s || 0) + RIDE.lock : Infinity);
+const endWhy = (r, now) => r.f && now >= (+r.s || 0) + RIDE.lock ? 'free7' : isSes(r) ? 'idle' : 'idle7';
 const QKEEP = 120 * 86400;
 /** #casino post + the Board's wire. */
 export function say(content, extra = {}) {
@@ -139,7 +142,7 @@ async function onHand(pid, raw, info) {
   if (!riders.length) return;
   let due = Infinity;
   for (const [rid, r] of riders) {
-    if (now - (+r.t || 0) > limitOf(r)) { ends.push([rid, r, isSes(r) ? 'idle' : 'idle7']); continue; }   // their session had already ended / they skipped a week
+    if (now >= endAt(r)) { ends.push([rid, r, endWhy(r, now)]); continue; }   // their session had already ended / they skipped a week
     const counts = RIDE.games.has(info.game) && !info.t && info.b > 0 && !(r.d && info.o);
     if (counts) {
       const per = Math.min(+r.p, info.b, r.f ? +r.p : +r.l);
@@ -159,7 +162,7 @@ async function onHand(pid, raw, info) {
     else if (r.sl && net <= -r.sl) ends.push([rid, r, 'sl']);
     else if (mx && r.n >= mx) ends.push([rid, r, 'hands']);
     else if (r.l <= 0.004) ends.push([rid, r, 'out']);
-    else { cmds.push(['HSET', 'rd:on:' + pid, rid, JSON.stringify(r)]); due = Math.min(due, now + limitOf(r)); }
+    else { cmds.push(['HSET', 'rd:on:' + pid, rid, JSON.stringify(r)]); due = Math.min(due, endAt(r)); }
   }
   cmds.push(due < Infinity ? ['ZADD', 'rd:act', due, pid] : ['ZREM', 'rd:act', pid]);
   await kv(...cmds);
@@ -206,7 +209,7 @@ export async function startRide(me, pid, amt, fade = false, opt = {}) {
     mx: typeof dur === 'number' ? dur : 0, ses: dur === 's' ? 1 : 0, ...(tp ? { tp } : {}), ...(sl ? { sl } : {}) };
   const bk = 'rd:bk:' + luckKey(now).slice(6), pair = me.id + ':' + pid;   // who backed whom today (Snake)
   const qb = 'sk:qb:' + quarterOf(now);   // most backed this quarter (backs only)
-  const [, , , raw, snake] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', 'LT', now + limitOf(r), pid], ['HGETALL', 'rd:on:' + pid],
+  const [, , , raw, snake] = await kv(['HSET', 'rd:on:' + pid, me.id, JSON.stringify(r)], ['SADD', 'rd:my:' + me.id, pid], ['ZADD', 'rd:act', 'LT', endAt(r), pid], ['HGETALL', 'rd:on:' + pid],
     fade ? ['SISMEMBER', bk, pair] : ['SADD', bk, pair], ...(fade ? [] : [['EXPIRE', bk, 2 * 86400], ['HINCRBYFLOAT', qb, pid, amt], ['EXPIRE', qb, QKEEP]]), ...(free ? [] : [['HINCRBYFLOAT', 'rd:held', me.id, amt]]));
   const all = pairs(raw), n = all.filter(([, x]) => !x.d).length, faders = all.filter(([, x]) => x.d).map(([id]) => id);
   const acc = [];
@@ -227,7 +230,7 @@ export async function stopRide(me, pid) {
   const [raw] = await kv(['HGET', 'rd:on:' + pid, me.id]);
   if (!raw) { await kv(['SREM', 'rd:my:' + me.id, pid]).catch(() => {}); return { err: "That ride already ended." }; }
   const r = JSON.parse(raw), lk = lockedUntil(r);
-  if (lk > Date.now()) return { err: `🔒 Free rides are locked for 7 days. This one unlocks in ${untilText(lk - Date.now())}.`, lock: 1 };
+  if (lk > Date.now()) return { err: `🔒 Free rides run 7 days and close by themselves. This one pays out in ${untilText(lk - Date.now())}.`, lock: 1 };
   return { done: await finish(pid, me.id, r, 'stop') };
 }
 
@@ -254,8 +257,8 @@ export async function sweepRides(now = Date.now()) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);
     let next = Infinity;
     for (const [rid, r] of pairs(raw)) {
-      if (now - (+r.t || 0) > limitOf(r)) { await finish(pid, rid, r, isSes(r) ? 'idle' : 'idle7').catch(e => console.error('ride sweep', e)); ended++; }
-      else next = Math.min(next, (+r.t || 0) + limitOf(r));
+      if (now >= endAt(r)) { await finish(pid, rid, r, endWhy(r, now)).catch(e => console.error('ride sweep', e)); ended++; }
+      else next = Math.min(next, endAt(r));
     }
     await kv(next < Infinity ? ['ZADD', 'rd:act', next, pid] : ['ZREM', 'rd:act', pid]);
   }
@@ -299,7 +302,7 @@ export async function myRides(id) {
   const pids = my || [], raws = pids.length ? await kv(...pids.map(p => ['HGET', 'rd:on:' + p, id])) : [];
   const rides = [];
   pids.forEach((pid, k) => { if (!raws[k]) return; try { const r = JSON.parse(raws[k]); rides.push({ pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, l: r.l, p: r.p, n: r.n, f: r.f, jp: r.jp || 0, net: r2(r.l - r.a), t: r.t, s: r.s,
-    mx: maxOf(r), ses: isSes(r) ? 1 : 0, tp: r.tp || 0, sl: r.sl || 0, closes: (+r.t || 0) + limitOf(r), lk: lockedUntil(r) }); } catch (e) {} });
+    mx: maxOf(r), ses: isSes(r) ? 1 : 0, tp: r.tp || 0, sl: r.sl || 0, closes: endAt(r), lk: lockedUntil(r) }); } catch (e) {} });
   const done = (doneRaw || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
   const held = r2(rides.filter(x => !x.f).reduce((t, x) => t + Math.max(0, +x.l || 0), 0));   // "in rides": counts toward the chip leaders
   return { rides, free: !+freeUsed, done, held, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands, fee: RIDE.fee, lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers };
@@ -322,13 +325,13 @@ export async function rideButton(me, customId) {
     return eph(`🎯 **Ride ${nm}?** A tenth of your pick goes on each of ${nm}'s hands until you press Stop (it closes by itself if ${nm} skips 7 days). More options on the Board: <https://www.thepoker.study/board>\n**Back** = same result as their main bet, ${nm} gets 5% of what you win.\n**Fade** = the opposite result, winning hands pay ${Math.round((1 - RIDE.fee) * 100)}%.`,
       [{ type: 1, components: [{ type: 2, style: 2, label: 'Back', custom_id: `rd:x:${pid}:b`, disabled: true }, ...amts('')] },
        { type: 1, components: [{ type: 2, style: 2, label: 'Fade', custom_id: `rd:x:${pid}:f`, disabled: true }, ...amts(':f')] },
-       ...(+freeUsed ? [] : [{ type: 1, components: [btn('🎟 Free $25 back (locked 7 days)', 'free', 3)] }])]);
+       ...(+freeUsed ? [] : [{ type: 1, components: [btn('🎟 Free $25 back (pays out in 7 days)', 'free', 3)] }])]);
   }
   if (act === 'go') {
     const fade = side === 'f', r = await startRide(me, pid, amt === 'free' ? 'free' : +amt, fade);
     if (r.err) return upd(r.err);
     return upd(fade ? `🔻 You're fading **${r.name}**: ${money(r.per)} against each of their hands, up to ${money(r.amt)}. \nIt runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`
-      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\n${r.free ? `Free rides are locked for 7 days: it runs until the $25 is used up, or until the 7 days pass and you press Stop, or ${r.name} skips 7 days.` : `It runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`} Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid));
+      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\n${r.free ? `Free rides are locked: it runs 7 days and pays out by itself (sooner if the $25 is used up).` : `It runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`} Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid));
   }
   if (act === 'stop') {
     const r = await stopRide(me, pid);

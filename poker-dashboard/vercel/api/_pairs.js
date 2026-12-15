@@ -130,7 +130,7 @@ export async function stopPair(me) {
   if (!raw) return { err: 'That pair already ended.' };
   const r = JSON.parse(raw), LP = await prices(r.q);
   const lk = lockedUntil(r), moved = Math.abs(pairLp(r, LP) - r.e) > 1e-9;
-  if (lk > Date.now() && moved && r.q === quarterOf()) { const h = Math.ceil((lk - Date.now()) / 3600e3); return { err: `🔒 Free rides are locked for 7 days. This one unlocks in ${h > 48 ? Math.ceil(h / 24) + ' days' : h + ' hours'}.`, lock: 1 }; }
+  if (lk > Date.now() && moved && r.q === quarterOf()) { const h = Math.ceil((lk - Date.now()) / 3600e3); return { err: `🔒 Free rides run 7 days and close by themselves. This one pays out in ${h > 48 ? Math.ceil(h / 24) + ' days' : h + ' hours'}.`, lock: 1 }; }
   const done = await settle(me.id, r, LP, r.q !== quarterOf() ? 'q' : 'stop');
   return done ? { done } : { err: 'That pair already ended.' };
 }
@@ -142,7 +142,7 @@ export async function checkPairs(pid) {
   if (!mine.length) { await marks([pid], raw); return; }
   for (const [id, r] of mine) {
     const lp = pairLp(r, LP), { net, v } = payout(r, lp);
-    const why = v <= 0 ? 'bust' : r.f ? null : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
+    const why = v <= 0 ? 'bust' : r.f ? (Date.now() >= lockedUntil(r) ? 'free7' : null) : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
     if (why) await settle(id, r, LP, why).catch(e => console.error('pair check', e));
   }
 }
@@ -160,6 +160,7 @@ export async function sweepPairs(now = Date.now()) {
     const LP = LPq[r.q];
     if (r.q !== q) { await settle(id, r, LP, 'q', true).catch(e => console.error('pair sweep', e)); n++; continue; }
     if (worth(r, pairLp(r, LP)) <= 0) { await settle(id, r, LP, 'bust').catch(e => console.error('pair sweep', e)); n++; continue; }
+    if (r.f && now >= lockedUntil(r)) { await settle(id, r, LP, 'free7').catch(e => console.error('pair sweep', e)); n++; continue; }   // free pairs end after 7 days (Renato, Dec 15 2026)
     if (now - Math.max(+r.st || 0, T[r.l] || 0, T[r.s] || 0) > PAIR.idle) { await settle(id, r, LP, 'idle7').catch(e => console.error('pair sweep', e)); n++; }
   }
   return n;

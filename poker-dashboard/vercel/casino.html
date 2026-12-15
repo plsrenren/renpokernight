@@ -886,10 +886,10 @@ function backBtn(f) {
 }
 function ridesCard() {
   const R = S.rides; if (!S.me || !R) return '';
-  const why = { idle: 'session ended', idle7: 'they skipped 7 days', hands: 'hands done', out: 'chips ran out', stop: 'you stopped', tp: 'take profit hit', sl: 'stop loss hit', q: 'quarter close', bust: 'rugged' };
+  const why = { idle: 'session ended', idle7: 'they skipped 7 days', free7: 'free ride done (7 days)', hands: 'hands done', out: 'chips ran out', stop: 'you stopped', tp: 'take profit hit', sl: 'stop loss hit', q: 'quarter close', bust: 'rugged' };
   const last = R.done && R.done[0] && Date.now() - R.done[0].at < 60 * 60e3 && !pref('rdSeen:' + R.done[0].at, false) ? R.done[0] : null;
   const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.d ? '🔻 fading · ' : r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}${r.mx ? '/' + r.mx : ''} hand${r.n === 1 && !r.mx ? '' : 's'} ${r.mx ? '' : ` · ${r.ses ? 'this session' : 'until you stop'}`}</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
-    <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span>${r.lk > Date.now() ? `<span class="rstop" title="Free rides are locked for 7 days">🔒 ${Math.ceil((r.lk - Date.now()) / 864e5)}d</span>` : `<button class="rstop" data-rstop="${esc(r.pid)}">STOP</button>`}</div></div>`).join('');
+    <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span>${r.lk > Date.now() ? `<span class="rstop" title="Free rides run 7 days, then pay out">🔒 ${Math.ceil((r.lk - Date.now()) / 864e5)}d</span>` : `<button class="rstop" data-rstop="${esc(r.pid)}">STOP</button>`}</div></div>`).join('');
   return `<div class="rides"><h2>🎯 Riding${R.held ? ` <small class="rheld">In rides ${money(R.held)}</small>` : ''}</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.dv ? `💰 Dividend: ${esc(last.pn)} was the top ${last.ix ? 'table' : 'stock'} yesterday, <b class="pos">+${money(last.profit)}</b> on your ${money(last.a)} ride.</div>` : `${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'}${last.ix ? ` (${last.in} → ${last.out})` : ` after ${last.n} hand${last.n === 1 ? '' : 's'}`}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>`}` : ''}
     ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until you stop it, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
     <a class="rboard" href="/board">Open the Board →</a>
@@ -905,7 +905,7 @@ function ridePicker() {
     <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay ${fee}%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} <a href="/board">More options on the Board</a></p>
     <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25, locked 7 days)</button>` : ''}
+    ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25, pays out in 7 days)</button>` : ''}
     ${rpick.err ? `<div class="er">${esc(rpick.err)}</div>` : ''}<button class="x" data-rclose>Cancel</button></div>`;
   d.addEventListener('click', e => { if (e.target === d) { rpick = null; ridePicker(); } });
   document.body.append(d);
