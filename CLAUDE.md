@@ -264,7 +264,7 @@ poker-dashboard/
                        in ONE HMGET (a command cheaper than before). Lobby card rows (jpExtras/ebTick in casino.html, J.fresh.mine = HGET jp:fr in the lobby trip), /jackpot fields, win post lines.
                        Side Hustle (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/KWUZLpLRKUtEXXTJ33bctB): _hustle.js. Each casino day one random house game (never this week's
                        GOTW, never yesterday's; hash of the date chained from START 2026-12-15, no Redis) gets one mission for everyone (MISSIONS: win N hands, naturals, doubles, side bet hits,
-                       UTH flush+, Banker/win runs, Tie, straight-up number...; $15-$60, $5+ hands only). Hands pass their events as stats.hu (hustleEvBj/Uth/Bac/Ro) and feedCmds adds ONE
+                       UTH flush+, Banker/win runs, Tie, straight-up number...; $5-$20 (cut from $15-$60 Dec 15 2026, Renato), $5+ hands only). Hands pass their events as stats.hu (hustleEvBj/Uth/Bac/Ro) and feedCmds adds ONE
                        EVAL (HUSTLE_LUA) only on a hand of the day's game that can move it (hu:<day> hash: id -> progress, d:<id>, '#', 'f' finishers). Prize paid on the spot (books 'side hustle',
                        a TEAM perk). 3rd finisher = round on the house: every finisher (and later ones) +2 shown luck in lk; kvHooks.onHustle -> roundPost (#casino line). Daily #casino post
                        (last call + today's) from sweepRides (maybeHustlePost, hu:post:<day>). Discord: progress footer (hustleTag) + private note on finishing (hustleNote, hustleSink);
