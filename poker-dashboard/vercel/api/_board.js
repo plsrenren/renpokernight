@@ -79,8 +79,8 @@ export async function boardWeb(req, me, out) {
 // Text-only embeds (Discord can't color text, so ▲ / ▼ carry the direction). Reads: the shared summary above (+ one LRANGE for a stock).
 const SITE = 'https://www.thepoker.study';
 // Tables on Discord (Dec 11 2026, mockup C + D): /board table:<key> = one table + a Back / Fade button (tableButton in _tables.js); the market gets a Tables field.
-const TLABEL = { all: 'Players vs the House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Double Down Madness', uth: 'Ultimate Texas Hold\'em', bac: 'Baccarat' };
-const TCOLOR = { all: 0xece9ff, bj: 0xf1c75b, fb: 0x8ee0b0, mad: 0xff9f5a, uth: 0xe0507f, bac: 0x8f78f0 };
+const TLABEL = { all: 'Players vs the House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Double Down Madness', uth: 'Ultimate Texas Hold\'em', bac: 'Baccarat', tc: 'Three Card Poker' };
+const TCOLOR = { all: 0xece9ff, bj: 0xf1c75b, fb: 0x8ee0b0, mad: 0xff9f5a, uth: 0xe0507f, bac: 0x8f78f0, tc: 0x9fe870 };
 /** A table's last close before day (its open for that day); 0 = the quarter's start. */
 const ixOpen = (B, k, day) => { const ds = Object.keys(B.ix.c).filter(f => f.endsWith('|' + k)).map(f => f.split('|')[0]).filter(d => d < day).sort(); return ds.length ? B.ix.c[ds.pop() + '|' + k] : 0; };
 export const BOARD_COMMAND = { name: 'board', description: 'The Board: casino players as stocks. Leave empty for the market, or pick a player', type: 1,
@@ -111,7 +111,7 @@ export async function boardCommand(who, me, table = null, pair = null, recs = nu
   if (who) {
     const want = who.name ? String(who.name).trim().toLowerCase() : null;
     const p = B.players.find(x => want ? x.n.toLowerCase() === want : x.id === who.id) || (want && B.players.find(x => x.n.toLowerCase().startsWith(want)));
-    if (!p) return { flags: 64, content: who.id === me ? "You're not on the Board yet. Play a $5+ hand at blackjack, Free Bet, Madness, UTH or baccarat and you'll list." : "They're not on the Board yet: no $5+ hand at a ridden game.", allowed_mentions: { parse: [] } };
+    if (!p) return { flags: 64, content: who.id === me ? "You're not on the Board yet. Play a $5+ hand at blackjack, Free Bet, Madness, UTH, Three Card or baccarat and you'll list." : "They're not on the Board yet: no $5+ hand at a ridden game.", allowed_mentions: { parse: [] } };
     const [raw] = await kv(['LRANGE', `sk:h:${B.q}:${p.id}`, 0, 999]);
     const H = (raw || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return { t: +t, lp: +lp, x: +x, g, jp: !!j && j !== 'eb', eb: j === 'eb' }; });   // newest first
     const day = Math.max(lastReset(now), qStartOf(B.q)), today = H.filter(h => h.t >= day), wkS = Math.max(qStartOf(B.q), now - 7 * 864e5);

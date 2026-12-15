@@ -242,12 +242,12 @@ const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="--c:${p.c};widt
 const D = { at: 0, q: '', players: [], me: null, rides: null, bal: null, ride: { lo: 5, hi: 500, pers: [5, 10, 20, 50], amts: [10, 25, 50, 100], fee: .05, max: 3 }, wire: [], hidden: 0 };
 const T = new Map();          // 'ix:<key>' -> table (index stock), same shape as a player + ix, k, ic
 let IXH = [], IX = null, view = ['t', 'r'].includes(localStorage.getItem('bd:view2')) ? localStorage.getItem('bd:view2') : 'p';   // players first (Renato)
-const TNAME = { all: 'Players vs House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Madness', uth: "Ultimate Hold'em", bac: 'Baccarat' };
-const TGAME = { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' };
+const TNAME = { all: 'Players vs House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Madness', uth: "Ultimate Hold'em", bac: 'Baccarat', tc: 'Three Card' };
+const TGAME = { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac', 'three card': 'tc' };
 // the lobby's game rows (casino.html): same symbol + color, dark tile with a colored left edge
-const TCOL = { all: '#ece9ff', bj: '#f1c75b', fb: '#8ee0b0', mad: '#ff9f5a', uth: '#e0507f', bac: '#8f78f0' };
-const TSHORT = { all: 'Vs House', uth: 'UTH' };   // the list column is narrow
-const TICON = { all: 'VS', bj: '♠', fb: '♦', mad: '2×', uth: '♣', bac: '♥' };
+const TCOL = { all: '#ece9ff', bj: '#f1c75b', fb: '#8ee0b0', mad: '#ff9f5a', uth: '#e0507f', bac: '#8f78f0', tc: '#9fe870' };
+const TSHORT = { all: 'Vs House', uth: 'UTH', tc: '3 Card' };   // the list column is narrow
+const TICON = { all: 'VS', bj: '♠', fb: '♦', mad: '2×', uth: '♣', bac: '♥', tc: '3' };
 const cur = () => P.get(sel) || T.get(sel) || (sel && sel.startsWith('pr:') ? pairOf(sel) : null);
 const P = new Map();          // id -> player { id, n, c, tk, lp, o, t, b, f, h: [{t, px, x, g}] oldest first }
 const FULL = new Set();       // players whose whole quarter is loaded

@@ -23,7 +23,7 @@ const WEEK = 7 * 864e5;
 /** the counting began the week of Nov 30 2026; weeks before it have no snapshot */
 export const FROM = Date.UTC(2026, 10, 30, 16);
 export const SHOW_MAX = 6;
-const HOUSE = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette'];
+const HOUSE = ['blackjack', 'free bet', 'madness', 'UTH', 'three card', 'baccarat', 'roulette'];
 const SNAP_F = [...HOUSE, 'duels', 'daily', 'naturals', 'sdbl', 'sside', 'rlsp'];
 const SNAP_KEEP = 130 * 86400, QS_KEEP = 400 * 86400, YS_KEEP = 800 * 86400;
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -168,7 +168,7 @@ export async function trophyWeb(req, me, sheet, out) {
 // ---------- the /trophy Discord command's picture (/api/trophycard, drawn by trophyCardTree in _late.js) ----------
 /** the house games in the order the page shows them: [ac:n key, name, suit, colour] (same as trophy.html GAMES) */
 export const GAMES = [['blackjack', 'Blackjack', '♠', '#f1c75b'], ['free bet', 'Free Bet', '♥', '#ff7aa8'], ['madness', 'Madness', '♦', '#ff9f5a'],
-  ['UTH', 'UTH', '♣', '#c58cff'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
+  ['UTH', 'UTH', '♣', '#c58cff'], ['three card', 'Three Card', '3', '#9fe870'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
 const PER_WORD = { 'This week': 'this week', 'Last week': 'last week' };
 
 /** the 6 play-style cards for a period, PUBLIC wording only (no bet amounts): [label, word, line, meter 0-1].

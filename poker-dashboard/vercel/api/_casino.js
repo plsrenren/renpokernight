@@ -6,7 +6,7 @@
 //   GET  /api/casino             → who you are, your chips, daily, leaderboard, "just now" feed, any unfinished hand
 //   GET  /api/casino?jp=1        → just the casino jackpot (pot, cap, last win) for the lobby banner's refresh
 //   GET  /api/casino?ro=1        → the shared #casino roulette table (see rouletteWeb in _roulette.js)
-//   POST /api/casino {a: …}      → daily | bj (mode 'free' = Free Bet, side = Push 22) | bj-act | uth | uth-act | bac | ro-open | ro-bet | logout
+//   POST /api/casino {a: …}      → daily | bj (mode 'free' = Free Bet, side = Push 22) | bj-act | uth | uth-act | tc | tc-act (Three Card Poker) | bac | ro-open | ro-bet | logout
 //   GET/POST /api/shop           → the /shop page (Study Cards), handled by shopWeb in _shop.js
 //
 // Chips are the Discord bot's (bj:bal keyed by Discord user ID), so the site and Discord stay in sync both ways.
@@ -19,6 +19,7 @@ import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, 
 import { teamView, jpBackfill } from './_team.js';
 import { rakeUncap } from './_rakeback.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
+import { newHand as tcStart, tcAction, publicTc, MAX_TC_ANTE, MAX_PP, MAX_SIX } from './_threecard.js';
 import { playHand } from './_baccarat.js';
 import { REWARD_LIST } from './_rewards.js';
 import { lotteryView } from './_lottery.js';
@@ -43,7 +44,7 @@ const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 const go = (url, cookies = []) => { const h = new Headers({ Location: url, 'Cache-Control': 'no-store' }); cookies.forEach(c => h.append('Set-Cookie', c)); return new Response(null, { status: 302, headers: h }); };
 // messages from the shared game code are written for Discord; tidy them for the page
-const plain = m => String(m).replace(/\*\*/g, '').replace(/Use \/daily/g, 'Claim your daily chips').replace(/with \/(blackjack|freebet|madness|uth)/g, 'from the lobby');
+const plain = m => String(m).replace(/\*\*/g, '').replace(/Use \/daily/g, 'Claim your daily chips').replace(/with \/(blackjack|freebet|madness|uth|threecard)/g, 'from the lobby');
 
 // ---------- session cookie: base64url(JSON).hmac ----------
 const secret = () => process.env.SESSION_SECRET || process.env.DISCORD_CLIENT_SECRET || process.env.DISCORD_BOT_TOKEN || '';
@@ -149,7 +150,7 @@ async function state(me, sheet) {
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
   const feed = groupFeed((feedRaw || []).map(x => { try { const f = JSON.parse(x); if (sn[f.id]) f.name = sn[f.id]; return f; } catch (e) { return null; } }).filter(Boolean));
   await fixNames(names, sn);
-  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
+  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, maxSix: MAX_SIX, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
     open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null, Date.now(), jpwMe) };
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
@@ -167,13 +168,14 @@ async function state(me, sheet) {
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // an unfinished hand started on the site comes back after a reload
   const c = {}; for (let k = 0; k < (cur || []).length; k += 2) c[cur[k]] = cur[k + 1];
-  if (!c.bj && !c.fb && !c.uth && !c.mad) return body;
-  const [bjRaw, fbRaw, uthRaw, madRaw] = await kv(['GET', 'bj:g:' + (c.bj || 'none')], ['GET', 'bj:g:' + (c.fb || 'none')], ['GET', 'uth:g:' + (c.uth || 'none')], ['GET', 'bj:g:' + (c.mad || 'none')]);
+  if (!c.bj && !c.fb && !c.uth && !c.mad && !c.tc) return body;
+  const [bjRaw, fbRaw, uthRaw, madRaw, tcRaw] = await kv(['GET', 'bj:g:' + (c.bj || 'none')], ['GET', 'bj:g:' + (c.fb || 'none')], ['GET', 'uth:g:' + (c.uth || 'none')], ['GET', 'bj:g:' + (c.mad || 'none')], ['GET', 'tc:g:' + (c.tc || 'none')]);
   const b = body.me.bal || 0;
   if (bjRaw) { const g = JSON.parse(bjRaw); if (!g.over && g.uid === me.id) body.bj = publicHand(g, b); }
   if (fbRaw) { const g = JSON.parse(fbRaw); if (!g.over && g.uid === me.id) body.fb = publicHand(g, b); }
   if (madRaw) { const g = JSON.parse(madRaw); if (!g.over && g.uid === me.id) body.mad = publicHand(g, b); }
   if (uthRaw) { const g = JSON.parse(uthRaw); if (g.stage !== 'done' && g.uid === me.id) body.uth = publicUth(g, b); }
+  if (tcRaw) { const g = JSON.parse(tcRaw); if (g.stage !== 'done' && g.uid === me.id) body.tc = publicTc(g, b); }
   return body;
 }
 
@@ -191,7 +193,7 @@ const actResult = (r, view) => r.gone ? out({ err: 'That hand expired. Deal a ne
 // A game request runs inside jpSink (see kv in _blackjack.js), so a jackpot this hand paid comes back as { jackpot: { win, game } }
 // and the page turns the gold card over. Alongside the hand, one HMGET of the pot's last hit ({ jp: { wins, last } }) lets every
 // casino table show "X hit the jackpot" when someone else wins. That read runs at the same time as the hand, so it adds no wait.
-const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'bac', 'ro-open', 'ro-bet']);
+const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'tc', 'tc-act', 'bac', 'ro-open', 'ro-bet']);
 // The jackpot's last hit, kept JP_MS on this instance (Dec 12 2026, saves a Redis command a game request): someone else's hit shows up to
 // 30 seconds later on the other tables. A hit this instance pays is read from the hand itself (wins), so the winner never waits.
 const JP_MS = 30e3;
@@ -266,6 +268,13 @@ async function act(req, me) {
       return out({ bal: r.bal, hand: publicUth(r.g, r.bal) });
     }
     case 'uth-act': return actResult(await uthAction(who, String(b.id || '').replace(/[^0-9a-f]/g, ''), String(b.do)), publicUth);
+    case 'tc': {   // Three Card Poker (_threecard.js): deals only when Ante x2 + Pair Plus + 6 Card Bonus is there (the Play bet is held)
+      const r = await tcStart(who, int(b.ante, 1, MAX_TC_ANTE, 10), int(b.pp, 0, MAX_PP, 0), int(b.six, 0, MAX_SIX, 0));
+      if (r.err) return out({ err: plain(r.err) });
+      await remember(me, 'tc', r.g.id);
+      return out({ bal: r.bal, hand: publicTc(r.g, r.bal) });
+    }
+    case 'tc-act': return actResult(await tcAction(who, String(b.id || '').replace(/[^0-9a-f]/g, ''), String(b.do)), publicTc);
     case 'ro-open': case 'ro-bet': return rouletteWeb(req, me, out, b); // the shared #casino roulette table (see _roulette.js)
     case 'bac': {
       const side = ['player', 'banker', 'tie'].includes(b.side) ? b.side : 'banker';

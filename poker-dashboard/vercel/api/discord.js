@@ -16,6 +16,7 @@
 //   /daily /blackjack /freebet /chips  blackjack (and Free Bet Blackjack) with chips (see _blackjack.js; needs Upstash storage)
 //   /duel                   player vs player for chips: coin flip (default), rock paper scissors or high card (see _duel.js)
 //   /uth                    Ultimate Texas Hold'em against the dealer for chips (see _uth.js)
+//   /threecard              Three Card Poker against the dealer, Pair Plus side bet (see _threecard.js)
 //   /roulette               shared roulette table, 30 seconds to bet, then it spins (see _roulette.js)
 //   /baccarat               bet Player, Banker or Tie (see _baccarat.js)
 //   /lottery odds           this quarter's lottery: jackpot, your tickets and everyone's odds (see _lottery.js)
@@ -34,6 +35,7 @@ import { BLACKJACK_COMMANDS, blackjackCommand, blackjackButton } from './_blackj
 import { DUEL_COMMAND, duelCommand, duelButton, sweepDuels } from './_duel.js';
 import { SEATS_COMMAND, startSeats, reshuffle } from './_seats.js';
 import { UTH_COMMAND, uthCommand, uthButton } from './_uth.js';
+import { TC_COMMAND, tcCommand, tcButton } from './_threecard.js';
 import { ROULETTE_COMMAND, rouletteCommand, rouletteInteraction } from './_roulette.js';
 import { BACCARAT_COMMAND, baccaratCommand, baccaratButton } from './_baccarat.js';
 import { casinoWeb } from './_casino.js';
@@ -88,6 +90,7 @@ const COMMANDS = [
   ...BLACKJACK_COMMANDS,
   DUEL_COMMAND,
   UTH_COMMAND,
+  TC_COMMAND,
   ROULETTE_COMMAND,
   BACCARAT_COMMAND,
   SEATS_COMMAND,
@@ -134,7 +137,7 @@ sheet.peek = () => cache; // whatever copy is in memory right now, without fetch
 const webRoute = req => { const w = new URL(req.url).searchParams.get('web'); return w === 'login' || w === 'casino' || w === 'shop' || w === 'poker' || w === 'live' || w === 'me' || w === 'trophy' || w === 'board' || w === 'desk' ? w : null; };
 
 // casino replies carry their table picture as an upload (see _attach.js), so it shows with the message instead of loading after it
-const PIC_BUTTONS = /^(bj|du|uth|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'baccarat', 'roulette', 'pack'];
+const PIC_BUTTONS = /^(bj|du|uth|tc|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'threecard', 'baccarat', 'roulette', 'pack'];
 // after an answer is sent: checks the players whose casino numbers just changed for new accolades (see _accolades.js)
 // Jackpot win posts: kv() calls this the moment a jackpot pays out (any route), so requests no longer check jp:news every time
 // (Dec 3 2026, saves 2 Redis commands a request). The once-a-minute title check below also sweeps jp:news as a safety net.
@@ -222,6 +225,9 @@ async function answer(i) {
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('uth:')) { // /uth buttons
     try { return await uthButton(i, cache.recs ? cache : null); } catch (e) { console.error('uth button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('tc:')) { // /threecard buttons
+    try { return await tcButton(i, cache.recs ? cache : null); } catch (e) { console.error('threecard button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
   if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('ro:')) { // roulette bets, chip size, Number box
     try { return await rouletteInteraction(i, cache.recs ? cache : null, waitUntil); } catch (e) { console.error('roulette', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
@@ -261,7 +267,7 @@ async function answer(i) {
   }
   // chip commands answer from the sheet copy already in memory (names only) instead of waiting on Google: a slow sheet read
   // could push the reply past Discord's 3 seconds after the bet was already taken. The copy refreshes in the background.
-  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy', 'board'];
+  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'threecard', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy', 'board'];
   const chipCmd = CHIP.includes(i.data.name);
   if (chipCmd && (i.data.name === 'daily' || i.data.name === 'duel')) waitUntil(sweepDuels().catch(e => console.error('duel sweep', e))); // refunds stuck duels
   const s = chipCmd ? (cache.recs ? cache : null) : await sheet();
@@ -274,6 +280,7 @@ async function answer(i) {
   if (beg) return beg;
   if (i.data.name === 'duel') return duelCommand(i, opts, s);
   if (i.data.name === 'uth') return uthCommand(i, opts, s);
+  if (i.data.name === 'threecard') return tcCommand(i, opts, s);
   if (i.data.name === 'baccarat') return baccaratCommand(i, opts, s);
   if (i.data.name === 'seats') return json(startSeats(i, opts, s, waitUntil));
   if (i.data.name === 'game' || i.data.name === 'tourney' || i.data.name === 'cash') { // pitboss role only (plus Renato and admins), see inviteBlocked

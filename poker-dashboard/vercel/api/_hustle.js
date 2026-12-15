@@ -20,14 +20,18 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const HUSTLE = { minBet: 5, round: 3, luck: 2, keep: 3 * 86400, lastHour: 3600e3 };
 const DAY = 864e5, START = '2026-12-15';
-export const HUSTLE_GAMES = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette'];
-export const GAME_NAME = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'Ultimate Texas', baccarat: 'Baccarat', roulette: 'Roulette' };
-export const GAME_CMD = { blackjack: '/blackjack', 'free bet': '/freebet', madness: '/madness', UTH: '/uth', baccarat: '/baccarat', roulette: '/roulette' };
-export const GAME_ROUTE = { blackjack: 'blackjack', 'free bet': 'freebet', madness: 'madness', UTH: 'uth', baccarat: 'baccarat', roulette: 'roulette' };
+export const HUSTLE_GAMES = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette', 'three card'];
+// Three Card Poker joined the draw (Renato, Dec 15 2026) from the casino day ADDED['three card'] on; earlier days keep the old pool,
+// so days already picked (and the "not yesterday's" chain) don't change when it ships.
+const ADDED = { 'three card': '2026-12-16' };
+export const GAME_NAME = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'Ultimate Texas', baccarat: 'Baccarat', roulette: 'Roulette', 'three card': 'Three Card' };
+export const GAME_CMD = { blackjack: '/blackjack', 'free bet': '/freebet', madness: '/madness', UTH: '/uth', baccarat: '/baccarat', roulette: '/roulette', 'three card': '/threecard' };
+export const GAME_ROUTE = { blackjack: 'blackjack', 'free bet': 'freebet', madness: 'madness', UTH: 'uth', baccarat: 'baccarat', roulette: 'roulette', 'three card': 'threecard' };
 
 // Missions per game. s = 1: a run (a win adds 1, a loss starts over, anything else skips); else each hand adds f(e).
 // e = the hand's events (hustleEv* below): w main result sign, nat, dbl paid doubles won, fdbl free doubles won, sw side bets won,
-// p22, pog, war, match, mad2, cat (UTH hand rank 0-9), trips, bk (banker bet: 1 won, -1 lost), tie, num (straight-up hit).
+// p22, pog, war, match, mad2, cat (UTH hand rank 0-9), trips, bk (banker bet: 1 won, -1 lost), tie, num (straight-up hit),
+// three card: pp (Pair Plus won), six (6 Card Bonus won), c3 (your three cards: 0 high card .. 5 straight flush).
 const win = e => e.w > 0 ? 1 : 0, run = e => e.w > 0 ? 1 : e.w < 0 ? -1 : 0;
 export const MISSIONS = {
   blackjack: [
@@ -60,6 +64,12 @@ export const MISSIONS = {
     { k: 'num', t: 'Hit a number', d: 'Straight-up bet', n: 1, v: 20, f: e => e.num || 0 },
     { k: 'w5', t: 'Win 5 spins', d: 'Come out ahead on a spin', n: 5, v: 5, f: win },
     { k: 'run3', t: 'Win 3 spins in a row', d: 'A losing spin starts over', n: 3, v: 15, s: 1, f: run }],
+  'three card': [
+    { k: 'w5', t: 'Win 5 hands', d: '$5+ ante', n: 5, v: 10, f: win },
+    { k: 'pp3', t: 'Win Pair Plus 3 times', d: 'Pair Plus side bet', n: 3, v: 10, f: e => e.pp || 0 },
+    { k: 'str', t: 'Get dealt a straight or better', d: 'Your three cards', n: 1, v: 15, f: e => (e.c3 || 0) >= 3 ? 1 : 0 },
+    { k: 'six', t: 'Hit the 6 Card Bonus', d: 'Trips or better in all six cards', n: 1, v: 15, f: e => e.six || 0 },
+    { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a fold or loss starts over', n: 3, v: 15, s: 1, f: run }],
 };
 
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -75,7 +85,7 @@ export function hustleFor(now = Date.now()) {
   const end = lastReset(now);
   if (end < t) t = end;   // before the start: just that day
   for (; t <= end; t += DAY) {
-    const d = iso(t), gotw = featuredGame(t + 60e3), pool = HUSTLE_GAMES.filter(g => g !== gotw && g !== prev);
+    const d = iso(t), gotw = featuredGame(t + 60e3), pool = HUSTLE_GAMES.filter(g => g !== gotw && g !== prev && !(ADDED[g] && d < ADDED[g]));
     const game = pool[hash(d + '|hustle') % pool.length], list = MISSIONS[game];
     out = { day: d, game, m: list[hash(d + '|mission|' + game) % list.length], ends: t + DAY };
     prev = game;
@@ -105,6 +115,15 @@ export function hustleEvUth(g, main) {
 /** Baccarat coup: side = 'player' | 'banker' | 'tie', winner = the coup's winner. */
 export function hustleEvBac(side, winner, net) {
   return { w: sign(net), bk: side === 'banker' ? (winner === 'banker' ? 1 : winner === 'tie' ? 0 : -1) : 0, tie: side === 'tie' && winner === 'tie' ? 1 : 0 };
+}
+/** Three Card Poker hand: main = Ante + Play + Ante bonus (betRows(g).main). A fold is a loss. */
+export function hustleEvTc(g, main) {
+  const won = k => (g.lines || []).some(l => l[0] === k && l[2] > 0) ? 1 : 0;
+  const suits = new Set(g.me.map(c => c[1])).size;
+  const V = c => 'TJQKA'.indexOf(c) >= 0 ? 10 + 'TJQKA'.indexOf(c) : +c, v = g.me.map(c => V(c[0])).sort((a, b) => b - a);
+  const st = (v[0] - v[1] === 1 && v[1] - v[2] === 1) || (v[0] === 14 && v[1] === 3 && v[2] === 2);
+  const c3 = st && suits === 1 ? 5 : v[0] === v[2] ? 4 : st ? 3 : suits === 1 ? 2 : v[0] === v[1] || v[1] === v[2] ? 1 : 0;
+  return { w: g.res === 'fold' ? -1 : sign(main), pp: won('Pair Plus'), six: won('6 Card Bonus'), c3 };
 }
 /** Roulette spin for one player: their bets, the number, their net. */
 export const hustleEvRo = (bets, n, net) => ({ w: sign(net), num: bets.some(b => b.type === 'num' && b.num === n) ? 1 : 0 });
