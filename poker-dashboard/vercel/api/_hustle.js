@@ -31,35 +31,35 @@ export const GAME_ROUTE = { blackjack: 'blackjack', 'free bet': 'freebet', madne
 const win = e => e.w > 0 ? 1 : 0, run = e => e.w > 0 ? 1 : e.w < 0 ? -1 : 0;
 export const MISSIONS = {
   blackjack: [
-    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 25, f: win },
-    { k: 'nat2', t: 'Hit 2 blackjacks', d: 'Naturals only', n: 2, v: 40, f: e => e.nat || 0 },
-    { k: 'dbl3', t: 'Win 3 doubles', d: 'Double down and win', n: 3, v: 25, f: e => e.dbl || 0 },
-    { k: 'side', t: 'Win a side bet', d: 'Buster or Trilux', n: 1, v: 25, f: e => e.sw || 0 },
-    { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a loss starts over', n: 3, v: 40, s: 1, f: run }],
+    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 10, f: win },
+    { k: 'nat2', t: 'Hit 2 blackjacks', d: 'Naturals only', n: 2, v: 15, f: e => e.nat || 0 },
+    { k: 'dbl3', t: 'Win 3 doubles', d: 'Double down and win', n: 3, v: 10, f: e => e.dbl || 0 },
+    { k: 'side', t: 'Win a side bet', d: 'Buster or Trilux', n: 1, v: 10, f: e => e.sw || 0 },
+    { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a loss starts over', n: 3, v: 15, s: 1, f: run }],
   'free bet': [
-    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 25, f: win },
-    { k: 'fdbl3', t: 'Win 3 free doubles', d: 'Free doubles only', n: 3, v: 25, f: e => e.fdbl || 0 },
-    { k: 'p22', t: 'Hit Push 22', d: 'Push 22 side bet', n: 1, v: 40, f: e => e.p22 || 0 },
-    { k: 'pog', t: 'Win the Pot of Gold', d: 'Pot of Gold side bet', n: 1, v: 25, f: e => e.pog || 0 }],
+    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 10, f: win },
+    { k: 'fdbl3', t: 'Win 3 free doubles', d: 'Free doubles only', n: 3, v: 10, f: e => e.fdbl || 0 },
+    { k: 'p22', t: 'Hit Push 22', d: 'Push 22 side bet', n: 1, v: 15, f: e => e.p22 || 0 },
+    { k: 'pog', t: 'Win the Pot of Gold', d: 'Pot of Gold side bet', n: 1, v: 10, f: e => e.pog || 0 }],
   madness: [
-    { k: 'mad2', t: 'Win a hand doubled twice', d: 'Double, double, win', n: 1, v: 25, f: e => e.mad2 || 0 },
-    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 25, f: win },
-    { k: 'war3', t: 'Win War 3 times', d: 'War side bet', n: 3, v: 25, f: e => e.war || 0 },
-    { k: 'match', t: 'Hit a pair on Match', d: 'Match side bet, pair or suited pair', n: 1, v: 40, f: e => e.match || 0 }],
+    { k: 'mad2', t: 'Win a hand doubled twice', d: 'Double, double, win', n: 1, v: 10, f: e => e.mad2 || 0 },
+    { k: 'w5', t: 'Win 5 hands', d: '$5+ hands', n: 5, v: 10, f: win },
+    { k: 'war3', t: 'Win War 3 times', d: 'War side bet', n: 3, v: 10, f: e => e.war || 0 },
+    { k: 'match', t: 'Hit a pair on Match', d: 'Match side bet, pair or suited pair', n: 1, v: 15, f: e => e.match || 0 }],
   UTH: [
-    { k: 'w5', t: 'Win 5 hands', d: '$5+ ante', n: 5, v: 25, f: win },
-    { k: 'flush', t: 'Make a flush or better', d: 'Your best five cards', n: 1, v: 40, f: e => (e.cat || 0) >= 5 ? 1 : 0 },
-    { k: 'trips', t: 'Hit Trips', d: 'Trips side bet', n: 1, v: 25, f: e => e.trips || 0 },
-    { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a loss starts over', n: 3, v: 40, s: 1, f: run }],
+    { k: 'w5', t: 'Win 5 hands', d: '$5+ ante', n: 5, v: 10, f: win },
+    { k: 'flush', t: 'Make a flush or better', d: 'Your best five cards', n: 1, v: 15, f: e => (e.cat || 0) >= 5 ? 1 : 0 },
+    { k: 'trips', t: 'Hit Trips', d: 'Trips side bet', n: 1, v: 10, f: e => e.trips || 0 },
+    { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a loss starts over', n: 3, v: 15, s: 1, f: run }],
   baccarat: [
-    { k: 'w5', t: 'Win 5 coups', d: 'Player, Banker or Tie', n: 5, v: 25, f: win },
-    { k: 'bk3', t: 'Win Banker 3 in a row', d: 'Banker bets only', n: 3, v: 40, s: 1, f: e => e.bk || 0 },
-    { k: 'tie', t: 'Hit a Tie', d: 'Tie bet pays', n: 1, v: 60, f: e => e.tie || 0 },
-    { k: 'p15', t: 'Play 15 coups', d: 'Any side, $5+', n: 15, v: 15, f: () => 1 }],
+    { k: 'w5', t: 'Win 5 coups', d: 'Player, Banker or Tie', n: 5, v: 10, f: win },
+    { k: 'bk3', t: 'Win Banker 3 in a row', d: 'Banker bets only', n: 3, v: 15, s: 1, f: e => e.bk || 0 },
+    { k: 'tie', t: 'Hit a Tie', d: 'Tie bet pays', n: 1, v: 20, f: e => e.tie || 0 },
+    { k: 'p15', t: 'Play 15 coups', d: 'Any side, $5+', n: 15, v: 5, f: () => 1 }],
   roulette: [
-    { k: 'num', t: 'Hit a number', d: 'Straight-up bet', n: 1, v: 60, f: e => e.num || 0 },
-    { k: 'w5', t: 'Win 5 spins', d: 'Come out ahead on a spin', n: 5, v: 15, f: win },
-    { k: 'run3', t: 'Win 3 spins in a row', d: 'A losing spin starts over', n: 3, v: 40, s: 1, f: run }],
+    { k: 'num', t: 'Hit a number', d: 'Straight-up bet', n: 1, v: 20, f: e => e.num || 0 },
+    { k: 'w5', t: 'Win 5 spins', d: 'Come out ahead on a spin', n: 5, v: 5, f: win },
+    { k: 'run3', t: 'Win 3 spins in a row', d: 'A losing spin starts over', n: 3, v: 15, s: 1, f: run }],
 };
 
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
