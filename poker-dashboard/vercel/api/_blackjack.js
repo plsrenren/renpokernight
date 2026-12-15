@@ -59,11 +59,14 @@ export const WEEKLY_CLAIM = 100, DAILY = 50, PAYDAY = 4;
 /** Pay envelope (Dec 8 2026, Renato's pick, mockup https://claude.ai/artifact/SkN1JQMm7Kuyzw2mmuoojv): each claim opens a random
  *  envelope (ENVELOPES, chances add up to 1), then may hit double or triple time (CRITS). Payday doubles the roll (in place of the old
  *  flat WEEKLY_CLAIM). Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50.
+ *  Bonus envelope ($70-85) added between Pay and Fat on Dec 15 2026 (Renato: "boost envelopes to the upside"): Thin 50 -> 45%,
+ *  Pay 44 -> 38%, Bonus 11%; average $59.73 a claim at luck 0, and every luck level pays at least what it did before.
  *  Luck (Dec 9 2026, _luck.js): the chances below are for luck 0; rollEnvelope(L) uses oddsFor(L) instead (buffs, beg events, tip karma
- *  and hidden bet luck move Thin into Pay/Fat/Golden). Crits don't change with luck. */
+ *  and hidden bet luck move Thin into Bonus/Fat/Golden). Crits don't change with luck. */
 export const ENVELOPES = [
-  { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.50, lo: 35, hi: 49 },
-  { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.44, lo: 50, hi: 60 },
+  { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.45, lo: 35, hi: 49 },
+  { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.38, lo: 50, hi: 60 },
+  { k: 'bonus', name: 'Bonus envelope', icon: '📨', p: 0.11, lo: 70, hi: 85 },
   { k: 'fat', name: 'Fat envelope', icon: '💌', p: 0.05, lo: 100, hi: 100 },
   { k: 'gold', name: 'Golden envelope', icon: '🧧', p: 0.01, lo: 250, hi: 250 }];
 export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }];
@@ -645,10 +648,10 @@ async function luckCmd(i, opts, s) {
   const me = whoIs(i, s), d = await dailyStatus(me.id), L = d.luck, o = d.odds, sg = n => (n > 0 ? '+' : '') + n;
   const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** +${b.luck} · ${b.why}`);
   if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
-  const odds = ['thin', 'pay', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
+  const odds = ['thin', 'pay', 'bonus', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', bonus: 'Bonus', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
   return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0, title: `${L < 0 ? '🐈‍⬛' : '🎲'} Your luck: ${sg(L)}`,
     description: `${rows.length ? rows.join('\n') : 'No luck running right now. Poker night buffs, /beg and tipping can change that.'}\n\n**Next envelope:** ${odds}`,
-    footer: { text: L > 0 ? 'Luck makes a Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
+    footer: { text: L > 0 ? 'Luck makes a Bonus, Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
 }
 
 // ---------- /chips ----------
