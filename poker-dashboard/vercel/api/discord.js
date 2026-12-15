@@ -38,6 +38,7 @@ import { ROULETTE_COMMAND, rouletteCommand, rouletteInteraction } from './_roule
 import { BACCARAT_COMMAND, baccaratCommand, baccaratButton } from './_baccarat.js';
 import { casinoWeb } from './_casino.js';
 import { featuredTag, punchNote, luckyPunch } from './_featured.js';
+import { hustleSink, hustleTag, hustleNote, roundPost } from './_hustle.js';
 import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
 import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
@@ -139,6 +140,8 @@ const PIC_BUTTONS = /^(bj|du|uth|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'free
 // (Dec 3 2026, saves 2 Redis commands a request). The once-a-minute title check below also sweeps jp:news as a safety net.
 kvHooks.onJackpot = () => { try { waitUntil(afterJackpot().catch(e => console.error('jackpot', e))); } catch (e) { afterJackpot().catch(err => console.error('jackpot', err)); } };
 kvHooks.onPunch = luckyPunch;   // luck may re-roll a punch card prize (_featured.js)
+// Side Hustle (_hustle.js): the 3rd finisher of the day sets off the round on the house; the #casino line goes out right away
+kvHooks.onHustle = key => { const p = roundPost(key).catch(e => console.error('hustle round', e)); try { waitUntil(p); } catch (e) {} };
 const accoladesLater = () => { if (!kvUrl() || !kvToken()) return;
   waitUntil(checkAccolades({ ids: cache.ids }).then(r => r && r.gated ? null : afterJackpot()).catch(e => console.error('accolades', e))); };
 export async function POST(req) {
@@ -157,8 +160,10 @@ export async function POST(req) {
   if (!pic) { const out = await answer(i); accoladesLater(); return out; }
   // Game of the Week tables get a small footer tag; a hand that punched the punch card gets a private follow-up (see _featured.js)
   warmPictures().catch(e => console.error('picture code', e)); // loads while the game talks to chip storage
-  const punches = [], raw = punchSink.run(punches, () => answer(i)).then(r => featuredTag(r, i));
+  // Side Hustle: a hand that moved today's mission gets a progress footer; finishing it sends a private note (see _hustle.js)
+  const punches = [], hus = [], raw = hustleSink.run(hus, () => punchSink.run(punches, () => answer(i))).then(r => featuredTag(r, i)).then(r => hus.length ? hustleTag(r, i, hus) : r);
   waitUntil(raw.then(() => punches.length && punchNote(i, punches)).catch(e => console.error('punch note', e)));
+  waitUntil(raw.then(() => hus.some(h => h.done) && hustleNote(i, hus)).catch(e => console.error('hustle note', e)));
   const out = await inTime(i, raw, raw.then(r => withPicture(r, startedAt)));
   accoladesLater();
   return out;

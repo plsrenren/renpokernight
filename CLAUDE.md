@@ -262,6 +262,14 @@ poker-dashboard/
                        luck (lk) up to +3, counted in hash jp:fr (DEL'd at each hit) by freshCmd in feedCmds ONLY while jpFresh.until (instance memory, learned from the JACKPOT answer
                        '-<fr>' or a hit) is in the future; kv() adds the lk point when HINCRBY jp:fr hits 10/20/30. JACKPOT answers: win amount | 'e<amt>' | '-<fr>' | '0'; reads pot/drop/eb/fr
                        in ONE HMGET (a command cheaper than before). Lobby card rows (jpExtras/ebTick in casino.html, J.fresh.mine = HGET jp:fr in the lobby trip), /jackpot fields, win post lines.
+                       Side Hustle (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/KWUZLpLRKUtEXXTJ33bctB): _hustle.js. Each casino day one random house game (never this week's
+                       GOTW, never yesterday's; hash of the date chained from START 2026-12-15, no Redis) gets one mission for everyone (MISSIONS: win N hands, naturals, doubles, side bet hits,
+                       UTH flush+, Banker/win runs, Tie, straight-up number...; $15-$60, $5+ hands only). Hands pass their events as stats.hu (hustleEvBj/Uth/Bac/Ro) and feedCmds adds ONE
+                       EVAL (HUSTLE_LUA) only on a hand of the day's game that can move it (hu:<day> hash: id -> progress, d:<id>, '#', 'f' finishers). Prize paid on the spot (books 'side hustle',
+                       a TEAM perk). 3rd finisher = round on the house: every finisher (and later ones) +2 shown luck in lk; kvHooks.onHustle -> roundPost (#casino line). Daily #casino post
+                       (last call + today's) from sweepRides (maybeHustlePost, hu:post:<day>). Discord: progress footer (hustleTag) + private note on finishing (hustleNote, hustleSink);
+                       site: lobby card under the GOTW banner (hustleCard, GET reads one HMGET) + line under the table (hustleLine, answers carry {hustle}). Titles Gig Worker (10, ac:n hustle),
+                       Team Lead (hulead), Overtime (huot, last hour). No happy hour (Renato removed it). No ?setup=1.
                        Bets by day (same day): snapBets in _team.js (from sweepRides, hour after the reset) copies the ended day's week total from rb:vol into hash bv (field = day start
                        date, {wk, cum, n}); betDays() diffs them; /house shows a '🎲 Bets' field with the last 8 days. ~3 Redis commands a day.
                        luck: _luck.js (Dec 9 2026, Renato's pick, mockup https://claude.ai/artifact/MsCkwsgLN7iPzkKVhr6hfu): buffs now give LUCK points instead of a % (BUFFS[k].luck:

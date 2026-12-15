@@ -21,6 +21,7 @@ import { attachPicture, discordBody } from './_attach.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { waitUntil as vercelWaitUntil } from '@vercel/functions';
 import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, takeChips, nameCmd } from './_blackjack.js';
+import { hustleEvRo } from './_hustle.js';
 import { afterJackpot } from './_jackpot.js';
 import { channelId } from './_rewards.js';
 import { ablyKey, ablyPublish, ablyListenToken } from './_ably.js';
@@ -136,7 +137,7 @@ async function spin(t) {
   const pay = Object.entries(back).map(([uid, amt]) => ['HINCRBYFLOAT', 'bj:bal', uid, amt]);
   // one "Just now" line per player at the table (after the reads below, so the result indexes stay put)
   const names = {}, src = {}, staked = {}; t.bets.forEach(b => { names[b.uid] = b.name; if (b.src === 'site') src[b.uid] = 'site'; staked[b.uid] = (staked[b.uid] || 0) + b.amt; });
-  const feed = Object.entries(t.nets).flatMap(([uid, net]) => feedCmds({ id: uid, name: names[uid], src: src[uid] }, 'roulette', net, staked[uid], { believer: loneHit(t.bets, uid, n), rlsp: t.bets.filter(b => b.uid === uid).length }));
+  const feed = Object.entries(t.nets).flatMap(([uid, net]) => feedCmds({ id: uid, name: names[uid], src: src[uid] }, 'roulette', net, staked[uid], { believer: loneHit(t.bets, uid, n), rlsp: t.bets.filter(b => b.uid === uid).length, hu: hustleEvRo(t.bets.filter(b => b.uid === uid), n, net) }));
   const res = await kv(...pay, ['LPUSH', 'ro:hist:' + t.channel, n], ['LTRIM', 'ro:hist:' + t.channel, 0, 4], ['LRANGE', 'ro:hist:' + t.channel, 0, 4], ...save(t), ['EVAL', CLEAR_OPEN, 1, 'ro:open:' + t.channel, t.id], ...feed);
   t.hist = (res[pay.length + 2] || []).map(Number);
   await kv(...save(t));

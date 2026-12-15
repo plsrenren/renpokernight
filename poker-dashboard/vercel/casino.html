@@ -547,6 +547,21 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .gotw .rrow.out { opacity: .55; } .gotw .rrow.you { background: rgba(241,199,91,.08); }
 .gotw .empty { font-size: 13px; color: var(--muted); padding: 8px 0; }
 .ftag { display: inline-block; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 3px 9px 2px 5px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); vertical-align: 3px; margin-left: 6px; }
+/* Side Hustle (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/KWUZLpLRKUtEXXTJ33bctB): today's mission on one random game (api/_hustle.js) */
+.hustle { margin: 0 0 16px; padding: 14px 16px; background: var(--panel); border-left: 5px solid var(--hc); display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 16px; align-items: center; }
+.hustle .hk { font: 400 15px/1 var(--title); letter-spacing: .1em; color: var(--muted); }
+.hustle .hk i { font-style: normal; display: inline-block; margin-left: 8px; background: var(--hc); color: #15132a; padding: 3px 9px 1px 6px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); letter-spacing: .06em; }
+.hustle .ht { font: 400 28px/1.05 var(--title); letter-spacing: .03em; margin-top: 6px; }
+.hustle .hd { font-size: 13px; color: var(--muted); }
+.hustle .hp { font: 400 18px/1 var(--title); letter-spacing: .06em; color: #15132a; background: var(--gold); padding: 6px 14px 4px 10px; clip-path: polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%); justify-self: end; }
+.hustle .hbar { grid-column: 1 / -1; height: 10px; background: var(--panel2); position: relative; }
+.hustle .hbar i { position: absolute; inset: 0 auto 0 0; background: var(--hc); }
+.hustle .hbar.ok i { background: var(--up); }
+.hustle .hrow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); }
+.hustle .hrow b { color: var(--fg); } .hustle .hrow .gold { color: var(--gold); }
+.hustle .hrow .cbtn { margin-left: auto; background: var(--hc); color: #15132a; }
+.husl { margin-top: 10px; font-size: 13px; color: var(--soft); border-left: 4px solid var(--hc); background: color-mix(in srgb, var(--hc) 10%, transparent); padding: 8px 12px; }
+.husl b { color: var(--fg); } .husl .ok { color: var(--up); }
 /* punch card (Dec 2026, mockup https://claude.ai/artifact/9Na4SeGankZDn5EYHZPHpH): one slim row under the perks */
 .gotw .punch { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; padding: 6px 8px 6px 0; background: rgba(21,19,42,.55); flex-wrap: wrap; row-gap: 6px; }
 .gotw .punch .pk { flex: none; min-width: 56px; text-align: center; font: 400 19px/1 var(--title); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 5px 10px 3px 6px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); }
@@ -734,7 +749,7 @@ async function play(body, apply, early) {
     if (j.err) { T.err = j.err; if (j.daily) S.me.daily = j.daily; return; }
     // a jackpot hit on this hand: the hand plays out on the losing balance first, then the gold card pays it (jpWin)
     jw = j.jackpot && j.jackpot.win > 0 && typeof j.bal === 'number' ? j.jackpot : null;
-    setBal(jw ? Math.round((j.bal - jw.win) * 100) / 100 : j.bal); apply(j); T.punchNote = 0; if (j.punch) punchTake(j.punch);
+    setBal(jw ? Math.round((j.bal - jw.win) * 100) / 100 : j.bal); apply(j); T.punchNote = 0; T.huNote = null; if (j.punch) punchTake(j.punch); if (j.hustle) hustleTake(j.hustle);
     jpTake(j.jp, !!jw);
   } catch (e) { T.err = "Couldn't reach the table. Check your connection."; }
   finally { busy = false; pressed = null; render(); }
@@ -1207,7 +1222,7 @@ function lobby() {
   // what's open now
   const faces = list => `<span class="faces">${list.map(x => av(x.id, x.name)).join('')}</span>`;
   const pk = O.poker, lv = O.live;
-  const nowc = `${gotwBanner()}<div class="nowg">${jackpot()}
+  const nowc = `${gotwBanner()}${hustleCard()}<div class="nowg">${jackpot()}
     <a class="nowc" href="/poker" style="--c:var(--pink)"><span class="k">Poker room${pk ? ' <i>OPEN</i>' : ''}</span><b>${pk ? `${pk.seats.length} of ${pk.of} seated` : 'Closed'}</b>${pk && pk.seats.length ? faces(pk.seats) : ''}
       <span class="s">${pk ? `${pk.priv ? `Private game · ${money(pk.priv)} stacks · ` : ''}${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group. Anyone in the Discord can open it, and practice vs bots is always on."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
     <a class="nowc" href="/live" style="--c:var(--up)"><span class="k">Live table${lv ? ' <i>OPEN</i>' : ''}</span><b>${lv ? esc(lv.game) : 'None open'}</b>${lv && lv.seats.length ? faces(lv.seats) : ''}
@@ -1231,7 +1246,7 @@ function lobby() {
 }
 
 // ---------- shared table bits ----------
-const balBar = (title, net) => (title === 'Roulette' ? '' : gotwLine()) + `<div class="tablebar"><a class="cbtn vio" href="#">← Lobby</a><span class="bal">Chips<b id="balNum">${money(shownBal === null ? S.me.bal || 0 : shownBal)}</b>${net ? `<i data-late class="${net > 0 ? 'pos' : 'neg'}">${signed(net)}</i>` : ''}${K.sndButton()}</span></div>`;
+const balBar = (title, net) => (title === 'Roulette' ? '' : gotwLine() + hustleLine()) + `<div class="tablebar"><a class="cbtn vio" href="#">← Lobby</a><span class="bal">Chips<b id="balNum">${money(shownBal === null ? S.me.bal || 0 : shownBal)}</b>${net ? `<i data-late class="${net > 0 ? 'pos' : 'neg'}">${signed(net)}</i>` : ''}${K.sndButton()}</span></div>`;
 const felt = (hid, inner, extra = '') => `<div class="felt${extra}" data-hid="${hid}"${extra.includes('bac') ? '' : ' data-dealer="0"'}><div class="shoe" aria-hidden="true"></div>${inner}<div class="wait${busy ? ' on' : ''}"></div></div>`;
 const betChip = amt => `<div class="betchip">${K.chips(amt)}<span class="tk-amt">${money(amt)}</span></div>`;
 // the word (and its color + sound) goes by the main bet only; the money card under it lists each bet and the total (Nov 28 2026)
@@ -1442,6 +1457,38 @@ function gotwBanner() {
     <div><div class="rh">HEADLINER RACE · PEAK</div>${rows || `<div class="empty">Nobody has played ${esc(f.short)} yet this week. First ${f.minHands} hands put you on the board.</div>`}
       ${mine ? `<div class="hint" style="margin:8px 0 0">${mine}</div>` : ''}</div></div></section>`;
 }
+// ---------- Side Hustle (api/_hustle.js): one mission a day on one random game (never the Game of the Week) ----------
+const HU_C = { blackjack: '#f1c75b', 'free bet': '#e0507f', madness: '#ff9f5a', UTH: '#b9a3ff', baccarat: '#6fd6e8', roulette: '#8ee0b0' };
+const HU = () => S && S.hustle;
+const huLeft = h => { const m = Math.max(0, Math.round((h.ends - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
+const huNames = l => l.length <= 1 ? l.map(esc).join('') : l.slice(0, -1).map(esc).join(', ') + ' and ' + esc(l[l.length - 1]);
+function huRound(h) {
+  const c = h.count || 0;
+  return c >= h.round ? `🍺 <b class="gold">Round on the house!</b> Every finisher gets +${h.luck} luck on their next envelope.`
+    : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} and the house buys a round: +${h.luck} luck each.`;
+}
+function hustleCard() {
+  const h = HU(); if (!h) return '';
+  const me = h.mine, done = me && me.done, pct = me ? Math.min(100, me.p / h.need * 100) : 0;
+  const you = !me ? `<a href="/api/login?to=casino">Sign in</a> to count your hands.` : done ? `<b style="color:var(--up)">Done!</b> ${money(h.prize)} paid.` : `You <b>${me.p} / ${h.need}</b>${h.run && me.p === 0 ? ' · a loss starts the run over' : ''}`;
+  return `<section class="hustle" style="--hc:${HU_C[h.game] || 'var(--gold)'}" aria-label="Side hustle">
+    <div><span class="hk">SIDE HUSTLE<i>${esc(h.name)}</i></span><div class="ht">${esc(h.t)}</div><div class="hd">${esc(h.d)} · ${money(h.minBet)}+ hands · ends in ${huLeft(h)}</div></div>
+    <span class="hp">${money(h.prize)}</span>
+    ${me ? `<div class="hbar${done ? ' ok' : ''}"><i style="width:${pct}%"></i></div>` : ''}
+    <div class="hrow"><span>${you}</span><span>${h.fins.length ? `${h.fins.length} finished: ${huNames(h.fins.slice(0, 6))}${h.fins.length > 6 ? ' and more' : ''}` : 'Nobody has finished yet.'}</span>${done ? '' : `<a class="cbtn" href="#${h.route}">Play ${esc(h.name)}</a>`}</div>
+    <div class="hrow"><span>${huRound(h)}</span></div></section>`;
+}
+// the line under the table on the day's game; a hand that moved it comes back as { hustle: { p, need, done, n, prize, round, luck } }
+const hustleLine = () => { const h = HU(); if (!h || h.route !== route()) return '';
+  const me = h.mine, n = T.huNote;
+  if (me && me.done) return `<div class="husl" style="--hc:${HU_C[h.game]}">💼 <b class="ok">Side hustle done${n && n.done ? `! +${money(n.prize)}` : ''}.</b> ${n && n.done ? 'Added to your chips. ' : ''}${(h.count || 0) >= h.round ? `🍺 +${h.luck} luck on your next envelope.` : huRound(h)}</div>`;
+  return `<div class="husl" style="--hc:${HU_C[h.game]}">💼 <b>Side hustle:</b> ${esc(h.t)} · ${me ? `<b>${me.p} / ${h.need}</b>` : `0 / ${h.need}`} · pays ${money(h.prize)}</div>`; };
+function hustleTake(x) {
+  const h = HU(); if (!h || !x) return;
+  h.mine = { p: Math.min(x.p, x.need), done: !!x.done };
+  if (x.done) { h.count = Math.max(h.count || 0, x.n); if (S.me && S.me.name && !h.fins.includes(S.me.name)) h.fins.push(S.me.name); K.SND && K.SND.win && K.SND.win(); }
+  T.huNote = x;
+}
 const gotwLine = () => { const f = F(); if (!f || f.route !== route()) return '';
   const me = f.me, P = f.punch;
   const pk = P ? (T.punchNote ? ` <b>Punch ${T.punchNote.n}! +${money(T.punchNote.prize)}</b>` : ' Punch card') + `<span class="mini">${Array.from({ length: P.max }, (_, i) => `<i class="${P.holes[i] ? 'on' : ''}"></i>`).join('')}</span>${T.punchNote ? 'Added to your chips.' : ''}` : '';
@@ -1564,7 +1611,7 @@ function roulette() {
   const hubN = res ? `<div class="hub ${t.color}">${t.result}</div>` : '<div class="hub">🎡</div>';
   const wheel = `<div class="wheel"><div class="ptr"></div><div class="disc" id="rlDisc" style="--wheel:${WHEEL_BG};transform:rotate(${RL.pending ? RL.from : RL.rot}deg)"></div>${hubN}</div>`;
   const chips = [1, 5, 25, 100, 500].map(v => `<button class="chip c${v}" data-rlchip="${v}" aria-pressed="${RL.chip === v}" aria-label="Chip ${money(v)}"><span>$${v}</span></button>`).join('');
-  return `${balBar('Roulette', res && myNet ? myNet : 0)}${gotwLine()}${RL.err ? `<div class="err">${esc(RL.err)}</div>` : ''}
+  return `${balBar('Roulette', res && myNet ? myNet : 0)}${gotwLine()}${hustleLine()}${RL.err ? `<div class="err">${esc(RL.err)}</div>` : ''}
     <div class="felt" data-hid="ro"><div class="rl-top">${wheel}<div>${info}${hist}</div></div>${rlBoard(t, open)}</div>
     <div class="rl-rack"><span class="lab">CHIP</span>${chips}<span class="tot">${open ? `On this spin<b>${money(myAmt)}</b>` : `Up to ${money(RL.max || 1000)} a spin`}</span></div>
     ${rlPlayers(t)}${syncLine}`;

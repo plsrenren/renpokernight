@@ -39,6 +39,7 @@
 // (stock of the quarter, rough quarter, top backer / fader from sk:qw:<q> / sk:qf:<q>, most backed from sk:qb:<q>).
 // Cost: feedCmds adds one HGETALL rd:on:<player> to every ridden-game hand (the only per-hand cost); everything else runs only
 // while someone is riding that player.
+import { maybeHustlePost } from './_hustle.js';
 import { randomInt } from 'node:crypto';
 import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
@@ -245,6 +246,7 @@ let qSeen = '';
 export async function sweepRides(now = Date.now()) {
   await maybeDividend(now).catch(e => console.error('dividend', e));   // daily dividend (_dividend.js): only in the hour after the reset
   await snapBets(now).catch(e => console.error('bets by day', e));      // bets by day for /house (_team.js): same hour, once
+  await maybeHustlePost(now).catch(e => console.error('side hustle post', e));   // today's Side Hustle in #casino (_hustle.js): same hour, once
   const q = quarterOf(now), askQ = qSeen !== q;
   const [due, ses, cur] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['HGET', 'ix:trg', 'ses'], ...(askQ ? [['GET', 'sk:q']] : []));
   const tbl = Math.floor(now / 300e3) % 5 === 0;

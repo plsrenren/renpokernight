@@ -24,6 +24,7 @@ import { randomInt, randomBytes } from 'node:crypto';
 const SITE = 'https://www.thepoker.study';
 import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
+import { hustleCmds, HUSTLE_LUA, hustleSeen, hustleEvBj } from './_hustle.js';
 import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
 import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
 export const MAX_BET = 2000;
@@ -167,7 +168,7 @@ export const jpSink = new AsyncLocalStorage();
 export const jpFresh = { until: 0 };
 const FRESH = { every: 10, max: 3, minBet: 5 };   // keep in step with JP.fresh / JP.minBet in _jackpot.js
 const freshCmd = (me, game, wager) => me && me.id && HOUSE_GAMES.has(game) && (+wager || 0) >= FRESH.minBet && Date.now() < jpFresh.until ? [['HINCRBY', 'jp:fr', me.id, 1]] : [];
-export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null, onPunch: null };
+export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null, onPunch: null, onHustle: null };
 // Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
 // result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
@@ -261,6 +262,8 @@ export async function kv(...cmds) {
     if (kvHooks.onPunch) try { prize = await kvHooks.onPunch(id, n, prize); } catch (e) { console.error('punch hook', e); }
     if (ps) ps.push({ id, n, prize });
   }
+  // Side Hustle (_hustle.js): every answered mission EVAL goes to the request's hustleSink (site line / Discord footer + note); the 3rd finish fires the round post
+  for (const [i, c] of cmds.entries()) if (c && c[0] === 'EVAL' && c[1] === HUSTLE_LUA && out[i] && !out[i].error) hustleSeen(c, out[i].result);
   return out.map(x => { if (x.error) throw new Error(x.error); return x.result; });
 }
 
@@ -340,10 +343,10 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 
 // "Just now" feed on the site's /casino page: the last 300 finished hands, spins, duels and daily claims from Discord and the site.
 // me.src is 'site' for the website; Discord players have no src.
-// stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds).
-export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, ...st } = stats || {}; return [
+// stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds); stats.ride = Back them (rideCmd), stats.hu = the hand's Side Hustle events (_hustle.js).
+export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, hu, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src), ...freshCmd(me, game, wager)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
+  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src), ...freshCmd(me, game, wager), ...hustleCmds(me, game, wager, hu)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
 /** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw, o: 1 = baccarat Tie (not faded) }. */
 function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
@@ -497,7 +500,7 @@ const staked = g => g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.
  *  side bet on. Only non-zero fields are written, so most hands add nothing. The page compares them with the hands played in the
  *  same weeks (st:snap snapshots), so no denominator is stored. Shared with the live tables (_livegame.js). */
 export const styleStats = g => ({ sdbl: g.hands.length > 1 || g.hands.some(h => h.doubled) ? 1 : 0, sside: (g.side || g.pog || g.war || g.match || g.bst || g.tlx) ? 1 : 0 });
-const handStats = g => ({ ride: { m: betRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
+const handStats = g => ({ ride: { m: betRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, hu: hustleEvBj(g, betRows(g).main), naturals: g.nat, sweep: sweep(g), ...styleStats(g), ...(g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {}) });
 /** How many raw feed entries are kept; the lobby rolls them into session lines (see groupFeed in _casino.js). */
 export const FEED_KEEP = 300;
 
