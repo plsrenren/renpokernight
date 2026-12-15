@@ -319,7 +319,7 @@ function earnEmbed() {
   const night = (REWARD_LIST[0] || { items: [] }).items.map(x => `${x.what} **${x.amt}**`).join(' · ');
   return { color: 0xf1c75b, title: '💰 How to earn chips', url: `${SITE}/casino`,
     fields: [
-      { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes double or triple time), doubled on Thursdays. Poker night buffs add luck for better envelopes, and Headliner gets +${BUFFS.head.luck} luck all week. Missed days wait for you (up to ${BANK_MAX}).` },
+      { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes time and a half, double or triple time), doubled on Thursdays. Poker night buffs add luck for better envelopes, and Headliner gets +${BUFFS.head.luck} luck all week. Missed days wait for you (up to ${BANK_MAX}).` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
       { name: '💸 Rakeback', value: `Wednesdays, ${RAKE.loss * 100}% of last week's losses + ${RAKE.volume * 100}% of everything you bet, back` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },
