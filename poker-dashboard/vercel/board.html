@@ -29,17 +29,59 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .tape .in{display:inline-block;animation:tape 60s linear infinite;font-family:var(--mono);font-size:13px}
 .tape span{margin:0 18px;cursor:pointer}.tape b{color:var(--tx);font-weight:600;margin-right:6px}
 @keyframes tape{to{transform:translateX(-50%)}}
-.grid{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;gap:14px;align-items:stretch;margin-top:14px}
-/* Layout A "fill the gaps" (Renato's pick, Dec 13 2026, mockup https://claude.ai/artifact/2mddkEXVPvRUaLCVJPoCbM): every column ends on the same line.
-   Left = list + wire, middle = chart + movers, right = ticket + rides; the last card of each column stretches. The chart keeps one height
-   (380px) so switching Quick/Advanced never resizes it. Phones: chart, ticket, rides, list, movers, wire. */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:stretch;margin-top:14px}
+/* Layout B "wide chart" (Renato's pick, Dec 15 2026, mockup https://claude.ai/artifact/M8ZaWCxWDnYG5AWzRGNBN3; replaced layout A of Dec 13):
+   the list is a row of tiles across the top (.strip, one height on every tab), the chart takes the width next to the ticket
+   (540px tall, fixed so Quick/Advanced never resizes it), movers + wire sit under the chart; the last card of each column stretches.
+   Desktop: tiles fit the row, the rest behind a "+N / ALL n" tile that opens them all in a panel over the chart (fitStrip).
+   Phones: the row swipes, with a fade + gold arrow on the right, "SWIPE FOR N MORE" + dots and one nudge on load (swipeHint).
+   Order under 1100px: tiles, chart, ticket, rides, movers, wire. */
 .col{display:flex;flex-direction:column;gap:14px;min-width:0}.col>.card{margin:0}.col>.card:last-child{flex:1}
-@media(min-width:1101px){.mainc .chart svg{height:380px}}
-@media(max-width:1100px){.grid{display:flex;flex-direction:column}.col{display:contents}.mainc{order:1}#trade{order:2}#posCard{order:3}.lst{order:4}.mvc{order:5}.wire{order:6}.col>.card:last-child{flex:none}}
+.low{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;flex:1}.low>.card{margin:0}
+.mainc .chart svg{height:540px}
+@media(max-width:1100px){.grid{display:flex;flex-direction:column}.col,.low{display:contents}.mainc{order:1}#trade{order:2}#posCard{order:3}.mvc{order:5}.wire{order:6}.col>.card:last-child{flex:none}.mainc .chart svg{height:480px}}
+@media(max-width:640px){.mainc .chart svg{height:420px}}
+/* tile row */
+.strip{display:flex;gap:8px;margin-top:14px;align-items:stretch;height:104px;position:relative}
+.strip .vw{flex-direction:column;margin:0;width:84px;flex:none;gap:2px}.strip .vw button{flex:1;padding:4px 0 2px;font-size:14px}
+.strip .lst{flex:1;min-width:0;position:relative}
+.strip #list{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px;height:100%;align-items:stretch}
+.strip #list>.gh3,.strip #list>.note,.strip #list>p{display:none}
+.strip #list>.mk{flex:none;width:156px;display:grid;grid-template-columns:28px minmax(0,1fr);grid-template-areas:"a n" "s s" "p p";gap:4px 8px;background:var(--card);border:1px solid var(--line);padding:8px 10px}
+.strip #list>.mk.on{box-shadow:inset 0 -3px 0 var(--gold);border-color:var(--gold)}
+.strip #list>.mk>:nth-child(1){grid-area:a;width:28px;height:28px}.strip #list>.mk>:nth-child(2){grid-area:n;min-width:0}.strip #list>.mk>:nth-child(3){grid-area:s;min-height:24px}.strip #list>.mk>:nth-child(4){grid-area:p}
+.strip #list>.mk>:nth-child(3) svg{width:100%;height:24px}
+.strip #list>.mk .px{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;text-align:left}.strip #list>.mk .px small{margin:0}
+.strip #list>.rv{flex:none;width:250px;background:var(--card);border:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;justify-content:center;gap:6px}.strip #list>.rv.on{box-shadow:inset 0 -3px 0 var(--gold);border-color:var(--gold)}
+@media(min-width:641px){
+.strip.fit #list{overflow:visible}
+.strip.fit #list>.mk,.strip.fit #list>.rv{flex:1 1 0;width:auto;min-width:0}
+.strip.fit #list>.hid{display:none}
+.strip .more{flex:none;width:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--card2);border:1px solid var(--line);cursor:pointer;color:var(--tx);font:400 22px var(--title);letter-spacing:.06em}
+.strip .more small{font:600 10px var(--mono);color:var(--mu);letter-spacing:.08em}
+.strip .more:hover,.strip.open .more{border-color:var(--gold);color:var(--gold)}
+.strip.open #list{position:absolute;left:0;right:0;top:0;z-index:20;height:auto;max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:10px;background:#141228;border:1px solid var(--gold);box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.strip.open #list>.hid{display:grid}.strip.open #list>.rv.hid{display:flex}.strip.open #list>.more{display:none}
+.strip.open.pr #list{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.strip.open #list>.mk,.strip.open #list>.rv{width:auto;height:96px}
+.swh,.swc{display:none}
+}
+@media(max-width:1100px){.strip .vw{width:64px}.strip #list>.mk{width:138px}}
+@media(max-width:640px){
+.strip{flex-direction:column;height:auto}.strip .vw{flex-direction:row;width:auto}.strip .vw button{padding:7px 0 5px}.strip #list{height:104px}
+.swh{display:flex;position:absolute;right:-1px;top:0;height:100px;width:64px;align-items:center;justify-content:flex-end;padding-right:6px;pointer-events:none;background:linear-gradient(90deg,rgba(20,18,40,0),#141228 70%);transition:opacity .25s}
+.swh b{pointer-events:auto;cursor:pointer;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#15132a;display:grid;place-items:center;font:700 18px var(--mono);animation:swn 1.3s ease-in-out infinite}
+.swh.end{opacity:0}.swh.end b{pointer-events:none}
+.swc{display:flex;justify-content:space-between;font:600 10px var(--mono);letter-spacing:.08em;color:var(--mu);margin:6px 2px 0;min-height:12px}
+.swc .dots{display:flex;gap:4px;align-items:center}.swc .dots span{width:6px;height:6px;border-radius:50%;background:#3a3566}.swc .dots span.on{background:var(--gold);width:14px;border-radius:3px}
+.strip #list.nudge{animation:nud 1.1s ease .4s 1}
+}
+@keyframes swn{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
+@keyframes nud{0%,100%{transform:translateX(0)}40%{transform:translateX(-56px)}}
+@media (prefers-reduced-motion:reduce){.swh b,.strip #list.nudge{animation:none}}
 .hdr{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}.hdr .ttl{flex:1;min-width:260px}.hdr .sub{margin-bottom:0}
 .hdr .bn{display:flex;flex-direction:column;gap:6px;width:min(620px,100%)}.hdr .bn .qc{margin:0;padding:7px 12px}.hdr .bn .qc .cd{font-size:16px}.hdr .bn .qc p{font-size:12.5px}.hdr .dx{display:none}
 /* market list */
-.mh{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);letter-spacing:.06em;padding:0 6px 6px;border-bottom:1px solid var(--line)}
 .mk{display:grid;grid-template-columns:30px minmax(0,1fr) 52px 66px;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
 .mk:hover{background:var(--card2)}.mk.on{background:var(--card2);box-shadow:inset 3px 0 0 var(--gold)}
 .ava{width:30px;height:30px;display:grid;place-items:center;font-family:var(--title);font-size:16px;color:#15132a;position:relative;overflow:hidden;flex:none}
@@ -187,16 +229,14 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="hdr"><div class="ttl"><h1 class="pg-h1">The Board</h1>
 <p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p></div>
 <div class="bn"><div class="card qc" id="qc"></div><div class="card qc dv" id="dv"></div></div></div>
+<div class="strip" id="strip"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button></div>
+ <div class="lst"><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div><div class="swh" id="swh"><b data-swipe>›</b></div><div class="swc" id="swc"></div></div></div>
 <div class="grid">
- <div class="col">
-  <div class="card lst" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
-  <div class="card wire"><h2>On the wire</h2><div class="feed" id="feed"></div></div>
- </div>
  <div class="col mid">
   <div class="card mainc">
     <div class="ph" id="head"></div>
     <div class="ctl">
-      <div class="seg" id="range"><button data-r="d" class="on">TODAY</button><button data-r="w">WEEK</button><button data-r="q">QUARTER</button></div>
+      <div class="seg" id="range"><button data-r="d">TODAY</button><button data-r="w" class="on">WEEK</button><button data-r="q">QUARTER</button></div>
       <div class="seg" id="kind"><button data-k="line" class="on">LINE</button><button data-k="candle">CANDLES</button></div>
       <span class="sp"></span><span id="cap" hidden></span>
     </div>
@@ -205,7 +245,10 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
     <div style="margin-top:12px;font-size:11px;color:var(--mu);letter-spacing:.08em">LAST 30 HANDS</div>
     <div class="hands" id="hands"></div><div id="vsb"></div>
   </div>
-  <div class="card mvc"><h2>Movers today</h2><div class="three"><div><h3>Up</h3><div id="mvUp"></div></div><div><h3>Down</h3><div id="mvDn"></div></div><div><h3>Most backed</h3><div id="mvBk"></div></div></div></div>
+  <div class="low">
+   <div class="card mvc"><h2>Movers today</h2><div class="three"><div><h3>Up</h3><div id="mvUp"></div></div><div><h3>Down</h3><div id="mvDn"></div></div><div><h3>Most backed</h3><div id="mvBk"></div></div></div></div>
+   <div class="card wire"><h2>On the wire</h2><div class="feed" id="feed"></div></div>
+  </div>
  </div>
  <div class="col">
   <div class="card" id="trade"></div>
@@ -251,7 +294,7 @@ const TICON = { all: 'VS', bj: '♠', fb: '♦', mad: '2×', uth: '♣', bac: '�
 const cur = () => P.get(sel) || T.get(sel) || (sel && sel.startsWith('pr:') ? pairOf(sel) : null);
 const P = new Map();          // id -> player { id, n, c, tk, lp, o, t, b, f, h: [{t, px, x, g}] oldest first }
 const FULL = new Set();       // players whose whole quarter is loaded
-let sel = null, range = 'd', kind = 'line', side = 'b', tab = 'quick', ptab = 'open', busy = false;
+let sel = null, range = 'w', kind = 'line', side = 'b', tab = 'quick', ptab = 'open', busy = false;
 const ord = { amt: 100, per: 10, lev: 5, dur: 'gtc', tp: '', sl: '' };
 const qStart = q => { const [y, n] = String(q).split('-Q'); return Date.UTC(+y, (+n - 1) * 3, 1, 16); };
 const qEnd = q => { const [y, n] = String(q).split('-Q'); return +n === 4 ? Date.UTC(+y + 1, 0, 1, 16) : Date.UTC(+y, +n * 3, 1, 16); };
@@ -321,8 +364,33 @@ function spark(p) {
   const mn = Math.min(...pts), mx = Math.max(...pts), w = 52, hh = 20;
   return `<svg width="${w}" height="${hh}" viewBox="0 0 ${w} ${hh}"><polyline fill="none" stroke="${pts[pts.length - 1] >= pts[0] ? '#4fd18b' : '#ff6b7a'}" stroke-width="1.4" points="${pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(hh - 1 - (v - mn) / ((mx - mn) || 1) * (hh - 2)).toFixed(1)}`).join(' ')}"/></svg>`;
 }
-function list() {
-  document.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', b.dataset.v === view)); $('mhL').textContent = view === 't' ? 'TABLE' : view === 'r' ? 'MATCHUP' : 'PLAYER';
+// the tile row (layout B): desktop fits the tiles to the row with a "+N" tile for the rest, phones swipe with hints
+function list() { listRows(); fitStrip(); swipeHint(); }
+let nudged = false;
+function fitStrip() {
+  const st = $('strip'), ls = $('list'), on = innerWidth > 640; st.classList.toggle('fit', on);
+  ls.querySelectorAll('.more').forEach(x => x.remove());
+  const tiles = [...ls.children].filter(x => x.matches('.mk,.rv')); tiles.forEach(x => x.classList.remove('hid'));
+  if (!on || !tiles.length) { st.classList.remove('open'); return; }
+  const pr = tiles[0].matches('.rv'), n = Math.floor((ls.clientWidth + 8) / ((pr ? 240 : 128) + 8)); st.classList.toggle('pr', pr);
+  if (tiles.length <= n) { st.classList.remove('open'); return; }
+  const keep = Math.max(1, n - 1), at = tiles.findIndex(x => x.classList.contains('on')), show = new Set(tiles.slice(0, keep));
+  if (at >= keep) { show.delete(tiles[keep - 1]); show.add(tiles[at]); }   // the stock you're on always stays in the row
+  tiles.forEach(x => { if (!show.has(x)) x.classList.add('hid'); });
+  ls.insertAdjacentHTML('beforeend', `<div class="more" data-more>+${tiles.length - keep}<small>${st.classList.contains('open') ? 'CLOSE' : 'ALL ' + tiles.length}</small></div>`);
+}
+function swipeHint() {
+  const ls = $('list'), h = $('swh'), c = $('swc'); if (innerWidth > 640) return;
+  const tiles = [...ls.children].filter(x => x.matches('.mk,.rv'));
+  if (!tiles.length) { c.innerHTML = ''; h.classList.add('end'); return; }
+  const tw = tiles[0].offsetWidth + 8, per = Math.max(1, Math.floor((ls.clientWidth + 8) / tw)), first = Math.round(ls.scrollLeft / tw), pages = Math.ceil(tiles.length / per);
+  const end = ls.scrollLeft + ls.clientWidth >= ls.scrollWidth - 4, pg = end ? pages - 1 : Math.min(pages - 1, Math.round(first / per));
+  h.classList.toggle('end', end || tiles.length <= per);
+  c.innerHTML = tiles.length <= per ? '' : `<span>${end ? 'THAT\'S EVERYONE' : `SWIPE FOR ${tiles.length - Math.min(tiles.length, first + per)} MORE →`}</span><span class="dots">${Array.from({ length: pages }, (_, i) => `<span class="${i === pg ? 'on' : ''}"></span>`).join('')}</span>`;
+  if (!nudged && tiles.length > per) { nudged = true; ls.classList.add('nudge'); }
+}
+function listRows() {
+  document.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   if (view === 'r') { if (!RIV) rivals(); $('list').innerHTML = P.size > 1 ? pairList() : '<p class="note" style="padding:6px">Pairs need two players on the board.</p>'; return; }
   if (view === 't') { $('list').innerHTML = [...T.values()].map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(innerWidth > 1100 && TSHORT[p.k] || p.n)}${isLive(p) ? '<span class="live" title="hands right now"></span>' : ''}</div><div class="tk">${esc(p.tk)}${p.b.length || p.f.length ? ` · ${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : ''}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('') || '<p class="note" style="padding:6px">Loading…</p>'; return; }
   const L = sorted();
@@ -406,7 +474,7 @@ function series(p) {
     if (!hs.length) { c.push({ t: s, o, c: o, hi: o, lo: o, n: 0 }); continue; }
     const v = hs.map(h => h.px); c.push({ t: s, o, c: v[v.length - 1], hi: Math.max(o, ...v), lo: Math.min(o, ...v), n: hs.length });
   }
-  return { pts: p.h.filter(h => h.t >= since), since, unit, c, lab: range === 'w' ? 'last 7 days, a candle a day' : 'this quarter, a candle a week' };
+  return { pts: p.h.filter(h => h.t >= since), since, unit, c, lab: range === 'w' ? 'last 7 days, quiet hours squeezed out' : 'this quarter, a candle a week' };
 }
 function bucketToday(p) {
   const since = Math.max(dayStart(), qStart(D.q)), out = [];
@@ -440,8 +508,8 @@ function chart() {
     const pts = S.pts;
     if (pts.length) {
       const t0 = S.since, t1 = Date.now(); let xs, bursts = [];
-      if (range === 'd') {   // today: squeeze the quiet hours like a market that's closed, so each burst gets room
-        const GAP = 6, u = []; let c = GAP; pts.forEach((h, i) => { if (i && h.t - pts[i - 1].t > 10 * 60e3) { c += GAP; bursts.push(i); } u.push(c); c += 1; });
+      if (range !== 'q') {   // today + week: squeeze the quiet hours like a market that's closed, so each burst gets room (week: Dec 15 2026, Renato)
+        const GAP = range === 'w' ? 4 : 6, gapMs = range === 'w' ? 45 * 60e3 : 10 * 60e3, u = []; let c = GAP; pts.forEach((h, i) => { if (i && h.t - pts[i - 1].t > gapMs) { c += GAP; bursts.push(i); } u.push(c); c += 1; });
         const tot = c + (isLive(p) ? 2 : GAP * .5); xs = u.map(v => pl + gw * v / tot);
       } else xs = pts.map(h => pl + gw * (h.t - t0) / (t1 - t0));
       const up = pts[pts.length - 1].px >= o, col = up ? '#4fd18b' : '#ff6b7a';
@@ -450,7 +518,8 @@ function chart() {
       out += `<polygon fill="url(#gf)" points="${pl},${H - pb} ${full} ${W - pr},${H - pb}"/><polyline fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round" points="${full}"/>`;
       if (isLive(p)) out += `<circle cx="${xs[xs.length - 1]}" cy="${y(pts[pts.length - 1].px)}" r="4" fill="${col}"><animate attributeName="r" values="4;8;4" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.3;1" dur="1.4s" repeatCount="indefinite"/></circle>`;
       geo.xs = xs;
-      if (range === 'd') [0, ...bursts].forEach(i => { const x = xs[i]; if (i) out += `<line x1="${x - gw * .012}" x2="${x - gw * .012}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; out += `<text x="${x}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${i ? 'middle' : 'start'}" font-family="IBM Plex Mono">${tm(pts[i].t)}</text>`; });
+      if (range === 'w') { let ld = '', lx = -99; pts.forEach((h, i) => { const d = lab(h.t); if (d === ld) return; ld = d; const x = xs[i]; if (i) out += `<line x1="${x - 2}" x2="${x - 2}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; if (x - lx < 46 || x > W - pr - 30) return; lx = x; out += `<text x="${x + 3}" y="${H - 6}" fill="#a49fd0" font-size="10" font-family="IBM Plex Mono">${d}</text>`; }); }   // one label + divider a day
+      else if (range === 'd') [0, ...bursts].forEach(i => { const x = xs[i]; if (i) out += `<line x1="${x - gw * .012}" x2="${x - gw * .012}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; out += `<text x="${x}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${i ? 'middle' : 'start'}" font-family="IBM Plex Mono">${tm(pts[i].t)}</text>`; });
       else for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; out += `<text x="${pl + gw * k / 4}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${k === 0 ? 'start' : k === 4 ? 'end' : 'middle'}" font-family="IBM Plex Mono">${lab(tt)}</text>`; }
       pts.forEach((h, i) => { if (h.jp) out += `<text x="${xs[i]}" y="${y(h.px) - 8}" font-size="15" text-anchor="middle">${h.jp === 2 ? '🐣' : '💥'}</text>`; });   // jp 1 = jackpot, 2 = early bird
       if (range === 'q' && Date.now() - qStart(D.q) < 8 * DAY) out += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${pt + 12}" fill="#f2c14e" font-size="10" font-family="IBM Plex Mono">NEW QUARTER</text>`;
@@ -717,6 +786,10 @@ async function post(body) {
   return j;
 }
 document.addEventListener('click', async e => {
+  { const st = $('strip');   // tile row: "+N" opens / closes every tile over the chart, the phone arrow scrolls a page
+    if (e.target.closest('[data-more]')) { st.classList.toggle('open'); fitStrip(); return; }
+    if (e.target.closest('[data-swipe]')) { const ls = $('list'); ls.scrollBy({ left: ls.clientWidth - 40, behavior: 'smooth' }); return; }
+    if (st.classList.contains('open') && (e.target.closest('#list [data-p]') || !e.target.closest('#strip'))) st.classList.remove('open'); }
   const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-lev],[data-q],#oGo,[data-cl],[data-cx],[data-pt],[data-v],[data-pa],[data-pc],[data-sw]'); if (!t || t.disabled) return;
   if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view2', view); const c = cur(), kind = c ? (c.ix ? 't' : c.pr ? 'r' : 'p') : ''; if (kind !== view) { pickFirst(); if (needFull()) load(true); } all(); return; }
   // pairs (api/_pairs.js)
@@ -778,7 +851,8 @@ document.addEventListener('change', e => {
 });
 // /board#pr-<long>-<short> (the Discord /board vs: link) opens that pair
 { const m = location.hash.match(/^#pr-(\d+)-(\d+)$/); if (m) { sel = pid2(m[1], m[2]); view = 'r'; } }
-addEventListener('resize', () => chart());
+addEventListener('resize', () => { chart(); fitStrip(); swipeHint(); });
+$('list').addEventListener('scroll', () => swipeHint(), { passive: true });
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
 setInterval(() => { qcBar(); dvBar(); }, 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D.at > 60e3) load(); });
