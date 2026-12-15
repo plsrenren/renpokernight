@@ -369,7 +369,7 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .club .lkodds { display: flex; height: 20px; margin: 8px 0 0; overflow: hidden; }
 .club .lkodds span { min-width: 0; display: flex; align-items: center; padding: 0 5px; overflow: hidden; }
 .club .lkodds i { font: 600 10px var(--mono); font-style: normal; white-space: nowrap; color: #fff; }
-.club .lkodds .o-thin { background: #5a5390; } .club .lkodds .o-pay { background: #8f78f0; } .club .lkodds .o-fat { background: #e0507f; } .club .lkodds .o-gold { background: #f1c75b; } .club .lkodds .o-gold i { color: #15132a; }
+.club .lkodds .o-thin { background: #5a5390; } .club .lkodds .o-pay { background: #8f78f0; } .club .lkodds .o-bonus { background: #b866c8; } .club .lkodds .o-fat { background: #e0507f; } .club .lkodds .o-gold { background: #f1c75b; } .club .lkodds .o-gold i { color: #15132a; }
 .club .cbfx .lkn { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
 .club .cday .t s { color: var(--soft); opacity: .7; }
 .club .ckv { padding: 0 16px 10px; }
@@ -1170,13 +1170,13 @@ function lobby() {
   const TR = T.trouble; if (TR && E) envBits.splice(1, 0, `${TR.icon} ${esc(TR.name.toLowerCase())} -${money(TR.take)}${TR.tax ? ` · back taxes -${money(TR.tax)}` : ''}`);
   const msg = T.got ? `<div class="note ok"><b>+${money(T.got)}</b>${envBits.length ? ' &nbsp;' + envBits.join(' · ') : ''}</div>` : '';
   // you
-  // luck (Dec 9 2026, api/_luck.js): buffs from poker nights + /beg events + tip karma make a Fat or Golden envelope more likely.
+  // luck (Dec 9 2026, api/_luck.js): buffs from poker nights + /beg events + tip karma make a Bonus, Fat or Golden envelope more likely.
   // One folded bar: Luck +N, opens to a chip per buff (+N each), any one-off luck, and the envelope odds at that luck.
   const bf = d.buffs && d.buffs.list && d.buffs.list.length ? d.buffs : null, lk = +d.luck || 0, one = +d.one || 0;
   const bfLeft = x => x.k === 'rsvp' ? 'until game night' : (n => n <= 1 ? 'last day' : n + ' days left')(Math.ceil((x.until - Date.now()) / 864e5));
   const sg = n => (n > 0 ? '+' : '') + n, od = d.odds;
-  const oddsBar = od ? `<div class="lkodds" aria-label="Envelope odds">${[['thin', 'Thin'], ['pay', 'Pay'], ['fat', 'Fat'], ['gold', 'Golden']].filter(([k]) => od[k] > 0).map(([k, n]) => `<span class="o-${k}" style="flex:${od[k]}" title="${n} ${Math.round(od[k] * 10) / 10}%"><i>${od[k] >= 15 ? n + ' ' : ''}${Math.round(od[k] * 10) / 10}%</i></span>`).join('')}</div>` : '';
-  const bfChips = bf || one ? `<details class="cbfx"><summary><span class="ic">🎲</span><b>Luck ${sg(lk)}</b>${bf ? `${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}` : ''}<i>▾</i></summary><div class="cbf">${(bf ? bf.list : []).map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('')}${one ? `<span class="bf-chip" title="From /beg or tipping, used up by your next envelope">${one > 0 ? '🍀 GOOD LUCK' : '🐈‍⬛ BAD LUCK'} <small>${sg(one)}</small></span>` : ''}</div>${oddsBar}<p class="lkn">${lk > 0 ? 'Better odds of a Fat or Golden envelope.' : lk < 0 ? 'More Thin envelopes until your luck turns.' : 'Normal envelope odds.'}</p></details>` : '';
+  const oddsBar = od ? `<div class="lkodds" aria-label="Envelope odds">${[['thin', 'Thin'], ['pay', 'Pay'], ['bonus', 'Bonus'], ['fat', 'Fat'], ['gold', 'Golden']].filter(([k]) => od[k] > 0).map(([k, n]) => `<span class="o-${k}" style="flex:${od[k]}" title="${n} ${Math.round(od[k] * 10) / 10}%"><i>${od[k] >= 15 ? n + ' ' : ''}${Math.round(od[k] * 10) / 10}%</i></span>`).join('')}</div>` : '';
+  const bfChips = bf || one ? `<details class="cbfx"><summary><span class="ic">🎲</span><b>Luck ${sg(lk)}</b>${bf ? `${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}` : ''}<i>▾</i></summary><div class="cbf">${(bf ? bf.list : []).map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('')}${one ? `<span class="bf-chip" title="From /beg or tipping, used up by your next envelope">${one > 0 ? '🍀 GOOD LUCK' : '🐈‍⬛ BAD LUCK'} <small>${sg(one)}</small></span>` : ''}</div>${oddsBar}<p class="lkn">${lk > 0 ? 'Better odds of a Bonus, Fat or Golden envelope.' : lk < 0 ? 'More Thin envelopes until your luck turns.' : 'Normal envelope odds.'}</p></details>` : '';
   // the pay envelope is a surprise: no amount until it's opened, only payday / buffs / back pay that will multiply or add to it
   // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; the envelope stack shows one envelope per day of pay waiting (today + banked)
   const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
