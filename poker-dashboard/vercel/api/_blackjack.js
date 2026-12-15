@@ -58,7 +58,7 @@ const DEFAULT_BET = 20, DAY = 24 * 3600e3;
  *  Monday (team bonus) and Wednesday (rakeback) aren't all the free chips at once. The casino week itself still starts Monday. */
 export const WEEKLY_CLAIM = 100, DAILY = 50, PAYDAY = 4;
 /** Pay envelope (Dec 8 2026, Renato's pick, mockup https://claude.ai/artifact/SkN1JQMm7Kuyzw2mmuoojv): each claim opens a random
- *  envelope (ENVELOPES, chances add up to 1), then may hit double or triple time (CRITS). Payday doubles the roll (in place of the old
+ *  envelope (ENVELOPES, chances add up to 1), then may hit time and a half, double or triple time (CRITS). Payday doubles the roll (in place of the old
  *  flat WEEKLY_CLAIM). Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50.
  *  Bonus envelope ($70-85) added between Pay and Fat on Dec 15 2026 (Renato: "boost envelopes to the upside"): Thin 50 -> 45%,
  *  Pay 44 -> 38%, Bonus 11%; average $59.73 a claim at luck 0, and every luck level pays at least what it did before.
@@ -70,7 +70,8 @@ export const ENVELOPES = [
   { k: 'bonus', name: 'Bonus envelope', icon: '📨', p: 0.11, lo: 70, hi: 85 },
   { k: 'fat', name: 'Fat envelope', icon: '💌', p: 0.05, lo: 100, hi: 100 },
   { k: 'gold', name: 'Golden envelope', icon: '🧧', p: 0.01, lo: 250, hi: 250 }];
-export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }];
+// Time and a half x1.5 at 7.5% added Dec 15 2026 (Renato): average claim at luck 0 $59.73 -> $61.82.
+export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }, { x: 1.5, p: 0.075, name: 'TIME AND A HALF', icon: '⏳' }];
 /** One roll at luck L: { k, name, icon, v (envelope $), x (1/2/3), crit (name or ''), amt (v * x) }. crypto randomInt, in 1/10,000ths. */
 export function rollEnvelope(L = 0) {
   const pick = list => { let u = randomInt(10000) / 10000; for (const e of list) { if (u < e.p) return e; u -= e.p; } return null; };
