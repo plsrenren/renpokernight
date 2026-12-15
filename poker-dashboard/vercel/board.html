@@ -146,8 +146,13 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .awd div{background:var(--card2);padding:10px}.awd small{display:block;font-size:10px;letter-spacing:.08em;color:var(--mu)}.awd b{font-size:15px}.awd span{font-family:var(--mono);font-size:13px;display:block}
 .post{background:#171530;border:1px dashed var(--line);padding:10px 12px;font-size:13px;line-height:1.6;white-space:pre-line}
 
-.fr{width:100%;margin-top:8px;font:600 13px var(--mono);padding:10px 0;border:2px dashed var(--pink);background:#33193a;color:#fff;cursor:pointer}
-.fr:disabled,.am button:disabled{opacity:.5;cursor:default}
+.cpb{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 14px;border:0;color:#fff;text-align:left;text-decoration:none;cursor:pointer;background:linear-gradient(90deg,#e0507f,#b23ad1);clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);font-family:inherit}
+.cpw{filter:drop-shadow(0 0 10px rgba(224,80,127,.45));animation:cpw 2.2s ease-in-out infinite}
+@keyframes cpw{0%,100%{filter:drop-shadow(0 0 4px rgba(224,80,127,.35))}50%{filter:drop-shadow(0 0 14px rgba(224,80,127,.75))}}
+.cpb:hover{filter:brightness(1.12)}.cpb:active{transform:translateY(1px)}.cpb:disabled{opacity:.5;cursor:default}
+.cpb .e{font-size:22px;flex:none}.cpb b{display:block;font:400 20px/1 var(--title);letter-spacing:.08em;color:#fff}.cpb small{display:block;font-size:12px;opacity:.9;margin-top:2px;font-family:inherit;letter-spacing:0}.cpb .ar{margin-left:auto;font:400 22px var(--title);padding-right:8px;flex:none}
+@media (prefers-reduced-motion:reduce){.cpw{animation:none}}
+.am button:disabled{opacity:.5;cursor:default}
 .tt button:disabled{cursor:default;opacity:.5}
 .chart svg{touch-action:pan-y}
 .vw{display:flex;margin:0 0 8px}.vw button{flex:1;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:var(--card2);border:0;color:var(--mu);cursor:pointer}.vw button.on{background:var(--gold);color:#15132a}
@@ -542,7 +547,7 @@ function tradePair(p) {
   if (m) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">One pair at a time. Close your <b data-p="${esc(pid2(m.l, m.s))}" style="cursor:pointer;color:var(--tx)">${esc(m.ln)} / ${esc(m.sn)}</b> pair first.</p>` + sent; return; }
   if (tab === 'quick') {
     el.innerHTML = top + legs + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free ${money(R().free).replace('.00', '')} pair${(R().freeN > 1 ? ` (${R().freeN} waiting)` : '')} (keep what you win, pays out in 7 days)</button>` : ''}
+      ${R().free ? `<span class="cpw" style="display:block"><button class="cpb" data-pa="free"${busy ? ' disabled' : ''}><span class="e">🎟</span><span><b>Use free ${money(R().free).replace('.00', '')} pair</b><small>Keep what you win · pays out in 7 days${R().freeN > 1 ? ` · ${R().freeN} waiting` : ''}</small></span><span class="ar">›</span></button></span>` : ''}
       <p class="note">One tap opens it. No end, close any time. Wins pay ${fee}%. One free ride a week: use it on a player or a pair.</p>` + sent;
     return;
   }
@@ -581,7 +586,7 @@ function trade() {
     const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
     el.innerHTML = top + stack(sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(nm)}</h2>
     <div class="am">${(ix ? (IX && IX.amts) || [10, 25, 50, 100] : D.ride.amts).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free ${money(R().free).replace('.00', '')} ride${(R().freeN > 1 ? ` (${R().freeN} waiting)` : '')} (keep what you win, pays out in 7 days)</button>` : ''}
+    ${!ix && R().free && !f ? `<span class="cpw" style="display:block"><button class="cpb" data-a="free"${busy ? ' disabled' : ''}><span class="e">🎟</span><span><b>Use free ${money(R().free).replace('.00', '')} ride</b><small>Keep what you win · pays out in 7 days${R().freeN > 1 ? ` · ${R().freeN} waiting` : ''}</small></span><span class="ar">›</span></button></span>` : ''}
     <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml, advHtml(p), tab === 'quick');
     return;
   }

@@ -628,8 +628,6 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rides .rboard { display: block; margin-top: 8px; font-size: 12.5px; color: var(--gold); text-decoration: none; letter-spacing: .04em; }
 .rides .rboard:hover { text-decoration: underline; }
 .rpick p a { color: var(--gold); }
-.rides .cpn { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 2px dashed var(--pink); background: repeating-linear-gradient(135deg, #3a1f3d 0 10px, #33193a 10px 20px); font-size: 12.5px; }
-.rides .cpn b { font: 400 16px var(--title); letter-spacing: .08em; color: var(--pink); display: block; }
 .rides .rdone { margin-top: 8px; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; background: rgba(241,199,91,.08); border: 1px solid rgba(241,199,91,.3); }
 .feed .rbk { flex: none; font: 400 13px var(--title); letter-spacing: .08em; border: 1px solid var(--gold); background: none; color: var(--gold); padding: 3px 8px 1px; cursor: pointer; margin-left: auto; min-height: 26px; }
 .feed .rbk + .amt { margin-left: 4px; }
@@ -641,7 +639,12 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rpick .am { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .rpick .am button { font: 600 15px var(--mono); padding: 12px 0; border: 1px solid #3a3566; background: var(--panel2); color: #fff; cursor: pointer; }
 .rpick .am button:hover { border-color: var(--gold); }
-.rpick .fr { width: 100%; margin-top: 8px; font: 400 18px var(--title); letter-spacing: .08em; padding: 9px 0 7px; border: 2px dashed var(--pink); background: #33193a; color: var(--pink); cursor: pointer; }
+.cpb{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 14px;border:0;color:#fff;text-align:left;text-decoration:none;cursor:pointer;background:linear-gradient(90deg,#e0507f,#b23ad1);clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);font-family:inherit}
+.cpw{filter:drop-shadow(0 0 10px rgba(224,80,127,.45));animation:cpw 2.2s ease-in-out infinite}
+@keyframes cpw{0%,100%{filter:drop-shadow(0 0 4px rgba(224,80,127,.35))}50%{filter:drop-shadow(0 0 14px rgba(224,80,127,.75))}}
+.cpb:hover{filter:brightness(1.12)}.cpb:active{transform:translateY(1px)}.cpb:disabled{opacity:.5;cursor:default}
+.cpb .e{font-size:22px;flex:none}.cpb b{display:block;font:400 20px/1 var(--title);letter-spacing:.08em;color:#fff}.cpb small{display:block;font-size:12px;opacity:.9;margin-top:2px;font-family:inherit;letter-spacing:0}.cpb .ar{margin-left:auto;font:400 22px var(--title);padding-right:8px;flex:none}
+@media (prefers-reduced-motion:reduce){.cpw{animation:none}}
 .rpick .x { width: 100%; margin-top: 8px; background: none; border: 1px solid #3a3566; color: var(--muted); font: 400 15px var(--title); letter-spacing: .08em; padding: 6px 0 4px; cursor: pointer; }
 .rpick .er { color: var(--down); font-size: 13px; margin-top: 8px; }
 .rpick .sd { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 10px; border: 1px solid #3a3566; }
@@ -893,7 +896,7 @@ function ridesCard() {
   return `<div class="rides"><h2>🎯 Riding${R.held ? ` <small class="rheld">In rides ${money(R.held)}</small>` : ''}</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.dv ? `💰 Dividend: ${esc(last.pn)} was the top ${last.ix ? 'table' : 'stock'} yesterday, <b class="pos">+${money(last.profit)}</b> on your ${money(last.a)} ride.</div>` : `${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'}${last.ix ? ` (${last.in} → ${last.out})` : ` after ${last.n} hand${last.n === 1 ? '' : 's'}`}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>`}` : ''}
     ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until you stop it, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
     <a class="rboard" href="/board">Open the Board →</a>
-    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · ${money(R.free).replace('.00', '')}${R.freeN > 1 ? ` · ${R.freeN} WAITING` : ''}</b>Back anyone on the house, keep what you win.</span></div>` : ''}</div>`;
+    ${R.free ? `<span class="cpw" style="display:block"><a class="cpb" href="/board"><span class="e">🎟</span><span><b>Use free ${money(R.free).replace('.00', '')} ride</b><small>Back anyone on the Board · keep what you win${R.freeN > 1 ? ` · ${R.freeN} waiting` : ''}</small></span><span class="ar">›</span></a></span>` : ''}</div>`;
 }
 let rpick = null;
 function ridePicker() {
@@ -905,7 +908,7 @@ function ridePicker() {
     <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay ${fee}%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} <a href="/board">More options on the Board</a></p>
     <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride (${money(R.free).replace('.00', '')}, pays out in 7 days)</button>` : ''}
+    ${R.free && !f ? `<span class="cpw" style="display:block"><button class="cpb" data-ramt="free"${rpick.busy ? ' disabled' : ''}><span class="e">🎟</span><span><b>Use free ${money(R.free).replace('.00', '')} ride</b><small>Keep what you win · pays out in 7 days${R.freeN > 1 ? ` · ${R.freeN} waiting` : ''}</small></span><span class="ar">›</span></button></span>` : ''}
     ${rpick.err ? `<div class="er">${esc(rpick.err)}</div>` : ''}<button class="x" data-rclose>Cancel</button></div>`;
   d.addEventListener('click', e => { if (e.target === d) { rpick = null; ridePicker(); } });
   document.body.append(d);

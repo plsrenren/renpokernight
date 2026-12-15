@@ -290,7 +290,12 @@ html button.chip, html button.bspot { border-radius: 50%; } /* lateshow.css squa
 .rpick p { color: #a49fd0; font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
 .rpick .am { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .rpick .am button { font: 600 15px var(--mono); padding: 12px 0; border: 1px solid #3a3566; background: #272348; color: #fff; cursor: pointer; }
-.rpick .fr { width: 100%; margin-top: 8px; font: 400 18px var(--title); letter-spacing: .08em; padding: 9px 0 7px; border: 2px dashed var(--pink); background: #33193a; color: var(--pink); cursor: pointer; }
+.cpb{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 14px;border:0;color:#fff;text-align:left;text-decoration:none;cursor:pointer;background:linear-gradient(90deg,#e0507f,#b23ad1);clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);font-family:inherit}
+.cpw{filter:drop-shadow(0 0 10px rgba(224,80,127,.45));animation:cpw 2.2s ease-in-out infinite}
+@keyframes cpw{0%,100%{filter:drop-shadow(0 0 4px rgba(224,80,127,.35))}50%{filter:drop-shadow(0 0 14px rgba(224,80,127,.75))}}
+.cpb:hover{filter:brightness(1.12)}.cpb:active{transform:translateY(1px)}.cpb:disabled{opacity:.5;cursor:default}
+.cpb .e{font-size:22px;flex:none}.cpb b{display:block;font:400 20px/1 var(--title);letter-spacing:.08em;color:#fff}.cpb small{display:block;font-size:12px;opacity:.9;margin-top:2px;font-family:inherit;letter-spacing:0}.cpb .ar{margin-left:auto;font:400 22px var(--title);padding-right:8px;flex:none}
+@media (prefers-reduced-motion:reduce){.cpw{animation:none}}
 .rpick .x { width: 100%; margin-top: 8px; background: none; border: 1px solid #3a3566; color: #a49fd0; font: 400 15px var(--title); letter-spacing: .08em; padding: 6px 0 4px; cursor: pointer; }
 .rpick .er { font-size: 13px; margin-top: 8px; line-height: 1.45; }
 .rpick .sd { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 10px; border: 1px solid #3a3566; }
@@ -661,7 +666,7 @@ function rideBox(p) {
     <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay 95%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} Your rides show in the casino lobby and on <a href="/board" style="color:var(--gold)">the Board</a>.</p>
     <div class="am">${[10, 25, 50, 100].map(a => `<button data-lamt="${a}"${p.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${f ? '' : `<button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride (pays out in 7 days)</button>`}
+    ${f ? '' : `<span class="cpw" style="display:block"><button class="cpb" data-lamt="free"${p.busy ? ' disabled' : ''}><span class="e">🎟</span><span><b>Use your free ride</b><small>Keep what you win · pays out in 7 days</small></span><span class="ar">›</span></button></span>`}
     ${p.msg ? `<div class="er" style="color:${p.ok ? 'var(--up)' : 'var(--down, #f59bb0)'}">${esc(p.msg)}</div>` : ''}<button class="x" data-lclose>${p.ok ? 'Done' : 'Cancel'}</button></div>`;
   d.addEventListener('click', async e => {
     const t = e.target.closest('[data-lamt],[data-lclose],[data-lside]');
