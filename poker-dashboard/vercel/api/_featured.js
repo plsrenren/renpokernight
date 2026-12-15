@@ -29,24 +29,29 @@ export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
 export const PUNCH = { every: 25, max: 7, big: 25, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
 /** A random hole prize (picked in JS, used by the Lua only when the hand punches). */
 export function punchPrize(r = Math.random()) { let x = r * 100; for (const [v, w] of PUNCH.prizes) if ((x -= w) < 0) return v; return PUNCH.prizes[0][0]; }
-export const FEATURED = ['blackjack', 'UTH', 'free bet', 'baccarat', 'roulette'];
+// Three Card Poker joined after roulette (Renato, Dec 15 2026). The rotation before NEW_ANCHOR (the week of Dec 21 2026) stays the old
+// five-game one, so past weeks (awards, headliner posts) and the next two weeks are unchanged: Dec 21 baccarat, Dec 28 roulette, Jan 4 three card.
+export const FEATURED = ['blackjack', 'UTH', 'free bet', 'baccarat', 'roulette', 'three card'];
+const OLD_FEATURED = FEATURED.slice(0, 5);
 export const GAME_INFO = {
   blackjack: { name: 'Blackjack', short: 'Blackjack', cmd: '/blackjack', route: 'blackjack', color: 0xf1c75b, css: '#f1c75b' },
   UTH: { name: "Ultimate Texas Hold'em", short: 'UTH', cmd: '/uth', route: 'uth', color: 0x8f78f0, css: '#8f78f0' },
   'free bet': { name: 'Free Bet Blackjack', short: 'Free Bet', cmd: '/freebet', route: 'freebet', color: 0xe0507f, css: '#e0507f' },
   baccarat: { name: 'Baccarat', short: 'Baccarat', cmd: '/baccarat', route: 'baccarat', color: 0x7fb6ff, css: '#7fb6ff' },
   roulette: { name: 'Roulette', short: 'Roulette', cmd: '/roulette', route: 'roulette', color: 0x8ee0b0, css: '#8ee0b0' },
+  'three card': { name: 'Three Card Poker', short: 'Three Card', cmd: '/threecard', route: 'threecard', color: 0x9fe870, css: '#9fe870' },
 };
-const WEEK = 7 * 864e5, ANCHOR = Date.UTC(2026, 10, 23), ANCHOR_IDX = 4;
+const WEEK = 7 * 864e5, ANCHOR = Date.UTC(2026, 10, 23), ANCHOR_IDX = 4, NEW_ANCHOR = Date.UTC(2026, 11, 21), NEW_IDX = 3;
 export const KEEP = 30 * 86400;
 const SITE = 'https://www.thepoker.study';
 // one more week in a row for VIP: gwrun + 1, keep the best in gwbest
 const RUN = "local r=redis.call('HINCRBY',KEYS[1],'gwrun',1) if r>tonumber(redis.call('HGET',KEYS[1],'gwbest') or '0') then redis.call('HSET',KEYS[1],'gwbest',r) end return r";
 
-/** The featured game ('blackjack' | 'UTH' | 'free bet' | 'baccarat' | 'roulette') for the casino week holding `now`. */
+/** The featured game ('blackjack' | 'UTH' | 'free bet' | 'baccarat' | 'roulette' | 'three card') for the casino week holding `now`. */
 export function featuredGame(now = Date.now()) {
-  const n = Math.round((Date.parse(weekKey(now)) - ANCHOR) / WEEK);
-  return FEATURED[(((n + ANCHOR_IDX) % FEATURED.length) + FEATURED.length) % FEATURED.length];
+  const wk = Date.parse(weekKey(now)), L = wk < NEW_ANCHOR ? OLD_FEATURED : FEATURED;
+  const n = Math.round((wk - (wk < NEW_ANCHOR ? ANCHOR : NEW_ANCHOR)) / WEEK) + (wk < NEW_ANCHOR ? ANCHOR_IDX : NEW_IDX);
+  return L[((n % L.length) + L.length) % L.length];
 }
 /** When this week's game switches (ms). */
 export const featuredEnds = (now = Date.now()) => weekStart(now) + WEEK;
@@ -201,7 +206,7 @@ export async function midweekPost(now = Date.now()) {
 }
 
 // Discord replies on the featured game get a "⭐ Game of the Week" footer (no jackpot talk in game replies, by request).
-const BY_CMD = { blackjack: 'blackjack', freebet: 'free bet', uth: 'UTH', baccarat: 'baccarat', roulette: 'roulette', ba: 'baccarat', ro: 'roulette' };
+const BY_CMD = { blackjack: 'blackjack', freebet: 'free bet', uth: 'UTH', baccarat: 'baccarat', roulette: 'roulette', ba: 'baccarat', ro: 'roulette', threecard: 'three card', tc: 'three card' };
 /** Wraps an interaction reply: adds the footer tag when the reply is a table on this week's game. Anything odd = unchanged. */
 /** Punches this tap made for the person who tapped: a private (ephemeral) follow-up only they see, prize behind a spoiler
  *  (Renato, Dec 1 2026). Sent after the reply itself, so it retries a few times while Discord registers that reply. */

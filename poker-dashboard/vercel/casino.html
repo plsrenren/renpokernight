@@ -690,7 +690,7 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
   <main id="view"><p class="loading">Shuffling…</p></main>
 </div>
 
-<script src="/table-kit.js?v=tc"></script>
+<script src="/table-kit.js?v=tc2"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -895,7 +895,7 @@ function board(rail) {
     ${rows ? `<table class="lb pl-t">${rows}</table>` : '<p class="hint">Nobody has chips yet.</p>'}${more}</div>`;
 }
 // ---------- Back them (Dec 2026, api/_ride.js): ride a slice of each of someone's hands for the rest of their session ----------
-const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']);
+const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']);
 const ridingNow = id => !!(S.rides && S.rides.rides.some(r => r.pid === id));
 // a Back button on a feed line: someone else, at a ridden game, who played in the last 10 minutes
 function backBtn(f) {
@@ -1151,7 +1151,7 @@ function vsPot(V) {
     <div class="goal">${line}${P.cap && P.pot >= P.cap ? ' · full' : ''}</div></div>`;
 }
 // the More drawer: one bar per house game (players' side), then the running tally that adds up to Everyone
-const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', baccarat: 'Baccarat', roulette: 'Roulette', riding: 'Riding' };
+const VS_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'UTH', 'three card': 'Three Card', baccarat: 'Baccarat', roulette: 'Roulette', riding: 'Riding' };
 const VS_CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 let vsOpen = pref('vsOpen', false);
 const sgnMoney = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
@@ -1216,7 +1216,7 @@ function lobby() {
     <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players}` : ''}</div></div>
     ${day}<div class="ckv">${rows.join('')}</div>${next}</aside>`;
   // pick up where you left off: an unfinished hand, or the last table you dealt at with the bet still on it
-  const R = { bj: ['blackjack', 'Blackjack', () => pv('bj')], fb: ['freebet', 'Free Bet', () => pv('fb') + pv('p22') + pv('pog')], mad: ['madness', 'Double Down Madness', () => pv('mad') + pv('war') + pv('match')], uth: ['uth', "Ultimate Hold'em", () => pv('ante') * 3 + pv('trips')], tc: ['threecard', 'Three Card Poker', () => pv('tcante') * 2 + pv('pp')], bac: ['baccarat', 'Baccarat', () => pv('bac')] };
+  const R = { bj: ['blackjack', 'Blackjack', () => pv('bj')], fb: ['freebet', 'Free Bet', () => pv('fb') + pv('p22') + pv('pog')], mad: ['madness', 'Double Down Madness', () => pv('mad') + pv('war') + pv('match')], uth: ['uth', "Ultimate Hold'em", () => pv('ante') * 3 + pv('trips')], tc: ['threecard', 'Three Card Poker', () => pv('tcante') * 2 + pv('pp') + pv('six')], bac: ['baccarat', 'Baccarat', () => pv('bac')] };
   const open = ['bj', 'fb', 'mad'].find(k => T[k] && !T[k].over) || (T.uth && T.uth.stage !== 'done' ? 'uth' : null) || (T.tc && T.tc.stage !== 'done' ? 'tc' : null), lastg = R[pref('lastg', '')] ? pref('lastg', '') : null;
   const resume = open ? `<div class="resume"><div><b>${R[open][1]} · hand in progress</b><small>You left a hand on the table.</small></div><div><a class="cbtn gold" href="#${R[open][0]}">Back to your hand</a></div></div>`
     : lastg && R[lastg][2]() >= 1 ? `<div class="resume"><div><b>${R[lastg][1]} · last table</b><small>Your ${money(R[lastg][2]())} bet${lastg === 'uth' ? ' (ante, blind, play)' : lastg === 'tc' ? ' (ante + play)' : ''} is still on the felt.</small></div><div><button class="cbtn gold" data-again="${lastg}"${busy || R[lastg][2]() > (me.bal || 0) ? ' disabled' : ''}>Deal ${money(R[lastg][2]())}</button> <a class="cbtn ghost" href="#${R[lastg][0]}">Change bet</a></div></div>` : '';
@@ -1258,7 +1258,7 @@ const resultStamp = m => { const n = m.main, c = v => v > 0 ? 'pos' : v < 0 ? 'n
 const stampOf = (m, net) => resultStamp(m || { main: net, rows: [['Hand', net]], net }); // older answers without money rows
 // chip rack: pending bets live in prefs (bet stays the same for the next hand); spotOn = which spot on the felt takes chips
 let spotOn = 'main', hist = [], bumped = '', again = ''; // again = a deal to fire once the table opens (the lobby's Deal again)
-const DEF = { bst: 0, tlx: 0, bj: 20, fb: 20, mad: 20, ante: 10, tcante: 10, pp: 0, bac: 20, p22: 0, pog: 0, war: 0, match: 0, trips: 0 }, pv = k => +pref(k, DEF[k]) || 0; // pending bet on a spot
+const DEF = { bst: 0, tlx: 0, bj: 20, fb: 20, mad: 20, ante: 10, tcante: 10, pp: 0, six: 0, bac: 20, p22: 0, pog: 0, war: 0, match: 0, trips: 0 }, pv = k => +pref(k, DEF[k]) || 0; // pending bet on a spot
 const pendMax = k => LIMIT[k][1]();
 function spotsHTML(list) { // [role, key, name, sub, cls]
   const out = list.map(([role, key, name, sub, cls]) => { const amt = pv(key), on = list.length > 1 && spotOn === role;
@@ -1381,28 +1381,31 @@ function uth() {
 // ---------- Three Card Poker (api/_threecard.js, Dec 15 2026): Ante + Pair Plus, then Play (bet the ante again) or Fold ----------
 // You can only deal with Ante x2 + Pair Plus on hand: the Play bet is held at the deal and comes back if you fold.
 function tc() {
-  const g = T.tc, ante = pv('tcante'), pp = pv('pp'), done = g && g.stage === 'done', live = g && !done;
-  const spots = live ? '' : spotsHTML([['side', 'pp', 'Pair Plus', 'up to 40:1', 'sm'], ['main', 'tcante', 'Ante', `$1 to $${S.maxTcAnte || 100}`]]);
+  const g = T.tc, ante = pv('tcante'), pp = pv('pp'), sx = pv('six'), done = g && g.stage === 'done', live = g && !done;
+  const spots = live ? '' : spotsHTML([['side', 'pp', 'Pair Plus', 'up to 40:1', 'sm'], ['main', 'tcante', 'Ante', `$1 to $${S.maxTcAnte || 100}`], ['side2', 'six', '6 Card Bonus', 'up to 1,000:1', 'sm']]);
   const three = cs => `<div class="hand">${cs.map(card).join('')}</div>`;
   let inner;
   if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'])}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}${spots}`;
   else {
-    const ppTag = g.pp ? `<div class="lbl sides2"><span class="sb">${K.sideIcon('pp')} ${money(g.pp)} <span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span></span></div>` : '';
+    const ppSb = g.pp ? `<span class="sb">${K.sideIcon('pp')} ${money(g.pp)} <span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span></span>` : '';
+    const sixSb = g.six ? `<span class="sb">${K.sideIcon('six')} ${money(g.six)} ${done ? `<span data-late class="tag ${g.sixX ? 'win' : 'lose'}">${g.sixX ? `${esc(g.sixHand.toUpperCase())} · ${g.sixX}:1` : 'NO HAND'}</span>` : '<span class="tag">WITH THE DEALER\'S 3</span>'}</span>` : '';
+    const ppTag = ppSb || sixSb ? `<div class="lbl sides2">${ppSb}${sixSb}</div>` : '';
     inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.res === 'fold' ? '' : g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div>${three(g.dealer)}
       <div class="lbl${live ? ' on' : ''}">${esc(S.me.name)} <span class="tot" data-late>${esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res === 'fold' ? 'lose' : g.res}">${g.res.toUpperCase()}</span>` : ''}</div>${three(g.me)}
       ${ppTag}${done ? spots : betChip(g.ante)}${done ? stampOf(g.money, g.net) : ''}`;
   }
-  const need = ante * 2 + pp, short = ante >= 1 && need > (S.me.bal || 0);
-  const hint = ante < 1 ? 'Tap chips to bet the Ante.' : short ? `You need ${money(need)}: the Ante, the same again for Play${pp ? ', plus Pair Plus' : ''}.`
-    : `Betting on ${spotOn === 'side' ? 'Pair Plus' : 'Ante'}. Tap ${spotOn === 'side' ? 'Ante' : 'Pair Plus'} to switch.`;
+  const need = ante * 2 + pp + sx, short = ante >= 1 && need > (S.me.bal || 0);
+  const hint = ante < 1 ? 'Tap chips to bet the Ante.' : short ? `You need ${money(need)}: the Ante, the same again for Play${pp || sx ? ', plus your side bets' : ''}.`
+    : `Betting on ${{ side: 'Pair Plus', side2: '6 Card Bonus' }[spotOn] || 'Ante'}. Tap a spot to switch.`;
   const slots = `<div class="ctlbox">${live ? `<div class="slots" style="--n:2">${btn('data-tc="fold"', 'Fold', 'ghost')}${btn('data-tc="play"', `Play ${money(g.ante)}`, 'gold')}</div>`
-    : rackHTML('tcante', 'pp', 'data-do="tc-deal"', `Deal ${money(ante + pp)}`, ante >= 1 && !short, hint)}</div>`;
+    : rackHTML('tcante', ['pp', 'six'], 'data-do="tc-deal"', `Deal ${money(ante + pp + sx)}`, ante >= 1 && !short, hint)}</div>`;
   const stage = `<p class="rules stage">${live ? `Play bets ${money(g.ante)} (already held from your chips) · Fold gives up the Ante and the held ${money(g.ante)} comes back.`
-    : `Ante, look at your three cards, then Play or Fold. Deal holds the Play bet too, so you need ${money(ante * 2 + pp)}.`}</p>`;
+    : `Ante, look at your three cards, then Play or Fold. Deal holds the Play bet too, so you need ${money(need)}.`}</p>`;
   const lines = done ? `<div class="lines" data-late>${g.lines.map(([b, why, amt]) => `<div><b>${esc(b)}</b><span>${esc(why)}</span><span class="${amt > 0 ? 'pos' : amt < 0 ? 'neg' : ''}">${amt ? signed(amt) : '$0'}</span></div>`).join('')}</div>` : '';
   const pay = `Ante + Play: the dealer needs Q-high or better. If not, the Ante pays 1:1 and Play pushes. If it does, the better hand wins and Ante + Play both pay 1:1. Ties push.
 Ante bonus (whenever you Play, even if the dealer wins): straight flush 5:1 · trips 4:1 · straight 1:1.
 Pair Plus (only your three cards, paid even if you fold): straight flush 40:1 · trips 30:1 · straight 6:1 · flush 4:1 · pair 1:1.
+6 Card Bonus (your three + the dealer's three, best five cards, paid even if you fold): royal flush 1,000:1 · straight flush 200:1 · four of a kind 100:1 · full house 25:1 · flush 15:1 · straight 10:1 · trips 7:1.
 Hand order: straight flush, trips, straight, flush, pair, high card. A-2-3 is the lowest straight. One fresh deck every hand.`;
   return `${balBar('Three Card Poker', done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}<div class="err">${esc(T.err)}</div>${lines}${stage}
     <details class="pay"><summary>Payouts</summary>${pay}</details>${syncLine}`;
@@ -1431,7 +1434,7 @@ function baccarat() {
 }
 
 // ---------- buttons ----------
-const LIMIT = { bst: [0, () => S.maxSide || 25], tlx: [0, () => S.maxSide || 25], bj: [1, () => S.maxBet], fb: [1, () => S.maxBet], mad: [1, () => S.maxBet], p22: [0, () => S.maxPush22 || 25], pog: [0, () => S.maxSide || 25], war: [0, () => S.maxSide || 25], match: [0, () => S.maxSide || 25], bac: [1, () => S.maxBet], ante: [1, () => S.maxAnte], trips: [0, () => S.maxTrips], tcante: [1, () => S.maxTcAnte || 100], pp: [0, () => S.maxPP || 100] };
+const LIMIT = { bst: [0, () => S.maxSide || 25], tlx: [0, () => S.maxSide || 25], bj: [1, () => S.maxBet], fb: [1, () => S.maxBet], mad: [1, () => S.maxBet], p22: [0, () => S.maxPush22 || 25], pog: [0, () => S.maxSide || 25], war: [0, () => S.maxSide || 25], match: [0, () => S.maxSide || 25], bac: [1, () => S.maxBet], ante: [1, () => S.maxAnte], trips: [0, () => S.maxTrips], tcante: [1, () => S.maxTcAnte || 100], pp: [0, () => S.maxPP || 100], six: [0, () => S.maxSix || 100] };
 // ---------- Game of the Week (api/_featured.js) ----------
 const F = () => S && S.featured;
 const fEnds = f => new Date(f.ends).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -1490,7 +1493,7 @@ function gotwBanner() {
       ${mine ? `<div class="hint" style="margin:8px 0 0">${mine}</div>` : ''}</div></div></section>`;
 }
 // ---------- Side Hustle (api/_hustle.js): one mission a day on one random game (never the Game of the Week) ----------
-const HU_C = { blackjack: '#f1c75b', 'free bet': '#e0507f', madness: '#ff9f5a', UTH: '#b9a3ff', baccarat: '#6fd6e8', roulette: '#8ee0b0' };
+const HU_C = { blackjack: '#f1c75b', 'free bet': '#e0507f', madness: '#ff9f5a', UTH: '#b9a3ff', baccarat: '#6fd6e8', roulette: '#8ee0b0', 'three card': '#9fe870' };
 const HU = () => S && S.hustle;
 const huLeft = h => { const m = Math.max(0, Math.round((h.ends - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
 const huNames = l => l.length <= 1 ? l.map(esc).join('') : l.slice(0, -1).map(esc).join(', ') + ' and ' + esc(l[l.length - 1]);
@@ -1684,7 +1687,7 @@ function wire() {
     setTimeout(() => { if (t) t.style.opacity = 1; }, 5600);
   });
   // chip rack: which keys this table bets with
-  const rt = route(), RK = { blackjack: ['bj', 'tlx', 'bst'], freebet: ['fb', 'p22', 'pog'], madness: ['mad', 'war', 'match'], uth: ['ante', 'trips'], threecard: ['tcante', 'pp'], baccarat: ['bac'] }[rt];
+  const rt = route(), RK = { blackjack: ['bj', 'tlx', 'bst'], freebet: ['fb', 'p22', 'pog'], madness: ['mad', 'war', 'match'], uth: ['ante', 'trips'], threecard: ['tcante', 'pp', 'six'], baccarat: ['bac'] }[rt];
   const snap = () => RK ? RK.map(k => pv(k)) : [], restore = v => RK.forEach((k, i) => setPref(k, v[i]));
   document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
     const k = spotOn === 'side' && RK[1] ? RK[1] : spotOn === 'side2' && RK[2] ? RK[2] : RK[0];
@@ -1712,7 +1715,7 @@ function wire() {
     if (d === 'fb-deal') play({ a: 'bj', mode: 'free', bet: pref('fb', 20), side: pref('p22', 0), pog: pref('pog', 0) }, j => { T.fb = j.hand; });
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });
     if (d === 'uth-deal') play({ a: 'uth', ante: pref('ante', 10), trips: pref('trips', 0) }, j => { T.uth = j.hand; });
-    if (d === 'tc-deal') play({ a: 'tc', ante: pref('tcante', 10), pp: pref('pp', 0) }, j => { T.tc = j.hand; });
+    if (d === 'tc-deal') play({ a: 'tc', ante: pref('tcante', 10), pp: pref('pp', 0), six: pref('six', 0) }, j => { T.tc = j.hand; });
     if (d === 'bac-deal') { const bet = pref('bac', 20), side = pref('side', 'banker'); play({ a: 'bac', bet, side }, j => { T.bac = { ...j, bet, n: (T.bac ? T.bac.n : 0) + 1 }; }); }
   });
   // roulette: pick a chip, tap the table (one bet per tap), or open a table

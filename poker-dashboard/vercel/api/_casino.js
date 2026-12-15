@@ -19,7 +19,7 @@ import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, 
 import { teamView, jpBackfill } from './_team.js';
 import { rakeUncap } from './_rakeback.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
-import { newHand as tcStart, tcAction, publicTc, MAX_TC_ANTE, MAX_PP } from './_threecard.js';
+import { newHand as tcStart, tcAction, publicTc, MAX_TC_ANTE, MAX_PP, MAX_SIX } from './_threecard.js';
 import { playHand } from './_baccarat.js';
 import { REWARD_LIST } from './_rewards.js';
 import { lotteryView } from './_lottery.js';
@@ -150,7 +150,7 @@ async function state(me, sheet) {
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
   const feed = groupFeed((feedRaw || []).map(x => { try { const f = JSON.parse(x); if (sn[f.id]) f.name = sn[f.id]; return f; } catch (e) { return null; } }).filter(Boolean));
   await fixNames(names, sn);
-  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
+  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, maxSix: MAX_SIX, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
     open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null, Date.now(), jpwMe) };
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
@@ -268,8 +268,8 @@ async function act(req, me) {
       return out({ bal: r.bal, hand: publicUth(r.g, r.bal) });
     }
     case 'uth-act': return actResult(await uthAction(who, String(b.id || '').replace(/[^0-9a-f]/g, ''), String(b.do)), publicUth);
-    case 'tc': {   // Three Card Poker (_threecard.js): deals only when Ante x2 + Pair Plus is there (the Play bet is held)
-      const r = await tcStart(who, int(b.ante, 1, MAX_TC_ANTE, 10), int(b.pp, 0, MAX_PP, 0));
+    case 'tc': {   // Three Card Poker (_threecard.js): deals only when Ante x2 + Pair Plus + 6 Card Bonus is there (the Play bet is held)
+      const r = await tcStart(who, int(b.ante, 1, MAX_TC_ANTE, 10), int(b.pp, 0, MAX_PP, 0), int(b.six, 0, MAX_SIX, 0));
       if (r.err) return out({ err: plain(r.err) });
       await remember(me, 'tc', r.g.id);
       return out({ bal: r.bal, hand: publicTc(r.g, r.bal) });

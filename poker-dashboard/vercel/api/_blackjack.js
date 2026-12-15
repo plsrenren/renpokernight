@@ -174,7 +174,7 @@ export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex:
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
 const rideInfo = new WeakMap();
 export const rideCount = new Map();
-export const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']);
+export const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']);
 /** The Back button under a finished hand (Discord; pressed = rideButton in _ride.js). */
 export const backButton = (id, name) => ({ type: 2, style: 2, label: `Back ${String(name || 'them').slice(0, 30)}`, emoji: { name: '🎯' }, custom_id: `rd:pick:${id}` });
 export const ridingTag = id => { const n = rideCount.get(id) || 0; return n ? ` · 🎯 ${n} riding` : ''; };
@@ -368,7 +368,8 @@ function rideCmd(me, game, ride) {
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
 // skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
 export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005,
-  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, tie: 0.531 } };
+  // three card (Dec 15 2026): x = main result / ante (a fold = -1, Play counts like a blackjack double), edge solved exactly over every deal (Q-6-4 play)
+  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, 'three card': 0.0513, tie: 0.531 } };
 /** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
@@ -395,15 +396,15 @@ function stockCmd(me, game, ride) {
 // Same idea as STOCK at a quarter of the step (INDEX.step 0.15% a hand): x capped at +-STOCK.cap, plus INDEX.edge = the game's house edge
 // + step x variance / 2 (STOCK.edge with the variance part rescaled to this step), so average luck leaves them flat. Jackpot hands count as the
 // hand's normal result here. Rides on tables are price bets (_tables.js), so a hand costs only this one EVAL (~4 billed calls) and nothing per rider.
-// Keys: ix:lp:<q> hash key (all|bj|fb|mad|uth|bac) -> log price; ix:c:<q> hash '<day>|<key>' -> log price at the day's last hand (week / quarter
+// Keys: ix:lp:<q> hash key (all|bj|fb|mad|uth|bac|tc) -> log price; ix:c:<q> hash '<day>|<key>' -> log price at the day's last hand (week / quarter
 // charts, today's open); ix:h:<q> list 't|lp all|lp game|x|game|player id' newest first (INDEX.keep kept: today's charts).
-export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC' },
-  key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' },
-  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 },
+export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC', tc: '$3CP' },
+  key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac', 'three card': 'tc' },
+  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, 'three card': 0.0455, tie: 0.5261 },
   // skew (Renato, Dec 14 2026): the edges above assume perfect play, so real (looser) play sank every table. A little extra a hand per game,
   // sized to typical play: Q4 2026's first 855 table hands ran ~0.06 x a hand under flat, mostly UTH (passive play, few 4x bets; a sim of a
   // passive strategy loses ~0.09 x a hand more than a decent one). Baccarat has no choices, so none. $STUDY gets the skew of the hand's game.
-  skew: { UTH: 0.06, blackjack: 0.015, 'free bet': 0.015, madness: 0.015 } };
+  skew: { UTH: 0.06, blackjack: 0.015, 'free bet': 0.015, madness: 0.015, 'three card': 0.015 } };
 export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : (INDEX.edge[game] || 0) + (INDEX.skew[game] || 0))));
 const INDEX_LUA = "local a=redis.call('HINCRBYFLOAT',KEYS[1],'all',ARGV[1]) local g=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[2],ARGV[1]) "
   + "redis.call('HSET',KEYS[2],ARGV[5]..'|all',a,ARGV[5]..'|'..ARGV[2],g) redis.call('LPUSH',KEYS[3],ARGV[3]..'|'..a..'|'..g..'|'..ARGV[4]) "

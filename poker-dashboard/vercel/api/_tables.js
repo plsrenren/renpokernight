@@ -63,7 +63,7 @@ const LINES = {
 };
 const fill = (t, v) => t.replaceAll('{R}', `**${clean(v.r)}**`).replaceAll('{T}', `**${v.t}**`).replaceAll('{A}', v.a || '').replaceAll('{P}', v.p || '').replaceAll('{I}', v.i || '');
 
-/** Opens a table ride: me = { id, name }, k = all|bj|fb|mad|uth|bac, amt $5-$500, fade = bet on the house,
+/** Opens a table ride: me = { id, name }, k = all|bj|fb|mad|uth|bac|tc, amt $5-$500, fade = bet on the house,
  *  opt (Advanced) = { lev 2|5|10|20, dur 'gtc'|'s'|10|20|40, tp, sl }; left out = Quick (5x, no end). { ok, k, t, at } or { err }. */
 export async function startTable(me, k, amt, fade = false, opt = {}) {
   if (!TABLE.keys.includes(k)) return { err: 'Pick a table.' };
