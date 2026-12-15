@@ -26,7 +26,7 @@ import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
 import { hustleCmds, HUSTLE_LUA, hustleSeen, hustleEvBj } from './_hustle.js';
 import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
-import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
+import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, diceSteps, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
 export const MAX_BET = 2000;
 /** Most hands one deal can be split into (both games). */
 export const MAX_HANDS = 6;
@@ -657,15 +657,26 @@ async function daily(i, s) {
 }
 
 // ---------- /luck (Dec 9 2026, _luck.js) ----------
-// Only you see it. Shows the luck players can see (buffs + one-shots) and the envelope odds at it; the hidden bet luck is never mentioned.
+// Only you see it. Shows buffs + one-shots AND the hidden luck (Renato, Dec 15 2026: shown here and nowhere else): dividend luck (lk:h),
+// bad day luck and the lucky dice your bets have earned since your last envelope (rolled when you open it, so shown as a count).
 async function luckCmd(i, opts, s) {
-  const me = whoIs(i, s), d = await dailyStatus(me.id), L = d.luck, o = d.odds, sg = n => (n > 0 ? '+' : '') + n;
+  const me = whoIs(i, s), now = Date.now(), wk = weekKey(now), prevWk = weekKey(now - 7 * DAY), sg = n => (n > 0 ? '+' : '') + n;
+  const [last, bf, rs, one, snap, volNow, volPrev, netNow, netPrev, divRaw] = await kv(['HGET', 'bj:last', me.id], ...buffReads(me.id),
+    ...luckReads(me.id || '-', wk, prevWk), ['HGET', 'lk:h', me.id || '-']);
+  const d = dailyFrom(last, now, bf, rs, me.id, one);
+  const div = +divRaw || 0, rough = badDayLuck(netSince(snap, netNow, netPrev, wk, prevWk));
+  const dice = diceSteps(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now));
+  const L = Math.max(LUCK_MIN, d.luck + div + rough), o = oddsFor(L);
   const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** +${b.luck} · ${b.why}`);
   if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
+  if (div) rows.push(`📈 **Dividend luck** +${div} · from the daily dividend, used up by your next envelope`);
+  if (rough) rows.push(`🩹 **Rough day** +${rough} · down at the house games since your last envelope`);
+  if (dice) rows.push(`🎲 **Lucky dice** ×${dice} · from your bets since your last envelope, rolled when you open it (each 0 to +2)`);
   const odds = ['thin', 'pay', 'bonus', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', bonus: 'Bonus', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
-  return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0, title: `${L < 0 ? '🐈‍⬛' : '🎲'} Your luck: ${sg(L)}`,
-    description: `${rows.length ? rows.join('\n') : 'No luck running right now. Poker night buffs, /beg and tipping can change that.'}\n\n**Next envelope:** ${odds}`,
-    footer: { text: L > 0 ? 'Luck makes a Bonus, Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
+  return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0,
+    title: `${L < 0 ? '🐈‍⬛' : '🎲'} Your luck: ${sg(L)}${dice ? ` · ${dice} ${dice === 1 ? 'die' : 'dice'} to roll` : ''}`,
+    description: `${rows.length ? rows.join('\n') : 'No luck running right now. Poker night buffs, /beg, tipping and betting can change that.'}\n\n**Next envelope${dice ? ' (before the dice)' : ''}:** ${odds}`,
+    footer: { text: L > 0 || dice ? 'Luck makes a Bonus, Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
 }
 
 // ---------- /chips ----------
