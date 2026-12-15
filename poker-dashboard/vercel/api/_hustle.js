@@ -1,8 +1,9 @@
 // Side Hustle (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/KWUZLpLRKUtEXXTJ33bctB): every casino day (from the
 // 16:00 UTC reset) one house game is picked at random, never this week's Game of the Week and never yesterday's game, with one
 // mission for everyone (MISSIONS). Finish it with $5+ hands on that game and the prize is paid on the spot. When HUSTLE.round
-// (3) people have finished, the house buys a round: every finisher gets +HUSTLE.luck (2) shown luck on their next pay envelope
-// (Redis hash lk, like a /beg event), and so does anyone who finishes after that. (No happy hour: Renato took it out.)
+// (3) people have finished, the house buys a round: every finisher gets the prize AGAIN (Dec 15 2026, Renato), and so does anyone
+// who finishes after that. HIDDEN luck (Renato: never shown or named): +HUSTLE.solo (1) for finishing, +HUSTLE.luck (2) more from
+// the round, in hash lk:h (used up by the next claim, like the dividend's). (No happy hour: Renato took it out.)
 //   - The day's game + mission come from a hash of the date, chained from START (so "not yesterday's" holds), no Redis read.
 //   - Counting: feedCmds sends ONE EVAL (HUSTLE_LUA) on a $5+ hand of the day's game that moves the mission (count missions skip
 //     hands that add nothing). Every other hand costs nothing.
@@ -18,7 +19,7 @@ import { postCasino } from './_rewards.js';
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-export const HUSTLE = { minBet: 5, round: 3, luck: 2, keep: 3 * 86400, lastHour: 3600e3 };
+export const HUSTLE = { minBet: 5, round: 3, luck: 2, solo: 1, keep: 3 * 86400, lastHour: 3600e3 };
 const DAY = 864e5, START = '2026-12-15';
 export const HUSTLE_GAMES = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette', 'three card'];
 // Three Card Poker joined the draw (Renato, Dec 15 2026) from the casino day ADDED['three card'] on; earlier days keep the old pool,
@@ -129,7 +130,7 @@ export function hustleEvTc(g, main) {
 export const hustleEvRo = (bets, n, net) => ({ w: sign(net), num: bets.some(b => b.type === 'num' && b.num === n) ? 1 : 0 });
 
 // ---------- counting ----------
-// KEYS: hu:<day>, bj:bal, lk, hs:wk:<week>, hs:all, ac:n:<id>, ac:dirty. ARGV: id, run (1 = a run mission), x, need, prize, keep, round, luck, lastHour (1/0).
+// KEYS: hu:<day>, bj:bal, lk:h (hidden luck), hs:wk:<week>, hs:all, ac:n:<id>, ac:dirty. ARGV: id, run (1 = a run mission), x, need, prize, keep, round, luck, lastHour (1/0), solo luck.
 // Returns '' (nothing changed / already done), 'p<progress>' or 'f<finish number>'.
 export const HUSTLE_LUA = "local id=ARGV[1] if redis.call('HEXISTS',KEYS[1],'d:'..id)==1 then return '' end "
   + "local x=tonumber(ARGV[3]) local p "
@@ -141,7 +142,9 @@ export const HUSTLE_LUA = "local id=ARGV[1] if redis.call('HEXISTS',KEYS[1],'d:'
   + "local z=tonumber(ARGV[5]) redis.call('HINCRBYFLOAT',KEYS[2],id,z) redis.call('HINCRBYFLOAT',KEYS[4],'side hustle',-z) redis.call('HINCRBYFLOAT',KEYS[5],'side hustle',-z) "
   + "local f=redis.call('HGET',KEYS[1],'f') f=f and (f..','..id) or id redis.call('HSET',KEYS[1],'f',f) "
   + "local r=tonumber(ARGV[7]) local L=tonumber(ARGV[8]) "
-  + "if n==r then for who in string.gmatch(f,'[^,]+') do redis.call('HINCRBY',KEYS[3],who,L) end redis.call('HINCRBY',KEYS[6],'hulead',1) elseif n>r then redis.call('HINCRBY',KEYS[3],id,L) end "
+  + "redis.call('HINCRBY',KEYS[3],id,tonumber(ARGV[10])) "
+  + "if n>=r then local k=0 for who in string.gmatch(n==r and f or id,'[^,]+') do redis.call('HINCRBYFLOAT',KEYS[2],who,z) redis.call('HINCRBY',KEYS[3],who,L) k=k+1 end "
+  + "redis.call('HINCRBYFLOAT',KEYS[4],'side hustle',-z*k) redis.call('HINCRBYFLOAT',KEYS[5],'side hustle',-z*k) if n==r then redis.call('HINCRBY',KEYS[6],'hulead',1) end end "
   + "redis.call('HINCRBY',KEYS[6],'hustle',1) if ARGV[9]=='1' then redis.call('HINCRBY',KEYS[6],'huot',1) end redis.call('SADD',KEYS[7],id) "
   + "return 'f'..n";
 const keepSeen = new Set();
@@ -155,8 +158,8 @@ export function hustleCmds(me, game, wager, ev, now = Date.now()) {
   const key = 'hu:' + h.day, keep = keepSeen.has(key) ? 0 : (keepSeen.add(key), HUSTLE.keep);
   if (keepSeen.size > 50) keepSeen.clear();
   const wk = weekKey(now);
-  return [['EVAL', HUSTLE_LUA, 7, key, 'bj:bal', 'lk', 'hs:wk:' + wk, 'hs:all', 'ac:n:' + me.id, 'ac:dirty',
-    me.id, h.m.s ? 1 : 0, x, h.m.n, h.m.v, keep, HUSTLE.round, HUSTLE.luck, h.ends - now <= HUSTLE.lastHour ? 1 : 0], ...expOnce('hs:wk:' + wk, KEEP_WEEKS)];
+  return [['EVAL', HUSTLE_LUA, 7, key, 'bj:bal', 'lk:h', 'hs:wk:' + wk, 'hs:all', 'ac:n:' + me.id, 'ac:dirty',
+    me.id, h.m.s ? 1 : 0, x, h.m.n, h.m.v, keep, HUSTLE.round, HUSTLE.luck, h.ends - now <= HUSTLE.lastHour ? 1 : 0, HUSTLE.solo], ...expOnce('hs:wk:' + wk, KEEP_WEEKS)];
 }
 // Discord replies and site game requests run inside hustleSink.run([], ...): kv() hands every answered hustle EVAL to hustleSeen,
 // which lands here as { id, p, need, done, n, prize, round }.
@@ -165,7 +168,7 @@ export const hustleSink = new AsyncLocalStorage();
 export function hustleSeen(c, res) {
   const r = String(res || ''); if (!r) return;
   const id = c[10], need = +c[13], prize = +c[14], round = +c[16];
-  const it = r[0] === 'f' ? { id, done: true, n: +r.slice(1), need, p: need, prize, round, luck: +c[17] } : { id, done: false, p: +r.slice(1), need, prize, round };
+  const it = r[0] === 'f' ? { id, done: true, n: +r.slice(1), need, p: need, prize, round } : { id, done: false, p: +r.slice(1), need, prize, round };
   const s = hustleSink.getStore(); if (s) s.push(it);
   if (it.done && it.n === round && kvHooks.onHustle) try { kvHooks.onHustle(c[3]); } catch (e) { console.error('hustle hook', e); }
 }
@@ -174,12 +177,12 @@ export function hustleSeen(c, res) {
 /** One read for the lobby: your progress, your finish number, how many finished, the finishers in order. */
 export const hustleReads = (id, now = Date.now()) => [['HMGET', 'hu:' + hustleFor(now).day, id || '-', 'd:' + (id || '-'), '#', 'f']];
 const clean = s => String(s || 'Someone').replace(/[*_~`|\\]/g, '');
-/** The lobby card: { day, game, name, cmd, route, t, d, need, prize, ends, mine: { p, done } | null, fins: [names], round, luck } */
+/** The lobby card: { day, game, name, cmd, route, t, d, need, prize, ends, mine: { p, done } | null, fins: [names], round } */
 export function hustleView(raw, names = {}, id = null, now = Date.now()) {
   const h = hustleFor(now), [p, d, cnt, f] = raw || [];
   const ids = String(f || '').split(',').filter(Boolean);
   return { day: h.day, game: h.game, name: GAME_NAME[h.game], cmd: GAME_CMD[h.game], route: GAME_ROUTE[h.game], t: h.m.t, d: h.m.d, need: h.m.n, prize: h.m.v,
-    ends: h.ends, run: h.m.s ? 1 : 0, fins: ids.map(x => clean(names[x])), count: +cnt || ids.length, round: HUSTLE.round, luck: HUSTLE.luck, minBet: HUSTLE.minBet,
+    ends: h.ends, run: h.m.s ? 1 : 0, fins: ids.map(x => clean(names[x])), count: +cnt || ids.length, round: HUSTLE.round, minBet: HUSTLE.minBet,
     gotw: featuredGame(now), mine: id ? { p: Math.min(+p || 0, h.m.n), done: !!d } : null };
 }
 
@@ -202,7 +205,7 @@ export async function hustleNote(i, items = []) {
   const it = items.find(x => x.id === uid && x.done);
   if (!it || !i.token || !i.application_id) return;
   const h = hustleFor();
-  const round = it.n >= it.round ? `\n🍺 Round on the house: **+${it.luck} luck** on your next envelope${it.n === it.round ? ". You're the one who set it off" : ''}.` : `\n🍺 ${it.round - it.n} more finisher${it.round - it.n > 1 ? 's' : ''} and the house buys a round: +${HUSTLE.luck} luck each.`;
+  const round = it.n >= it.round ? `\n🍺 Round on the house: another ||+${money(it.prize)}||${it.n === it.round ? ". You're the one who set it off" : ''}.` : `\n🍺 ${it.round - it.n} more finisher${it.round - it.n > 1 ? 's' : ''} and the house buys a round: everyone who finished gets the prize again.`;
   const content = `💼 **Side hustle done!** ${h.m.t} on ${GAME_NAME[h.game]}. Paid ||+${money(it.prize)}|| (already in your chips).${round}`;
   const url = `https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}`;
   for (let k = 0; k < 4; k++) {
@@ -220,14 +223,14 @@ export async function roundPost(key) {
   const [got, ...names] = await kv(['SET', key + ':round', '1', 'NX', 'EX', HUSTLE.keep], ...ids.map(x => ['HGET', 'bj:name', x]));
   if (!got) return null;
   const h = hustleFor();
-  return postCasino({ content: `🍺 **Round on the house!** ${nameList(names.map(n => '**' + clean(n) + '**'))} finished today's side hustle. **+${HUSTLE.luck} luck** each on the next envelope, and for anyone else who finishes ${h.m.t.toLowerCase()} on ${GAME_NAME[h.game]} before the reset.`, allowed_mentions: { parse: [] } });
+  return postCasino({ content: `🍺 **Round on the house!** ${nameList(names.map(n => '**' + clean(n) + '**'))} finished today's side hustle, so they each get the **${money(h.m.v)}** prize again, and so does anyone else who finishes ${h.m.t.toLowerCase()} on ${GAME_NAME[h.game]} before the reset.`, allowed_mentions: { parse: [] } });
 }
 /** The daily #casino post (Dec 15 2026, Renato: dividend + side hustle merged into one short post, no explainer or luck hint lines).
  *  divLine = the dividend's one line from payDividend (or ''). Text only, so it can be checked without Discord. */
 export function dailyText(today, divLine = '') {
   const t = today.m.t.charAt(0).toLowerCase() + today.m.t.slice(1);
   return ['☀ **Today @ The Study**', divLine,
-    `💼 Side hustle (${GAME_NAME[today.game]}): ${t} for **${money(today.m.v)}** · ${HUSTLE.round} finishers = 🍺 +${HUSTLE.luck} luck`].filter(Boolean).join('\n');
+    `💼 Side hustle (${GAME_NAME[today.game]}): ${t} for **${money(today.m.v)}** · ${HUSTLE.round} finishers = 🍺 double prize`].filter(Boolean).join('\n');
 }
 let posted = '';
 /** From sweepRides: the daily post, once, in the hour after the reset. divLine = today's dividend line (sweepRides runs the dividend first).

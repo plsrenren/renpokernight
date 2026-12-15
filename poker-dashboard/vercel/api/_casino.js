@@ -213,9 +213,9 @@ async function gameAct(req, me) {
   let body; try { body = await res.clone().json(); } catch (e) { return res; }
   // punch card (see PUNCH in _featured.js): a hole this hand punched comes back as { punch: [{ n, prize }] }; the chips are already paid
   const myPunch = punches.filter(p => p.id === me.id).map(p => ({ n: p.n, prize: p.prize }));
-  // Side Hustle (_hustle.js): this hand moved today's mission -> { hustle: { p, need, done, n, prize, round, luck } } for the line under the table
+  // Side Hustle (_hustle.js): this hand moved today's mission -> { hustle: { p, need, done, n, prize, round } } for the line under the table
   const myHu = hus.filter(x => x.id === me.id).pop();
-  if (myHu) { body.hustle = { p: myHu.p, need: myHu.need, done: myHu.done, n: myHu.n || 0, prize: myHu.prize, round: myHu.round, luck: myHu.luck || 0 }; if (myHu.done && !myPunch.length && !mine) { const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } }
+  if (myHu) { body.hustle = { p: myHu.p, need: myHu.need, done: myHu.done, n: myHu.n || 0, prize: myHu.prize, round: myHu.round }; if (myHu.done && !myPunch.length && !mine) { const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } }
   if (myPunch.length && !mine) { body.punch = myPunch; const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } // rare: 7 a week at most
   else if (myPunch.length) body.punch = myPunch;
   if (!h && !wins.length) return myPunch.length || myHu ? out(body) : res;

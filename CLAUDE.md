@@ -276,7 +276,7 @@ poker-dashboard/
                        GOTW, never yesterday's; hash of the date chained from START 2026-12-15, no Redis) gets one mission for everyone (MISSIONS: win N hands, naturals, doubles, side bet hits,
                        UTH flush+, Banker/win runs, Tie, straight-up number...; $5-$20 (cut from $15-$60 Dec 15 2026, Renato), $5+ hands only). Hands pass their events as stats.hu (hustleEvBj/Uth/Bac/Ro) and feedCmds adds ONE
                        EVAL (HUSTLE_LUA) only on a hand of the day's game that can move it (hu:<day> hash: id -> progress, d:<id>, '#', 'f' finishers). Prize paid on the spot (books 'side hustle',
-                       a TEAM perk). 3rd finisher = round on the house: every finisher (and later ones) +2 shown luck in lk; kvHooks.onHustle -> roundPost (#casino line). Daily #casino post
+                       a TEAM perk). 3rd finisher = round on the house: every finisher (and later ones) gets the prize AGAIN (Dec 15 2026, Renato). HIDDEN luck (never shown or named): +1 for finishing, +2 more from the round, in lk:h; kvHooks.onHustle -> roundPost (#casino line). Daily #casino post
                        ('☀ Today @ The Study' = dividend line + one side hustle line, no last call, Dec 15 2026) from sweepRides (maybeHustlePost, hu:post:<day>). Discord: progress footer (hustleTag) + private note on finishing (hustleNote, hustleSink);
                        site: lobby card under the GOTW banner (hustleCard, GET reads one HMGET) + line under the table (hustleLine, answers carry {hustle}). Titles Gig Worker (10, ac:n hustle),
                        Team Lead (hulead), Overtime (huot, last hour). No happy hour (Renato removed it). No ?setup=1.
