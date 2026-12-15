@@ -9,6 +9,7 @@
 //   mx=4               Double Down Madness: the bet is 4x the first one (orange tag)
 //                      Up to 6 hands: 3 or more switch to two columns of smaller cards (5+ cards fan out), same width, just taller.
 //   m=uth&d=XX.XX&b=7H.6C.KH.__.__&p=9H.8H&n=Renato&ph=Flush&dh=Pair of kings&r=win   the /uth table instead (__ = card not out yet)
+//   m=tcp&d=XX.XX.XX&p=KS.9D.4C&n=Renato&ph=K-9-4&dh=Q-8-3 · qualifies&r=win   the /threecard table (same look as UTH, no board)
 //   m=bac&p=9S.KD&b=4H.2C.7S&w=player&n=Renato&s=banker   the /baccarat picture: Player and Banker hands, winner tagged
 //   m=duel&c=QS.9H&n=Dong|JP&w=1   the /duel high card picture instead: two cards, names, winner (0 or 1) ringed
 //   m=pack&d=allin / m=cards&c=…&f=110   Study Cards: the pack and the three cards (see _shopimg.js)
@@ -114,7 +115,7 @@ export function uth({ dealer, board, me, name, ph, dh, r }) {
   const rt = UTH_RES[r] ? h('div', { backgroundColor: UTH_RES[r][1], color: UTH_RES[r][2], fontFamily: 'Nunito', fontWeight: 900, fontSize: 11 * S, letterSpacing: 1 * S, padding: `${2 * S}px ${7 * S}px`, borderRadius: 5 * S }, UTH_RES[r][0]) : null;
   return h('div', { width: W * S, flexDirection: 'column', gap: 10 * S, padding: `${14 * S}px ${16 * S}px`, ...FELT, boxSizing: 'border-box' },
     h('div', { flexDirection: 'column', gap: 6 * S }, label('Dealer', hn(dh)), cards(dealer)),
-    h('div', { flexDirection: 'column', gap: 6 * S }, label('Board'), cards(board)),
+    board.length ? h('div', { flexDirection: 'column', gap: 6 * S }, label('Board'), cards(board)) : null,
     h('div', { flexDirection: 'column', gap: 6 * S }, label(name, [hn(ph), rt]), cards(me)));
 }
 
@@ -148,6 +149,11 @@ export async function render(q) {
   if (q.get('m') === 'uth') {
     const cs = (k, n) => String(q.get(k) || '').split('.').filter(Boolean).slice(0, n);
     const svg = await satori(uth({ dealer: cs('d', 2), board: cs('b', 5), me: cs('p', 2), name: (q.get('n') || 'You').slice(0, 24), ph: (q.get('ph') || '').slice(0, 60), dh: (q.get('dh') || '').slice(0, 70), r: q.get('r') || '' }), { width: W * S, fonts: fonts() });
+    return new Resvg(svg, { fitTo: { mode: 'width', value: W * S } }).render().asPng();
+  }
+  if (q.get('m') === 'tcp') { // Three Card Poker: the UTH picture with three cards each and no board
+    const cs = (k, n) => String(q.get(k) || '').split('.').filter(Boolean).slice(0, n);
+    const svg = await satori(uth({ dealer: cs('d', 3), board: [], me: cs('p', 3), name: (q.get('n') || 'You').slice(0, 24), ph: (q.get('ph') || '').slice(0, 60), dh: (q.get('dh') || '').slice(0, 70), r: q.get('r') || '' }), { width: W * S, fonts: fonts() });
     return new Resvg(svg, { fitTo: { mode: 'width', value: W * S } }).render().asPng();
   }
   if (q.get('m') === 'duel') {

@@ -455,7 +455,7 @@ function statCmds(id, game, net, stats) {
 //   rb:vol:<week>     Discord ID -> everything they bet at the house games that week } see _rakeback.js
 // Duels, tips, packs and dailies aren't house games, so they don't count.
 // A week starts Monday at the daily reset (16:00 UTC); <week> is that Monday's date, e.g. 2026-11-16.
-export const HOUSE_GAMES = new Set(['blackjack', 'free bet', 'UTH', 'baccarat', 'roulette', 'madness']);
+export const HOUSE_GAMES = new Set(['blackjack', 'free bet', 'UTH', 'baccarat', 'roulette', 'madness', 'three card']);
 export const weekStart = (now = Date.now()) => { const r = lastReset(now); return r - ((new Date(r).getUTCDay() + 6) % 7) * DAY; };
 export const weekKey = (now = Date.now()) => new Date(weekStart(now)).toISOString().slice(0, 10);
 /** The most recent payday reset (Thursday 16:00 UTC) at or before now: the $100 claim is the first one after it. */

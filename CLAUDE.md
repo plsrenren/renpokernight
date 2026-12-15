@@ -197,6 +197,12 @@ poker-dashboard/
                        duel: _duel.js (/duel rock paper scissors or high card for the same chips; high card picture = bjcards?m=duel; both stakes taken in one Lua step;
                        RPS: "Call it off" refunds both after 3 min, sweepDuels refunds duels stuck 30+ min (run on /duel and /daily, du:live hash))
                        uth: _uth.js (/uth Ultimate Texas Hold'em vs the dealer for the same chips; no 3x pre-flop bet (only 4x or check), by request; table picture = bjcards?m=uth)
+                       threecard: _threecard.js (Dec 15 2026, Renato's ship, mockup https://claude.ai/artifact/SwFCGAXgC4DZFGysGNMzn3): /threecard ante pairplus + site /casino#threecard (cas:cur tc,
+                       POST {a:'tc'|'tc-act'}), feed/house game 'three card'. Ante $1-100, Play = ante again or Fold; you can only deal with Ante x2 + Pair Plus (Renato): the Play bet is
+                       held at the deal (g.held), a fold gives it back. Dealer qualifies Q-high (else Ante 1:1, Play push), Ante bonus straight 1 / trips 4 / SF 5 (paid whenever you Play),
+                       Pair Plus $0-100 Vegas table 1/4/6/30/40 (2.32%), paid even on a fold; Ante+Play 3.37% of the ante with Q-6-4 play (exact). One fresh deck a hand. Picture bjcards?m=tcp
+                       (uth() with no board). Side bet icon K.sideIcon('pp'). Titles Three's Company (250 hands) + Mini Royal (dealt A-K-Q suited, ac:n miniroyal). NOT on /live (Renato),
+                       not a ridden game (Board stocks/tables), not in the GOTW or Side Hustle rotations. Needs ?setup=1.
                        Game of the Week: _featured.js (Nov 26 2026, Renato's pick, mockup https://claude.ai/artifact/WzSVBFfwQPHRjNk2CA4aov): one house game featured per casino week
                        (Mon 16:00 UTC), rotation blackjack > UTH > free bet > baccarat > roulette (week of Nov 23 2026 = roulette). Featured losing hands put GOTW.cut 4% in the jackpot
                        (jackpotCmds; double drop odds come with it). gw:<week>/gw:n:<week> = net/hands per player (featuredCmds via feedCmds, 1 EVAL). Monday cron (roles.js ?weekly=1)

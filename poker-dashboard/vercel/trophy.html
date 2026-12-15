@@ -147,7 +147,7 @@ import { bits } from '/plates.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COL = { ...TCOL, Earned: '#5fd6f0', Champion: '#f0c75e' };
 const GAMES = [['blackjack', 'Blackjack', '♠', '#f1c75b'], ['free bet', 'Free Bet', '♥', '#e0507f'], ['madness', 'Madness', '♦', '#7fb4ff'],
-  ['UTH', 'UTH', '♣', '#c58cff'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
+  ['UTH', 'UTH', '♣', '#c58cff'], ['three card', 'Three Card', '3', '#9fe870'], ['baccarat', 'Baccarat', '♦', '#8ee0b0'], ['roulette', 'Roulette', '●', '#ff9a6a']];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const money = n => (n < 0 ? '−' : '') + '$' + Math.abs(+n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = n => (n > 0 ? '+' : '') + money(n);
