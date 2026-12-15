@@ -542,7 +542,7 @@ function tradePair(p) {
   if (m) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">One pair at a time. Close your <b data-p="${esc(pid2(m.l, m.s))}" style="cursor:pointer;color:var(--tx)">${esc(m.ln)} / ${esc(m.sn)}</b> pair first.</p>` + sent; return; }
   if (tab === 'quick') {
     el.innerHTML = top + legs + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free $${C.free || 25} pair (keep what you win, pays out in 7 days)</button>` : ''}
+      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free ${money(R().free).replace('.00', '')} pair${(R().freeN > 1 ? ` (${R().freeN} waiting)` : '')} (keep what you win, pays out in 7 days)</button>` : ''}
       <p class="note">One tap opens it. No end, close any time. Wins pay ${fee}%. One free ride a week: use it on a player or a pair.</p>` + sent;
     return;
   }
@@ -581,7 +581,7 @@ function trade() {
     const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
     el.innerHTML = top + stack(sd + `<h2 style="color:${f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:6px">${f ? 'Fade' : 'Back'} ${esc(nm)}</h2>
     <div class="am">${(ix ? (IX && IX.amts) || [10, 25, 50, 100] : D.ride.amts).map(a => `<button data-a="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free $25 ride (keep what you win, pays out in 7 days)</button>` : ''}
+    ${!ix && R().free && !f ? `<button class="fr" data-a="free"${busy ? ' disabled' : ''}>🎟 Free ${money(R().free).replace('.00', '')} ride${(R().freeN > 1 ? ` (${R().freeN} waiting)` : '')} (keep what you win, pays out in 7 days)</button>` : ''}
     <p class="note">${ix ? `${f ? `Bet on the house: you win when ${who} run cold.` : `Bet on ${who} running hot.`} Moves ${(IX && IX.lev) || 5}x the price until you close it. Wins pay ${fee}%.` : `A tenth rides ${f ? 'against' : 'on'} each hand until you close it.`}</p>` + sentHtml, advHtml(p), tab === 'quick');
     return;
   }
