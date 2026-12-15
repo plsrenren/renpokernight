@@ -34,6 +34,7 @@ import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './
 import { rouletteWeb } from './_roulette.js';
 import { startRide, stopRide, myRides } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
+import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { startTable, stopTable, myTables } from './_tables.js';
 import { startPair, stopPair } from './_pairs.js';
 
@@ -76,7 +77,7 @@ async function appId() {
 }
 const originOf = req => { const u = new URL(req.url); return `https://${req.headers.get('x-forwarded-host') || u.host}`; };
 
-const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy'];
+const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
   // ?to=shop (or any page: home, recap, hall, h2h, poker, live, collection) brings you back there instead of /casino
@@ -284,6 +285,7 @@ export async function casinoWeb(req, what, sheet) {
       const sh = sheet && sheet.peek ? sheet.peek() : null, real = sheetNames(sh)[me.id];
       if (real) me.name = real; else if (!hasIds(sh)) me.guess = true; // a guess never overwrites a stored name (see nameCmd)
     }
+    if (what === 'desk') return await deskWeb(req, me, sheet, out); // owner-only gifts (/desk), see _desk.js
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js

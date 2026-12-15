@@ -661,7 +661,7 @@ function rideBox(p) {
     <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay 95%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} Your rides show in the casino lobby and on <a href="/board" style="color:var(--gold)">the Board</a>.</p>
     <div class="am">${[10, 25, 50, 100].map(a => `<button data-lamt="${a}"${p.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${f ? '' : `<button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride ($25, once a week, pays out in 7 days)</button>`}
+    ${f ? '' : `<button class="fr" data-lamt="free"${p.busy ? ' disabled' : ''}>🎟 Free ride (pays out in 7 days)</button>`}
     ${p.msg ? `<div class="er" style="color:${p.ok ? 'var(--up)' : 'var(--down, #f59bb0)'}">${esc(p.msg)}</div>` : ''}<button class="x" data-lclose>${p.ok ? 'Done' : 'Cancel'}</button></div>`;
   d.addEventListener('click', async e => {
     const t = e.target.closest('[data-lamt],[data-lclose],[data-lside]');

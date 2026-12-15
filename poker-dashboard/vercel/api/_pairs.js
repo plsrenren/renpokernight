@@ -19,6 +19,7 @@
 //   calls checkPairs, which reads pr:on + the two prices (only for players in a pair).
 import { kv, money, takeChips, quarterOf, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
+import { takeCoupon, giveBack } from './_coupons.js';
 
 export const PAIR = { lev: 5, levs: [2, 5, 10, 20], fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], idle: 7 * 86400e3, recent: 7 * 86400e3, list: 30 * 86400e3,
   titles: { arbitrage: 250 } };
@@ -80,15 +81,16 @@ export async function startPair(me, l, s, amt, opt = {}) {
   if (!ln || !sn || !(now - (+tl || 0) < PAIR.list) || !(now - (+ts || 0) < PAIR.list)) return { err: 'Both players need to be on the Board.' };
   if (!(now - Math.max(+tl || 0, +ts || 0) < PAIR.recent)) return { err: `Neither ${clean(ln)} nor ${clean(sn)} has played in the last 7 days. Pick someone active.` };
   const fw = freeKey();
-  if (free) { const [got] = await kv(['SADD', fw, me.id], ['EXPIRE', fw, 14 * 86400]); if (!+got) return { err: "You already used this week's free ride. Next one comes at Thursday's payday." }; }
+  let cp = null;
+  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "You already used this week's free ride. Next one comes at Thursday's payday." }; amt = cp.a; }   // weekly first, then desk coupons (_coupons.js)
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
   const lev = PAIR.levs.includes(+opt.lev) ? +opt.lev : PAIR.lev;
   const tp = Math.min(100000, Math.max(0, r2(+opt.tp || 0))), sl = Math.min(100000, Math.max(0, r2(+opt.sl || 0)));
   const r = { l, s, ln: clean(ln), sn: clean(sn), a: amt, la: +la || 0, sa: +sa || 0, e: (+la || 0) - (+sa || 0), q, st: now, nm: me.name,
-    ...(lev !== PAIR.lev ? { lev } : {}), ...(tp ? { tp } : {}), ...(sl ? { sl } : {}), ...(free ? { f: 1, fw } : {}) };
+    ...(lev !== PAIR.lev ? { lev } : {}), ...(tp ? { tp } : {}), ...(sl ? { sl } : {}), ...(free ? (cp.cp ? { f: 1, cp: cp.cp } : { f: 1, fw }) : {}) };
   const [got] = await kv(['HSETNX', 'pr:on', me.id, JSON.stringify(r)], ...(free ? [] : [['HINCRBYFLOAT', 'rd:held', me.id, amt]]));
   if (!+got) {
-    await kv(...(free ? [['SREM', fw, me.id]] : [['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HINCRBYFLOAT', 'rd:held', me.id, -amt]]));
+    if (free) await giveBack(me.id, r, fw); else await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HINCRBYFLOAT', 'rd:held', me.id, -amt]);
     return { err: 'You already have a pair open. Close it first.' };
   }
   await marks([l, s]).catch(e => console.error('pair marks', e));
@@ -106,7 +108,7 @@ async function settle(id, r, LP, why, quiet = false) {
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
   if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
-  if (r.f && !moved) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free pair that never moved: the coupon comes back
+  if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free pair that never moved: the coupon comes back
   const n = [];
   if (net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, 'prwon', net]);
   if (net > 0 && (+LP[r.l] || 0) < (+r.la || 0) && (+LP[r.s] || 0) < (+r.sa || 0)) n.push(['HSET', 'ac:n:' + id, 'prneutral', 1]);   // both fell, you still won
@@ -115,6 +117,7 @@ async function settle(id, r, LP, why, quiet = false) {
   const seen = { pr: 1, pn: `${r.ln} / ${r.sn}`, l: r.l, s: r.s, lev: levOf(r), d: 0, n: 0, f: r.f ? 1 : 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
   cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, DONE_KEEP]);
   await kv(...cmds);
+  if (r.f && !moved && r.cp) await giveBack(id, r).catch(e => console.error('coupon back', e));   // a desk coupon that never moved comes back
   if (!quiet) {
     const k = r.f && net <= 0 ? 'freeLost' : why === 'bust' ? 'bust' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
     say(fill(pick(LINES[k]), { r: r.nm, p: tag(r), l: r.ln, s: r.sn, a: money(Math.abs(why === 'bust' ? r.a : net)) }));

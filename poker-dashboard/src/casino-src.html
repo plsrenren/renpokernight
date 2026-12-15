@@ -893,7 +893,7 @@ function ridesCard() {
   return `<div class="rides"><h2>🎯 Riding${R.held ? ` <small class="rheld">In rides ${money(R.held)}</small>` : ''}</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.dv ? `💰 Dividend: ${esc(last.pn)} was the top ${last.ix ? 'table' : 'stock'} yesterday, <b class="pos">+${money(last.profit)}</b> on your ${money(last.a)} ride.</div>` : `${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'}${last.ix ? ` (${last.in} → ${last.out})` : ` after ${last.n} hand${last.n === 1 ? '' : 's'}`}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>`}` : ''}
     ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until you stop it, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
     <a class="rboard" href="/board">Open the Board →</a>
-    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · $25</b>One a week: back anyone on the house, keep what you win.</span></div>` : ''}</div>`;
+    ${R.free ? `<div class="cpn"><span style="font-size:22px">🎟</span><span><b>FREE RIDE · ${money(R.free).replace('.00', '')}${R.freeN > 1 ? ` · ${R.freeN} WAITING` : ''}</b>Back anyone on the house, keep what you win.</span></div>` : ''}</div>`;
 }
 let rpick = null;
 function ridePicker() {
@@ -905,7 +905,7 @@ function ridePicker() {
     <h3>${f ? 'Fade' : 'Back'} ${nm}</h3><p>${f ? `Bet against ${nm}: a tenth of it on each of their hands, with the opposite result of their main bet, until you stop it (it closes by itself if they skip 7 days). Winning hands pay ${fee}%.`
       : `You ride a tenth of it on each of ${nm}'s hands, with the same result as their main bet, until you stop it (it closes by itself if they skip 7 days). ${nm} gets 5% of what you win.`} <a href="/board">More options on the Board</a></p>
     <div class="am">${R.amts.map(a => `<button data-ramt="${a}"${rpick.busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
-    ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride ($25, pays out in 7 days)</button>` : ''}
+    ${R.free && !f ? `<button class="fr" data-ramt="free"${rpick.busy ? ' disabled' : ''}>🎟 Use your free ride (${money(R.free).replace('.00', '')}, pays out in 7 days)</button>` : ''}
     ${rpick.err ? `<div class="er">${esc(rpick.err)}</div>` : ''}<button class="x" data-rclose>Cancel</button></div>`;
   d.addEventListener('click', e => { if (e.target === d) { rpick = null; ridePicker(); } });
   document.body.append(d);

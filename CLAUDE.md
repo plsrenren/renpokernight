@@ -80,6 +80,12 @@ poker-dashboard/
                        (free rides too; faders nothing; a ride must be open 24h+ before the reset, DIV.late, Dec 14 2026 (was 1h; stopped jump-in sniping)), the player $5; books 'dividend' (not a TEAM perk). HIDDEN luck (Renato: never named
                        anywhere): backers +1 per winner, the player +2, in hash lk:h, used up by the next claimDaily with the hidden dice. The #casino post only has a vague 🍀 line (HINTS).
                        rd:done rows {dv:1} (Board history DIVIDEND, lobby Riding note), wire lines, dv:last (Board strip: countdown + today's leaders worked out in the page + yesterday).
+    desk.html          The Desk (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/K92RZEwykqgxWziAxEnXf2, cosmetics part cut by him): OWNER-ONLY, unlisted, noindex.
+                       api/_desk.js (GET/POST /api/desk = vercel.json rewrite into discord.js?web=desk) refuses anyone but OWNER (Renato's Discord id). Who = players or groups
+                       (everyone / played this week (sk:t) / away 7+ days / under $250 / last poker night from the sheet); What = extra free ride coupons ($25/50/100, x1-3, use within
+                       3/7/14 days; hash cp, api/_coupons.js: a free ride uses the weekly rd:free one first, then the extra coupon ending soonest; one that never moved comes back;
+                       myRides .free = next free amount (0 = none) + .freeN), chips (new chips, books 'staff gift', not in the vs-house score/rakeback/titles), luck (one-shot lk).
+                       Optional no-ping #casino post, log dk:log (last 50) with Undo (unused coupons, chips up to what they still have, unused luck).
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked
