@@ -244,9 +244,11 @@ export async function stopRide(me, pid) {
 // table sweep runs in every fifth 5-minute slot by the clock (~every 25 minutes) instead of a SET NX lock each time.
 let qSeen = '';
 export async function sweepRides(now = Date.now()) {
-  await maybeDividend(now).catch(e => console.error('dividend', e));   // daily dividend (_dividend.js): only in the hour after the reset
+  const dv = await maybeDividend(now).catch(e => { console.error('dividend', e); return null; });   // daily dividend (_dividend.js): only in the hour after the reset
   await snapBets(now).catch(e => console.error('bets by day', e));      // bets by day for /house (_team.js): same hour, once
-  await maybeHustlePost(now).catch(e => console.error('side hustle post', e));   // today's Side Hustle in #casino (_hustle.js): same hour, once
+  // ONE "☀ Today @ The Study" post in #casino (_hustle.js): the dividend line + today's Side Hustle, same hour, once (Dec 15 2026, Renato)
+  const sent = await maybeHustlePost(now, dv && dv.line).catch(e => { console.error('daily post', e); return true; });
+  if (dv && dv.line && !sent) await postCasino({ content: '☀ **Today @ The Study**\n' + dv.line, allowed_mentions: { parse: [] } }).catch(e => console.error('dividend post', e));
   const q = quarterOf(now), askQ = qSeen !== q;
   const [due, ses, cur] = await kv(['ZRANGEBYSCORE', 'rd:act', '-inf', now, 'LIMIT', 0, 20], ['HGET', 'ix:trg', 'ses'], ...(askQ ? [['GET', 'sk:q']] : []));
   const tbl = Math.floor(now / 300e3) % 5 === 0;

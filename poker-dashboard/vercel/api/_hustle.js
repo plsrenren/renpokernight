@@ -184,7 +184,6 @@ export function hustleView(raw, names = {}, id = null, now = Date.now()) {
 }
 
 // ---------- Discord ----------
-const where = g => `${GAME_CMD[g]} or the site`;
 /** Discord game reply: adds a "💼 Side hustle 2/5" footer when this tap moved the mission (no extra message). */
 export async function hustleTag(res, i, items = []) {
   try {
@@ -223,26 +222,23 @@ export async function roundPost(key) {
   const h = hustleFor();
   return postCasino({ content: `🍺 **Round on the house!** ${nameList(names.map(n => '**' + clean(n) + '**'))} finished today's side hustle. **+${HUSTLE.luck} luck** each on the next envelope, and for anyone else who finishes ${h.m.t.toLowerCase()} on ${GAME_NAME[h.game]} before the reset.`, allowed_mentions: { parse: [] } });
 }
-/** The daily #casino post (yesterday's finishers + today's side hustle). Text only, so it can be checked without Discord. */
-export function dailyText(today, y, yNames = []) {
-  const lines = [];
-  if (y) lines.push(yNames.length ? `🔔 **Last call.** ${yNames.length} finished ${y.m.t.toLowerCase()} on ${GAME_NAME[y.game]}: ${nameList(yNames.map(n => '**' + clean(n) + '**'))}.${yNames.length >= HUSTLE.round ? ' The house bought the round. 🍺' : ''}`
-    : `🔔 **Last call.** Nobody finished ${y.m.t.toLowerCase()} on ${GAME_NAME[y.game]} yesterday.`);
-  lines.push(`💼 **Today's side hustle: ${GAME_NAME[today.game]}**`, `**${today.m.t}** (${today.m.d}). Pays **${money(today.m.v)}** on the spot. ${where(today.game)}, $${HUSTLE.minBet}+ hands.`,
-    `🍺 ${HUSTLE.round} finish and the house buys a round: **+${HUSTLE.luck} luck** each on the next envelope.`);
-  return lines.join('\n');
+/** The daily #casino post (Dec 15 2026, Renato: dividend + side hustle merged into one short post, no explainer or luck hint lines).
+ *  divLine = the dividend's one line from payDividend (or ''). Text only, so it can be checked without Discord. */
+export function dailyText(today, divLine = '') {
+  const t = today.m.t.charAt(0).toLowerCase() + today.m.t.slice(1);
+  return ['☀ **Today @ The Study**', divLine,
+    `💼 Side hustle (${GAME_NAME[today.game]}): ${t} for **${money(today.m.v)}** · ${HUSTLE.round} finishers = 🍺 +${HUSTLE.luck} luck`].filter(Boolean).join('\n');
 }
 let posted = '';
-/** From sweepRides: the daily post, once, in the hour after the reset. */
-export async function maybeHustlePost(now = Date.now()) {
+/** From sweepRides: the daily post, once, in the hour after the reset. divLine = today's dividend line (sweepRides runs the dividend first).
+ *  Returns true when this call sent the post. */
+export async function maybeHustlePost(now = Date.now(), divLine = '') {
   const today = hustleFor(now);
-  if (now - lastReset(now) > 3600e3 || posted === today.day) return null;
+  if (now - lastReset(now) > 3600e3 || posted === today.day) return false;
   const [got] = await kv(['SET', 'hu:post:' + today.day, '1', 'NX', 'EX', 7 * 86400]);
   posted = today.day;
-  if (!got) return null;
-  const y = hustleDay(now - DAY) >= START ? hustleFor(now - DAY) : null;
-  let yNames = [];
-  if (y) { const [f] = await kv(['HGET', 'hu:' + y.day, 'f']); const ids = String(f || '').split(',').filter(Boolean);
-    if (ids.length) yNames = (await kv(...ids.map(x => ['HGET', 'bj:name', x]))).map(clean); }
-  return postCasino({ content: dailyText(today, y, yNames), allowed_mentions: { parse: [] } });
+  if (!got) return false;
+  await postCasino({ content: dailyText(today, divLine), allowed_mentions: { parse: [] } });
+  return true;
 }
+

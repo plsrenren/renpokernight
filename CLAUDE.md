@@ -81,7 +81,7 @@ poker-dashboard/
                        Daily dividend (Dec 12 2026, Renato's "ship", mockup https://claude.ai/artifact/CtTwqJp64zEbboDtC9w62q): _dividend.js, run by sweepRides in the hour after each 16:00 UTC reset
                        (dv:done:<day> SET NX). Top player stock (biggest % up that day, 10+ hands that day) + top table (biggest % up): top stock BACKERS at the reset get 2% of the ride amount (table backers: hidden luck only, no chips, Dec 14 2026 Renato)
                        (free rides too; faders nothing; pair trades LONG the top stock get the same 2% (Dec 15 2026, Renato; shorting it gets nothing); a ride must be open 24h+ before the reset, DIV.late, Dec 14 2026 (was 1h; stopped jump-in sniping)), the player $5; books 'dividend' (not a TEAM perk). HIDDEN luck (Renato: never named
-                       anywhere): backers +1 per winner, the player +2, in hash lk:h, used up by the next claimDaily with the hidden dice. The #casino post only has a vague 🍀 line (HINTS).
+                       anywhere): backers +1 per winner, the player +2, in hash lk:h, used up by the next claimDaily with the hidden dice. No hint line any more: the dividend is ONE line in the daily '☀ Today @ The Study' #casino post (Dec 15 2026, Renato; maybeHustlePost/dailyText in _hustle.js, line from payDividend).
                        rd:done rows {dv:1} (Board history DIVIDEND, lobby Riding note), wire lines, dv:last (Board strip: countdown + today's leaders worked out in the page + yesterday).
     desk.html          The Desk (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/K92RZEwykqgxWziAxEnXf2, cosmetics part cut by him): OWNER-ONLY, unlisted, noindex.
                        api/_desk.js (GET/POST /api/desk = vercel.json rewrite into discord.js?web=desk) refuses anyone but OWNER (Renato's Discord id). Who = players or groups
@@ -277,7 +277,7 @@ poker-dashboard/
                        UTH flush+, Banker/win runs, Tie, straight-up number...; $5-$20 (cut from $15-$60 Dec 15 2026, Renato), $5+ hands only). Hands pass their events as stats.hu (hustleEvBj/Uth/Bac/Ro) and feedCmds adds ONE
                        EVAL (HUSTLE_LUA) only on a hand of the day's game that can move it (hu:<day> hash: id -> progress, d:<id>, '#', 'f' finishers). Prize paid on the spot (books 'side hustle',
                        a TEAM perk). 3rd finisher = round on the house: every finisher (and later ones) +2 shown luck in lk; kvHooks.onHustle -> roundPost (#casino line). Daily #casino post
-                       (last call + today's) from sweepRides (maybeHustlePost, hu:post:<day>). Discord: progress footer (hustleTag) + private note on finishing (hustleNote, hustleSink);
+                       ('☀ Today @ The Study' = dividend line + one side hustle line, no last call, Dec 15 2026) from sweepRides (maybeHustlePost, hu:post:<day>). Discord: progress footer (hustleTag) + private note on finishing (hustleNote, hustleSink);
                        site: lobby card under the GOTW banner (hustleCard, GET reads one HMGET) + line under the table (hustleLine, answers carry {hustle}). Titles Gig Worker (10, ac:n hustle),
                        Team Lead (hulead), Overtime (huot, last hour). No happy hour (Renato removed it). No ?setup=1.
                        Bets by day (same day): snapBets in _team.js (from sweepRides, hour after the reset) copies the ended day's week total from rb:vol into hash bv (field = day start

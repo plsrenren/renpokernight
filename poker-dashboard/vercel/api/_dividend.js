@@ -8,18 +8,14 @@
 //     Table backers get NO chips (Dec 14 2026, Renato: low-margin table rides on every table farmed it), only the hidden luck below. A ride has to have been open
 //     DIV.late (24 hours, Dec 14 2026, Renato: was 1 hour) before the reset, i.e. the whole day, so nobody can jump on the leader late and leave after. The top stock's player gets DIV.player ($5).
 //   - Plus HIDDEN luck (Renato: never named anywhere): backers +1 per winner they back, the player +2, kept in hash lk:h (id -> points) and
-//     added to the next pay envelope by claimDaily with the hidden bet luck. Players only see a vague 🍀 line in the post (HINTS).
+//     added to the next pay envelope by claimDaily with the hidden bet luck. Never hinted in the post (the 🍀 line was cut Dec 15 2026, Renato).
 // Paid as new chips, house books 'dividend' (not a TEAM perk, so it stays out of the players vs the house score), ride history gets DIVIDEND rows
 // (rd:done, dv: 1), the Board's wire gets a line, dv:last keeps the last payout for the Board strip.
 // Run by sweepRides (the 5-minute scheduler) during the first hour after the reset; one SET NX a check in that hour, nothing the rest of the day.
 import { kv, money, quarterOf, lastReset, weekKey, expOnce, KEEP_WEEKS, INDEX } from './_blackjack.js';
-import { postCasino } from './_rewards.js';
 
 export const DIV = { pct: 0.02, player: 5, minHands: 10, late: 24 * 3600e3, luck: 1, playerLuck: 2, window: 3600e3 };
 const DAY = 864e5, r2 = n => Math.round(n * 100) / 100;
-const HINTS = ['🍀 Something tells me tomorrow\'s paycheck looks good for a few of you.', '🍀 A few of you might want to open your next envelope slowly.',
-  '🍀 Word is the day job is feeling generous to some of you.', '🍀 Somebody\'s next payday is looking up.'];
-const pick = a => a[Math.floor(Math.random() * a.length)];
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
 const json = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 const iso = t => new Date(t).toISOString().slice(0, 10);
@@ -71,7 +67,7 @@ export async function payDividend(start, end) {
   if (!p && !t) return { p, t };
   const got = await kv(...(p ? [['HGETALL', 'rd:on:' + p.id], ['HGETALL', 'pr:on']] : []), ...(t ? [['HGETALL', 'ix:on']] : []));
   const pRaw = p ? got[0] : null, prRaw = p ? got[1] : null, ixRaw = t ? got[p ? 2 : 0] : null;
-  const cut = end - DIV.late, cmds = [], wire = [], lines = ['💰 **Daily dividend**'];
+  const cut = end - DIV.late, cmds = [], wire = [], parts = [];
   const pay = (rid, amt, pn, a) => {
     cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, amt], ['HINCRBY', 'lk:h', rid, DIV.luck],
       ['LPUSH', 'rd:done:' + rid, JSON.stringify({ dv: 1, pn, a, d: 0, n: 0, profit: amt, back: amt, why: 'dividend', at: end })],
@@ -88,7 +84,7 @@ export async function payDividend(start, end) {
     back.push(...prs);
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, DIV.player], ['HINCRBY', 'lk:h', p.id, DIV.playerLuck]);
     p.backers = back.length; p.paid = r2(sum); total += sum + DIV.player;
-    lines.push(`📈 Top stock: **${p.n}** ${pctTxt(p.c)} · ${back.length ? `${back.length === 1 ? '1 backer gets' : `${back.length} backers split`} **${money(p.paid)}**, ` : ''}${p.n} gets **${money(DIV.player)}**`);
+    parts.push(`📈 Top stock: **${p.n}** ${pctTxt(p.c)} (+${money(DIV.player)}${back.length ? `, ${back.length === 1 ? '1 backer gets' : `${back.length} backers split`} ${money(p.paid)}` : ''})`);
     wire.push(`💰 Dividend: **${p.n}** was the top stock (${pctTxt(p.c)}). ${back.length ? `Backers got ${money(p.paid)}, ` : ''}${p.n} got ${money(DIV.player)}.`);
   }
   if (t) {
@@ -96,7 +92,7 @@ export async function payDividend(start, end) {
     let sum = 0;
     for (const [rid] of back) cmds.push(['HINCRBY', 'lk:h', rid, DIV.luck]);   // hidden luck only, no chips, no history row
     t.backers = back.length; t.paid = 0;
-    lines.push(`🏦 Top table: **${t.tk}** ${pctTxt(t.c)}`);
+    parts.push(`🏦 ${p ? '' : 'Top table: '}**${t.tk}** ${pctTxt(t.c)}`);
     wire.push(`💰 **${t.tk}** was the top table (${pctTxt(t.c)}).`);
   }
   total = r2(total);
@@ -104,7 +100,6 @@ export async function payDividend(start, end) {
   cmds.push(...(total > 0 ? book(total) : []), ['SET', 'dv:last', JSON.stringify(last), 'EX', 3 * 86400],
     ...wire.map(s => ['LPUSH', 'rd:wire', JSON.stringify({ t: end, s })]), ['LTRIM', 'rd:wire', 0, 29]);
   await kv(...cmds);
-  if (p || (t && t.backers)) lines.push(pick(HINTS));
-  await postCasino({ content: lines.join('\n'), allowed_mentions: { parse: [] } }).catch(e => console.error('dividend post', e));
-  return { p, t, total };
+  // no post of its own (Dec 15 2026, Renato): sweepRides puts this one line in the daily "☀ Today @ The Study" post (_hustle.js)
+  return { p, t, total, line: parts.join(' · ') };
 }
