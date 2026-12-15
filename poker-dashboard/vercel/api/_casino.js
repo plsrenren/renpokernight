@@ -34,7 +34,9 @@ import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './
 import { rouletteWeb } from './_roulette.js';
 import { startRide, stopRide, myRides } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
+import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { startTable, stopTable, myTables } from './_tables.js';
+import { startPair, stopPair } from './_pairs.js';
 
 const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -75,7 +77,7 @@ async function appId() {
 }
 const originOf = req => { const u = new URL(req.url); return `https://${req.headers.get('x-forwarded-host') || u.host}`; };
 
-const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy'];
+const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
   // ?to=shop (or any page: home, recap, hall, h2h, poker, live, collection) brings you back there instead of /casino
@@ -232,6 +234,8 @@ async function act(req, me) {
     case 'ride': { boardBust(); const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt, !!b.fade, b.adv ? { per: +b.per, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
     case 'ix-ride': case 'ix-stop': { boardBust(); const r = b.a === 'ix-ride' ? await startTable(who, String(b.k || ''), +b.amt, !!b.fade, b.adv ? { lev: +b.lev, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}) : await stopTable(who, String(b.k || ''));   // Tables on the Board (_tables.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id), tables: await myTables(me.id) }); }
+    case 'pr-open': case 'pr-stop': { boardBust(); const r = b.a === 'pr-open' ? await startPair(who, b.l, b.s, b.amt === 'free' ? 'free' : +b.amt, b.adv ? { lev: +b.lev, tp: +b.tp, sl: +b.sl } : {}) : await stopPair(who);   // Pairs on the Board (_pairs.js)
+      const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'ride-stop': { boardBust(); const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {
@@ -281,6 +285,7 @@ export async function casinoWeb(req, what, sheet) {
       const sh = sheet && sheet.peek ? sheet.peek() : null, real = sheetNames(sh)[me.id];
       if (real) me.name = real; else if (!hasIds(sh)) me.guess = true; // a guess never overwrites a stored name (see nameCmd)
     }
+    if (what === 'desk') return await deskWeb(req, me, sheet, out); // owner-only gifts (/desk), see _desk.js
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js

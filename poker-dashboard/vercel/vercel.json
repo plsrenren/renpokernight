@@ -48,6 +48,10 @@
       "destination": "/api/discord?web=board"
     },
     {
+      "source": "/api/desk",
+      "destination": "/api/discord?web=desk"
+    },
+    {
       "source": "/api/recap",
       "destination": "/api/img?fn=recap"
     },

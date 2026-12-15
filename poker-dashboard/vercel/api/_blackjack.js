@@ -59,11 +59,14 @@ export const WEEKLY_CLAIM = 100, DAILY = 50, PAYDAY = 4;
 /** Pay envelope (Dec 8 2026, Renato's pick, mockup https://claude.ai/artifact/SkN1JQMm7Kuyzw2mmuoojv): each claim opens a random
  *  envelope (ENVELOPES, chances add up to 1), then may hit double or triple time (CRITS). Payday doubles the roll (in place of the old
  *  flat WEEKLY_CLAIM). Banked days stay a flat DAILY. Average $56.39 a claim (median $50) vs the old flat $50.
+ *  Bonus envelope ($70-85) added between Pay and Fat on Dec 15 2026 (Renato: "boost envelopes to the upside"): Thin 50 -> 45%,
+ *  Pay 44 -> 38%, Bonus 11%; average $59.73 a claim at luck 0, and every luck level pays at least what it did before.
  *  Luck (Dec 9 2026, _luck.js): the chances below are for luck 0; rollEnvelope(L) uses oddsFor(L) instead (buffs, beg events, tip karma
- *  and hidden bet luck move Thin into Pay/Fat/Golden). Crits don't change with luck. */
+ *  and hidden bet luck move Thin into Bonus/Fat/Golden). Crits don't change with luck. */
 export const ENVELOPES = [
-  { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.50, lo: 35, hi: 49 },
-  { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.44, lo: 50, hi: 60 },
+  { k: 'thin', name: 'Thin envelope', icon: '✉️', p: 0.45, lo: 35, hi: 49 },
+  { k: 'pay', name: 'Pay envelope', icon: '✉️', p: 0.38, lo: 50, hi: 60 },
+  { k: 'bonus', name: 'Bonus envelope', icon: '📨', p: 0.11, lo: 70, hi: 85 },
   { k: 'fat', name: 'Fat envelope', icon: '💌', p: 0.05, lo: 100, hi: 100 },
   { k: 'gold', name: 'Golden envelope', icon: '🧧', p: 0.01, lo: 250, hi: 250 }];
 export const CRITS = [{ x: 3, p: 0.01, name: 'TRIPLE TIME', icon: '🔥' }, { x: 2, p: 0.05, name: 'DOUBLE TIME', icon: '⏱️' }];
@@ -236,7 +239,7 @@ export async function kv(...cmds) {
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
     if (info) {
-      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.filter((v, k) => k % 2 && !String(v).includes('"d":1')).length : 0;   // backers only
+      const id = String(c[1]).slice(6), n = Array.isArray(res) ? res.filter((v, k) => k % 2 && v !== 'pair' && !String(v).includes('"d":1')).length : 0;   // backers only (not the pair marker)
       if (n) rideCount.set(id, n); else rideCount.delete(id);
       if (Array.isArray(res) && res.length && kvHooks.onRide) {
         const jpAt = cmds.findIndex((x, k) => x && x[0] === 'EVAL' && x[3] === 'jp' && x[4] === 'bj:bal' && x[11] === id && out[k] && +out[k].result > 0);
@@ -393,8 +396,12 @@ function stockCmd(me, game, ride) {
 // charts, today's open); ix:h:<q> list 't|lp all|lp game|x|game|player id' newest first (INDEX.keep kept: today's charts).
 export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC' },
   key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' },
-  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 } };
-export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : INDEX.edge[game] || 0)));
+  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, tie: 0.5261 },
+  // skew (Renato, Dec 14 2026): the edges above assume perfect play, so real (looser) play sank every table. A little extra a hand per game,
+  // sized to typical play: Q4 2026's first 855 table hands ran ~0.06 x a hand under flat, mostly UTH (passive play, few 4x bets; a sim of a
+  // passive strategy loses ~0.09 x a hand more than a decent one). Baccarat has no choices, so none. $STUDY gets the skew of the hand's game.
+  skew: { UTH: 0.06, blackjack: 0.015, 'free bet': 0.015, madness: 0.015 } };
+export const indexMove = (x, game, tie) => Math.log(1 + INDEX.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? INDEX.edge.tie : (INDEX.edge[game] || 0) + (INDEX.skew[game] || 0))));
 const INDEX_LUA = "local a=redis.call('HINCRBYFLOAT',KEYS[1],'all',ARGV[1]) local g=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[2],ARGV[1]) "
   + "redis.call('HSET',KEYS[2],ARGV[5]..'|all',a,ARGV[5]..'|'..ARGV[2],g) redis.call('LPUSH',KEYS[3],ARGV[3]..'|'..a..'|'..g..'|'..ARGV[4]) "
   + "if ARGV[6]=='1' then redis.call('LTRIM',KEYS[3],0," + 2999 + ") redis.call('EXPIRE',KEYS[1],10368000) redis.call('EXPIRE',KEYS[2],10368000) redis.call('EXPIRE',KEYS[3],10368000) end "
@@ -652,10 +659,10 @@ async function luckCmd(i, opts, s) {
   const me = whoIs(i, s), d = await dailyStatus(me.id), L = d.luck, o = d.odds, sg = n => (n > 0 ? '+' : '') + n;
   const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** +${b.luck} · ${b.why}`);
   if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
-  const odds = ['thin', 'pay', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
+  const odds = ['thin', 'pay', 'bonus', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', bonus: 'Bonus', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
   return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0, title: `${L < 0 ? '🐈‍⬛' : '🎲'} Your luck: ${sg(L)}`,
     description: `${rows.length ? rows.join('\n') : 'No luck running right now. Poker night buffs, /beg and tipping can change that.'}\n\n**Next envelope:** ${odds}`,
-    footer: { text: L > 0 ? 'Luck makes a Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
+    footer: { text: L > 0 ? 'Luck makes a Bonus, Fat or Golden envelope more likely' : 'Normal envelope odds' } }] } });
 }
 
 // ---------- /chips ----------

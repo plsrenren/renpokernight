@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<!-- The Desk (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/K92RZEwykqgxWziAxEnXf2, cosmetics cut): OWNER-ONLY page to hand out
+     extra free ride coupons, chips and luck to players or groups, optional #casino post, log with Undo. Server: api/_desk.js (GET/POST /api/desk),
+     which refuses anyone but the owner. Not linked from any menu. -->
+<title>The Desk</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/badge.css">
+<style>
+:root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--title:"Bebas Neue",Impact,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Space Grotesk",system-ui,sans-serif;color:var(--tx);background:#15132a;background-image:linear-gradient(115deg,rgba(143,120,240,.16) 0 26%,transparent 26%),radial-gradient(60% 40% at 100% 0%,rgba(224,80,127,.22),transparent 70%);background-attachment:fixed;font-size:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
+.lockpill{font-family:var(--mono);font-size:11px;background:var(--pink);color:#fff;padding:3px 8px;letter-spacing:.06em}
+h1{font-family:var(--title);font-weight:400;font-size:56px;line-height:.9;margin:18px 0 4px;letter-spacing:.02em}
+h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;margin:0 0 10px;color:var(--gold)}
+.sub{color:var(--mu);margin:0 0 16px}
+.mono{font-family:var(--mono)}.mu{color:var(--mu)}.up{color:var(--up)}.dn{color:var(--dn)}
+.card{background:var(--card);border:1px solid var(--line);padding:14px}
+.grid{display:grid;grid-template-columns:330px 1fr 340px;gap:14px;align-items:start}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}}
+/* who */
+.seg{display:flex;border:1px solid var(--line);margin-bottom:10px}
+.seg button{flex:1;background:none;border:0;color:var(--mu);font-family:var(--title);font-size:18px;letter-spacing:.06em;padding:8px;cursor:pointer}
+.seg button.on{background:var(--gold);color:#1a1630}
+input,select{background:#120f26;border:1px solid var(--line);color:var(--tx);font:inherit;padding:9px 10px;width:100%}
+input:focus,select:focus{outline:1px solid var(--gold)}
+.plist{max-height:430px;overflow:auto;margin-top:8px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid var(--line);cursor:pointer}
+.pr:hover{background:var(--card2)}.pr.on{background:rgba(242,193,78,.12);box-shadow:inset 3px 0 0 var(--gold)}
+.av{width:32px;height:32px;display:grid;place-items:center;font-family:var(--title);font-size:18px;color:#1a1630;flex:none}
+.pr .n{font-weight:700}.pr .m{font-size:12px;color:var(--mu);font-family:var(--mono)}
+.pr .r{margin-left:auto;text-align:right;font-family:var(--mono);font-size:12px}
+.tick{width:18px;height:18px;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}
+.pr.on .tick{background:var(--gold);color:#1a1630;border-color:var(--gold)}
+.groups{display:flex;flex-direction:column;gap:6px}
+.grp{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid var(--line);cursor:pointer}
+.grp.on{border-color:var(--gold);background:rgba(242,193,78,.1)}
+.grp b{display:block}.grp small{color:var(--mu)}
+/* what */
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+@media(max-width:640px){.kinds{grid-template-columns:repeat(3,1fr)}.kind small{display:none}}
+.kind{border:1px solid var(--line);background:var(--card2);padding:12px 10px;cursor:pointer;text-align:left;color:var(--tx);font:inherit}
+.kind .i{font-size:22px}.kind b{display:block;font-family:var(--title);font-size:20px;letter-spacing:.05em;font-weight:400;margin-top:4px}.kind small{color:var(--mu);font-size:12px}
+.kind.on{border-color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+.lab{font-size:11px;letter-spacing:.1em;color:var(--mu);margin:12px 0 6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:none;color:var(--tx);padding:8px 12px;font-family:var(--mono);cursor:pointer}
+.chip.on{background:var(--gold);color:#1a1630;border-color:var(--gold)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sw{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);margin-top:10px;cursor:pointer}
+.sw .k{width:36px;height:20px;background:#120f26;border:1px solid var(--line);position:relative;flex:none}
+.sw .k::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:var(--mu);transition:.15s}
+.sw.on .k{background:var(--up);border-color:var(--up)}.sw.on .k::after{left:18px;background:#fff}
+.sw small{display:block;color:var(--mu)}
+.note{color:var(--mu);font-size:12px;line-height:1.5;margin:8px 0 0}
+/* preview */
+.prev{background:#0f0d20;border:1px solid var(--line);padding:12px;margin-top:6px}
+.disc{background:#313338;border-radius:6px;padding:10px 12px;font-family:"gg sans","Noto Sans",system-ui,sans-serif;color:#dbdee1;font-size:14px;line-height:1.4}
+.disc .bot{color:#f2c14e;font-weight:600}.disc .tag{background:#5865f2;color:#fff;font-size:10px;padding:1px 4px;border-radius:3px;margin-left:4px}
+.disc .at{color:#c9cdfb;background:rgba(88,101,242,.3);padding:0 2px;border-radius:3px}
+.sum{display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:13px}
+.sum div{display:flex;justify-content:space-between;gap:10px}
+.sum b{color:var(--tx)}
+.go{width:100%;margin-top:12px;background:var(--gold);color:#1a1630;border:0;padding:14px;font-family:var(--title);font-size:24px;letter-spacing:.08em;cursor:pointer;clip-path:polygon(0 0,100% 0,96% 100%,0 100%)}
+.go:disabled{opacity:.4;cursor:default}
+.warn{color:var(--pink);font-size:12px;margin-top:8px}
+/* log */
+.log .e{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.log .e .ic{font-size:18px;width:24px}
+.log .e .t{font-size:12px;color:var(--mu);font-family:var(--mono)}
+.log .e button{margin-left:auto;background:none;border:1px solid var(--line);color:var(--mu);font-family:var(--title);font-size:14px;letter-spacing:.06em;padding:4px 8px;cursor:pointer}
+.log .e.undone{opacity:.45}.log .e.undone b{text-decoration:line-through}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stats div{background:var(--card2);padding:8px}.stats small{font-size:10px;letter-spacing:.1em;color:var(--mu);display:block}.stats b{font-family:var(--mono);font-size:16px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--up);color:#0e1a12;padding:10px 16px;font-weight:700;display:none;z-index:9}
+.modal{position:fixed;inset:0;background:rgba(10,8,24,.75);display:none;place-items:center;z-index:8}
+.modal .card{max-width:420px;width:92%}
+.modal .row{display:flex;gap:8px;margin-top:12px}.modal .row button{flex:1}
+.ghost{background:none;border:1px solid var(--line);color:var(--tx);padding:12px;font-family:var(--title);font-size:20px;letter-spacing:.06em;cursor:pointer}
+.gate{max-width:520px;margin:60px auto;text-align:center}.gate a{color:var(--gold)}
+.pill{font-family:var(--mono);font-size:11px;background:var(--pink);color:#fff;padding:3px 8px;letter-spacing:.06em;vertical-align:middle;margin-left:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="gate" class="gate card" style="display:none"></div>
+<div id="app" style="display:none">
+<h1>THE DESK <span class="pill">OWNER ONLY</span></h1>
+<p class="sub">Hand out free ride coupons, chips and luck. Only your Discord account can open this page or send anything from it.</p>
+<div class="grid">
+  <div class="card">
+    <h2>1 · Who</h2>
+    <div class="seg"><button data-wm="p" class="on">PLAYERS</button><button data-wm="g">GROUPS</button></div>
+    <div id="whoP"><input id="q" placeholder="Search a name"><div class="plist" id="plist"></div></div>
+    <div id="whoG" class="groups" style="display:none"></div>
+  </div>
+  <div class="card">
+    <h2>2 · What</h2>
+    <div class="kinds" id="kinds"></div>
+    <div id="opts"></div>
+    <div class="lab">REASON (SHOWS IN THE LOG, AND THE POST IF ON)</div>
+    <input id="why" placeholder="e.g. sorry the site was down" maxlength="80">
+    <div class="sw on" id="post"><span class="k"></span><div>Post it in #casino<small>No pings. Players see their name and the gift.</small></div></div>
+    <div class="lab">#CASINO PREVIEW</div>
+    <div class="prev" id="prev"></div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>3 · Send</h2>
+      <div class="sum" id="sum"></div>
+      <button class="go" id="go">SEND</button>
+      <div class="warn" id="warn"></div>
+    </div>
+    <div class="card log" style="margin-top:14px">
+      <h2>Log</h2>
+      <div class="stats" id="stats"></div>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+</div>
+</div>
+<div class="modal" id="modal"><div class="card"><h2>Send this?</h2><div class="sum" id="msum"></div><div class="row"><button class="ghost" id="no">BACK</button><button class="go" id="yes" style="margin-top:0">SEND IT</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+const COLS = ['#f2c14e', '#e0507f', '#8f78f0', '#4fd18b', '#6fd6e8', '#ff9f5a', '#c08bff', '#6fb6ff'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const money = v => (v < 0 ? '-' : '') + '$' + Math.abs(+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const short = v => money(v).replace('.00', '');
+const KINDS = { coupon: { i: '🎟', n: 'Free ride', s: 'coupon for the Board' }, chips: { i: '💰', n: 'Chips', s: 'straight to their stack' }, luck: { i: '🎲', n: 'Luck', s: 'on their next envelope' } };
+const GW = { all: 'plays here', wk: 'played this week', away: "hasn't played in a week", broke: 'is under $250', night: 'came to the last poker night' };
+let D = null, busy = false;
+let S = { wm: 'p', sel: new Set(), grp: 'wk', kind: 'coupon', amt: 25, cnt: 1, days: 7, chips: 50, luck: 2, post: true, q: '' };
+const ago = t => { if (!t) return 'no hands yet'; const m = (Date.now() - t) / 60e3; return m < 60 ? Math.max(1, Math.round(m)) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + ' days ago'; };
+const colOf = id => COLS[[...String(id)].reduce((t, c) => t + c.charCodeAt(0), 0) % COLS.length];
+function targets() { if (!D) return []; if (S.wm === 'p') return D.players.filter(p => S.sel.has(p.id)); const g = D.groups.find(g => g.k === S.grp), ids = new Set(g ? g.ids : []); return D.players.filter(p => ids.has(p.id)); }
+function plist() { const q = S.q.toLowerCase(); $('plist').innerHTML = D.players.filter(p => p.n.toLowerCase().includes(q)).map(p => `<div class="pr${S.sel.has(p.id) ? ' on' : ''}" data-pid="${esc(p.id)}"><span class="tick">${S.sel.has(p.id) ? '✓' : ''}</span><span class="av" style="background:${colOf(p.id)}">${esc(p.n[0] || '?')}</span><div><div class="n">${esc(p.n)}</div><div class="m">last hand ${ago(p.t)}</div></div><div class="r">${money(p.b)}</div></div>`).join('') || '<p class="mu">Nobody by that name.</p>'; }
+function groups() { $('whoG').innerHTML = D.groups.map(g => `<div class="grp${S.grp === g.k ? ' on' : ''}" data-g="${g.k}"><div><b>${esc(g.n)}</b><small>${esc(g.s)}</small></div><span class="mono">${g.ids.length}</span></div>`).join(''); }
+function kinds() { $('kinds').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button class="kind${S.kind === k ? ' on' : ''}" data-k="${k}"><span class="i">${v.i}</span><b>${v.n}</b><small>${v.s}</small></button>`).join(''); }
+const chipRow = (key, vals, fmt) => `<div class="chips">${vals.map(v => `<button class="chip${S[key] === v ? ' on' : ''}" data-set="${key}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
+function opts() { const C = D.cfg; let h = '';
+  if (S.kind === 'coupon') h = `<div class="lab">COUPON SIZE</div>${chipRow('amt', C.coupons, v => '$' + v)}
+    <div class="row2"><div><div class="lab">HOW MANY EACH</div>${chipRow('cnt', C.cnt, v => v + 'x')}</div><div><div class="lab">USE IT WITHIN</div>${chipRow('days', C.days, v => v + ' days')}</div></div>
+    <p class="note">Same rules as the weekly free ride: back a player or a pair (never tables), profit only, locked, pays out after 7 days. It comes on top of their weekly one. They use the weekly one first, then the coupon that runs out soonest.</p>`;
+  if (S.kind === 'chips') h = `<div class="lab">AMOUNT EACH</div>${chipRow('chips', [10, 25, 50, 100, 250], v => '$' + v)}<div class="lab">OR TYPE ONE (UP TO ${short(C.chipsMax)})</div><input id="camt" type="number" min="1" max="${C.chipsMax}" value="${S.chips}">
+    <p class="note">New chips from the house, booked as "staff gift" on /house. They don't count toward the Players vs the House score, rakeback or titles.</p>`;
+  if (S.kind === 'luck') h = `<div class="lab">LUCK POINTS EACH</div>${chipRow('luck', C.luck, v => '+' + v)}
+    <p class="note">A one-shot boost on their next /daily envelope, like a /beg luck event. It shows in their Luck bar and gets used up at the claim.</p>`;
+  $('opts').innerHTML = h; const c = $('camt'); if (c) c.oninput = () => { S.chips = Math.max(0, Math.min(C.chipsMax, +c.value || 0)); render(false); }; }
+function what() { if (S.kind === 'coupon') return `${S.cnt > 1 ? S.cnt + ' × ' : ''}free ${short(S.amt)} ride`; if (S.kind === 'chips') return money(S.chips); return `+${S.luck} luck`; }
+function cost(n) { if (S.kind === 'chips') return money(S.chips * n) + ' new chips'; if (S.kind === 'coupon') return `up to the profit on ${money(S.amt * S.cnt * n)} of rides`; return 'no chips'; }
+function preview() { const T = targets(), why = $('why').value.trim();
+  const who = S.wm === 'g' ? `Everyone who ${GW[S.grp]}` : T.length <= 6 ? T.map(p => `<b>${esc(p.n)}</b>`).join(', ') : `${T.length} players`;
+  const line = { coupon: `🎟 ${who} got a free ${short(S.amt)} ride${S.cnt > 1 ? ` (x${S.cnt})` : ''} on the house. Use it on the Board within ${S.days} days.`, chips: `💰 ${who} got ${money(S.chips)} from the house.`, luck: `🍀 ${who} got a little luck from the house. Open your next envelope.` }[S.kind];
+  $('prev').innerHTML = S.post ? `<div class="disc"><span class="bot">The Study</span><span class="tag">APP</span><div style="margin-top:4px">${T.length ? line : '<i>pick someone first</i>'}${why ? `<br><i style="color:#b5bac1">${esc(why)}</i>` : ''}</div></div>` : '<span class="mu">Quiet: no post. They\'ll just see it on the site.</span>'; }
+function sum() { const T = targets(), n = T.length;
+  $('sum').innerHTML = `<div><span class="mu">To</span><b>${n ? (n <= 3 ? T.map(p => esc(p.n)).join(', ') : n + ' players') : 'nobody yet'}</b></div><div><span class="mu">Gift</span><b>${what()}${n > 1 ? ' each' : ''}</b></div><div><span class="mu">Costs</span><b>${n ? cost(n) : '—'}</b></div><div><span class="mu">#casino post</span><b>${S.post ? 'yes' : 'no'}</b></div>`;
+  $('go').disabled = busy || !n || (S.kind === 'chips' && !(S.chips >= 1)); $('go').textContent = n ? `SEND TO ${n === 1 ? T[0].n.toUpperCase() : n + ' PLAYERS'}` : 'PICK SOMEONE';
+  $('warn').textContent = S.kind === 'chips' && S.chips * n >= 1000 ? `That's ${money(S.chips * n)} of new chips in one go.` : ''; }
+const IC = { coupon: '🎟', chips: '💰', luck: '🎲' };
+const when = t => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+function log() { const L = D.log || [], wk = Date.now() - 7 * 864e5, live = L.filter(e => !e.u && e.at > wk);
+  $('stats').innerHTML = `<div><small>THIS WEEK</small><b>${live.length}</b></div><div><small>CHIPS GIVEN</small><b>${money(live.filter(e => e.kind === 'chips').reduce((t, e) => t + e.chips * e.ids.length, 0))}</b></div><div><small>COUPONS GIVEN</small><b>${live.filter(e => e.kind === 'coupon').reduce((t, e) => t + e.cnt * e.ids.length, 0)}</b></div>`;
+  $('log').innerHTML = L.length ? L.map(e => `<div class="e${e.u ? ' undone' : ''}"><span class="ic">${IC[e.kind] || '•'}</span><div><b>${esc(e.label)}</b><div class="t">${when(e.at)}${e.why ? ' · ' + esc(e.why) : ''}${e.u ? ` · undone (${e.kind === 'chips' ? money(e.back) + ' back' : e.back + ' back'})` : ''}</div></div>${e.u ? '' : `<button data-undo="${esc(e.g)}"${busy ? ' disabled' : ''}>UNDO</button>`}</div>`).join('') : '<p class="mu">Nothing sent yet.</p>'; }
+function render(all = true) { if (all) { plist(); groups(); kinds(); opts(); } preview(); sum(); log(); }
+function toast(s, bad) { const el = $('toast'); el.textContent = s; el.style.background = bad ? 'var(--dn)' : 'var(--up)'; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2600); }
+async function api(body) { const r = await fetch('/api/desk', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); let j = {}; try { j = await r.json(); } catch (e) { j = { err: 'Something went wrong.' }; } return j; }
+async function load() { const j = await api();
+  if (j.err) { $('gate').style.display = ''; $('gate').innerHTML = j.signedOut ? `<h2>The Desk</h2><p>Sign in with Discord to open it.</p><p><a href="/api/login?to=desk">Sign in</a></p>` : `<h2>The Desk</h2><p>${esc(j.err)}</p><p><a href="/casino">Back to the casino</a></p>`; return; }
+  D = j; $('app').style.display = ''; render(); }
+document.addEventListener('click', async e => { const t = e.target.closest('[data-wm],[data-pid],[data-g],[data-k],[data-set],#post,#go,#no,#yes,[data-undo]'); if (!t || !D || t.disabled) return;
+  if (t.dataset.wm) { S.wm = t.dataset.wm; document.querySelectorAll('[data-wm]').forEach(b => b.classList.toggle('on', b === t)); $('whoP').style.display = S.wm === 'p' ? '' : 'none'; $('whoG').style.display = S.wm === 'g' ? '' : 'none'; }
+  else if (t.dataset.pid !== undefined) { const id = t.dataset.pid; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); }
+  else if (t.dataset.g) S.grp = t.dataset.g;
+  else if (t.dataset.k) S.kind = t.dataset.k;
+  else if (t.dataset.set) S[t.dataset.set] = +t.dataset.v;
+  else if (t.id === 'post') { S.post = !S.post; t.classList.toggle('on', S.post); }
+  else if (t.id === 'go') { $('msum').innerHTML = $('sum').innerHTML; $('modal').style.display = 'grid'; return; }
+  else if (t.id === 'no') { $('modal').style.display = 'none'; return; }
+  else if (t.id === 'yes') { $('modal').style.display = 'none'; busy = true; render(false);
+    const T = targets(), j = await api({ a: 'give', kind: S.kind, ...(S.wm === 'g' ? { grp: S.grp } : { ids: T.map(p => p.id) }), amt: S.amt, cnt: S.cnt, days: S.days, chips: S.chips, luck: S.luck, why: $('why').value.trim(), post: S.post });
+    busy = false; if (j.err) toast(j.err, 1); else { D.log = j.log; toast(`Sent to ${j.n} player${j.n === 1 ? '' : 's'}${S.post ? ' + posted in #casino' : ''}`); $('why').value = ''; const f = await api(); if (!f.err) D = f; } }
+  else if (t.dataset.undo) { if (!confirm('Take this back?')) return; busy = true; render(false);
+    const j = await api({ a: 'undo', g: t.dataset.undo }); busy = false;
+    if (j.err) toast(j.err, 1); else { D.log = j.log; toast(j.kind === 'coupon' ? `${j.back} unused coupon${j.back === 1 ? '' : 's'} taken back` : j.kind === 'chips' ? `${money(j.back)} taken back` : `${j.back} luck taken back`); const f = await api(); if (!f.err) D = f; } }
+  render(); });
+$('q').oninput = e => { S.q = e.target.value; if (D) plist(); }; $('why').oninput = () => D && render(false);
+load();
+</script>
+<script type="module" src="/badge.js"></script>
+</body>
+</html>

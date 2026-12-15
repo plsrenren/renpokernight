@@ -17,17 +17,21 @@ import { createHash, randomInt } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 
 export const LUCK_MIN = -3, BEG_LUCK_MAX = 10;
-/** Envelope chances in % for luck L: { thin, pay, fat, gold } (adds up to 100).
- *  0..10: each point turns 5% of Thin into Pay +1 / Fat +3 / Golden +1 (no Thins at +10).
- *  10..23.5: each point turns 4% of Pay into Fat +3 / Golden +1. Past that: each point turns 1% of Fat into Golden. */
+/** Envelope chances in % for luck L: { thin, pay, bonus, fat, gold } (adds up to 100). Bonus tier added Dec 15 2026 (Renato);
+ *  checked against the old table: every luck level pays at least as much on average as before.
+ *  0..10: each point turns 4.5% of Thin into Bonus +1.5 / Fat +2 / Golden +1 (no Thins at +10).
+ *  10..19.5: each point turns 4% of Pay into Fat +3 / Golden +1. 19.5..32.5: each point turns 2% of Bonus into Golden.
+ *  Past that: each point turns 1% of Fat into Golden. */
 export function oddsFor(L) {
   L = Math.max(LUCK_MIN, +L || 0);
-  if (L < 0) return [{ thin: 55, pay: 41, fat: 3.5, gold: 0.5 }, { thin: 60, pay: 38, fat: 2, gold: 0 }, { thin: 65, pay: 34, fat: 1, gold: 0 }][Math.min(2, Math.round(-L) - 1)];
-  if (L <= 10) return { thin: 50 - 5 * L, pay: 44 + L, fat: 5 + 3 * L, gold: 1 + L };
+  if (L < 0) return [{ thin: 50, pay: 37, bonus: 9, fat: 3.5, gold: 0.5 }, { thin: 55, pay: 36, bonus: 7, fat: 2, gold: 0 }, { thin: 60, pay: 34, bonus: 5, fat: 1, gold: 0 }][Math.min(2, Math.round(-L) - 1)];
+  if (L <= 10) return { thin: 45 - 4.5 * L, pay: 38, bonus: 11 + 1.5 * L, fat: 5 + 2 * L, gold: 1 + L };
   const k = L - 10;
-  if (k <= 13.5) return { thin: 0, pay: 54 - 4 * k, fat: 35 + 3 * k, gold: 11 + k };
-  const j = Math.min(75.5, k - 13.5);
-  return { thin: 0, pay: 0, fat: 75.5 - j, gold: 24.5 + j };
+  if (k <= 9.5) return { thin: 0, pay: 38 - 4 * k, bonus: 26, fat: 25 + 3 * k, gold: 11 + k };
+  const m = k - 9.5;
+  if (m <= 13) return { thin: 0, pay: 0, bonus: 26 - 2 * m, fat: 53.5, gold: 20.5 + 2 * m };
+  const j = Math.min(53.5, m - 13);
+  return { thin: 0, pay: 0, bonus: 0, fat: 53.5 - j, gold: 46.5 + j };
 }
 
 // ---------- one-shot luck (beg events, tip karma) ----------
