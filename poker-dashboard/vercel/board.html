@@ -7,7 +7,8 @@
      quarter at 100.00 and moves with their hands (STOCK in api/_blackjack.js), with charts, movers, the wire, and a Back/Fade ticket
      (Quick = one tap, Advanced = custom amount, per hand, length, take profit / stop loss) for Back them rides (api/_ride.js).
      Data: GET /api/board (api/_board.js). TABLES view (Dec 11 2026): index stocks $STUDY (players vs the house) + $BJ $FREE $MAD $UTH $BAC
-     (INDEX in api/_blackjack.js) with price-bet rides (api/_tables.js). -->
+     (INDEX in api/_blackjack.js) with price-bet rides (api/_tables.js). PAIRS view (Dec 2026, mockup https://claude.ai/artifact/AvHY9os5WYN5hDJXqpaKDX):
+     back one player and fade another in one price bet (api/_pairs.js); the pair is built here from the two players' histories. -->
 <title>The Board</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
@@ -156,6 +157,23 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 /* 20x (Renato, Dec 13 2026): pink button, wipe-out price + a short warning (its spot is kept at every multiplier so the ticket doesn't grow) */
 .sg button[data-lev="20"]{color:var(--pink)}.sg button[data-lev="20"].on{color:var(--pink);box-shadow:inset 0 -2px 0 var(--pink)}
 .rk{background:rgba(224,80,127,.12);border:1px solid var(--pink);color:#ffd2de;padding:7px 9px;font-size:12px;line-height:1.4;margin-top:8px}
+/* Pairs (Dec 2026, mockup https://claude.ai/artifact/AvHY9os5WYN5hDJXqpaKDX) */
+.vw button{font-size:15px}
+.rv{padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}.rv:hover{background:var(--card2)}.rv.on{background:var(--card2);box-shadow:inset 3px 0 0 var(--gold)}
+.rv .r1{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;min-width:0}.rv .r1>span.nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rv .r1 .vsx{color:var(--mu);font:400 13px var(--title);letter-spacing:.08em}
+.rv .r1 b{margin-left:auto;font:600 12px var(--mono);white-space:nowrap}
+.rv .r2{font-size:11px;color:var(--mu);margin-top:2px;display:flex;justify-content:space-between;gap:6px}.rv .r2 span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gh3{font:400 14px var(--title);letter-spacing:.1em;color:var(--mu);margin:10px 6px 2px}
+.mini{width:22px;height:22px;display:grid;place-items:center;font:400 13px var(--title);color:#15132a;flex:none;position:relative;overflow:hidden}.mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.duo{display:flex;align-items:center;flex:none}.duo .ava+.ava{margin-left:-10px;box-shadow:-3px 0 0 var(--card)}
+.ph .nm i{font-style:normal;color:var(--mu);font-size:.6em;margin:0 6px}
+.legs{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);gap:6px;align-items:end;margin-bottom:4px}
+.legs label{display:block;font:400 14px var(--title);letter-spacing:.1em;margin-bottom:3px}.legs .L label{color:var(--gold)}.legs .S label{color:var(--pink)}
+.legs select{width:100%;background:#171530;color:#fff;border:1px solid var(--line);font:600 14px "Space Grotesk",sans-serif;padding:9px 6px;outline:none}
+.legs .L select{border-left:3px solid var(--gold)}.legs .S select{border-left:3px solid var(--pink)}
+.legs .sw{height:38px;background:var(--card2);border:1px solid var(--line);color:var(--gold);font-size:18px;cursor:pointer}
+.win{font-size:12.5px;margin:6px 0 2px;color:var(--mu);line-height:1.45}.win b{color:var(--tx)}
+.bdg.p{background:var(--vio);color:#15132a}
 </style>
 </head>
 <body>
@@ -166,7 +184,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="bn"><div class="card qc" id="qc"></div><div class="card qc dv" id="dv"></div></div></div>
 <div class="grid">
  <div class="col">
-  <div class="card lst" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
+  <div class="card lst" style="padding:10px"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button></div><div class="mh"><span id="mhL">PLAYER</span><span>PRICE · TODAY</span></div><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div></div>
   <div class="card wire"><h2>On the wire</h2><div class="feed" id="feed"></div></div>
  </div>
  <div class="col mid">
@@ -193,7 +211,9 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <li>Every player starts the quarter at 100.00. Each $5+ hand moves it: a win about +0.6%, a loss -0.6%, doubles and blackjacks more, a jackpot +2.4%. Bet size and side bets don't matter.</li>
 <li>Back or fade with $5-$500. A slice rides on each of their hands until you close it, or 7 days with no play.</li>
 <li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
-<li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li></ul></details>
+<li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li>
+<li>Pairs: back one player and fade another in one ride. The pair price is their prices divided (both start at 100), so you win when your player runs better, even if both lose. Moves 5x the pair (Advanced: 2x to 20x), one pair at a time, wins pay 95%. Closes after 7 days with neither playing.</li>
+<li>Free ride: one $25 a week from Thursday payday, on a player or a pair. Keep the profit, a loss costs nothing, locked for 7 days.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -216,14 +236,14 @@ const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="--c:${p.c};widt
 // ---------- data ----------
 const D = { at: 0, q: '', players: [], me: null, rides: null, bal: null, ride: { lo: 5, hi: 500, pers: [5, 10, 20, 50], amts: [10, 25, 50, 100], fee: .05, max: 3 }, wire: [], hidden: 0 };
 const T = new Map();          // 'ix:<key>' -> table (index stock), same shape as a player + ix, k, ic
-let IXH = [], IX = null, view = localStorage.getItem('bd:view2') === 't' ? 't' : 'p';   // players first (Renato)
+let IXH = [], IX = null, view = ['t', 'r'].includes(localStorage.getItem('bd:view2')) ? localStorage.getItem('bd:view2') : 'p';   // players first (Renato)
 const TNAME = { all: 'Players vs House', bj: 'Blackjack', fb: 'Free Bet', mad: 'Madness', uth: "Ultimate Hold'em", bac: 'Baccarat' };
 const TGAME = { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac' };
 // the lobby's game rows (casino.html): same symbol + color, dark tile with a colored left edge
 const TCOL = { all: '#ece9ff', bj: '#f1c75b', fb: '#8ee0b0', mad: '#ff9f5a', uth: '#e0507f', bac: '#8f78f0' };
 const TSHORT = { all: 'Vs House', uth: 'UTH' };   // the list column is narrow
 const TICON = { all: 'VS', bj: '♠', fb: '♦', mad: '2×', uth: '♣', bac: '♥' };
-const cur = () => P.get(sel) || T.get(sel);
+const cur = () => P.get(sel) || T.get(sel) || (sel && sel.startsWith('pr:') ? pairOf(sel) : null);
 const P = new Map();          // id -> player { id, n, c, tk, lp, o, t, b, f, h: [{t, px, x, g}] oldest first }
 const FULL = new Set();       // players whose whole quarter is loaded
 let sel = null, range = 'd', kind = 'line', side = 'b', tab = 'quick', ptab = 'open', busy = false;
@@ -251,7 +271,7 @@ function mergeIx(j, inc) {
 }
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
-  mergeIx(j, inc); D.tables = j.tables || null;
+  mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null;
   D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
@@ -259,22 +279,25 @@ function merge(j, inc) {
     const p = P.get(s.id) || { id: s.id, h: [], c: colorOf(s.id) };
     Object.assign(p, { n: s.n, tk: '$' + s.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10), lp: s.lp, o: s.o, t: s.t, b: s.b, f: s.f, qd: s.q });
     const add = (j.hist[s.id] || []).map(([t, lp, x, g, jp]) => ({ t, px: pxOf(lp), x, g, jp })).reverse();
-    if (j.full === s.id) { p.h = add; FULL.add(s.id); }
+    if ((j.fulls || [j.full]).includes(s.id)) { p.h = add; FULL.add(s.id); }
     else if (add.length) { const last = p.h.length ? p.h[p.h.length - 1].t : 0; p.h.push(...add.filter(h => h.t > last)); }
     P.set(s.id, p);
   }
   for (const id of [...P.keys()]) if (!seen.has(id)) P.delete(id);
   if (!sel || !cur()) pickFirst();
 }
-function pickFirst() { if (view === 't' && T.size) { sel = 'ix:all'; return; } const l = sorted(); sel = l.length ? l[0].id : T.size ? 'ix:all' : null; }
+function pickFirst() { if (view === 't' && T.size) { sel = 'ix:all'; return; } if (view === 'r') { const m = D.pairs && D.pairs.mine, s1 = suggest()[0]; sel = m ? `pr:${m.l}:${m.s}` : s1 ? `pr:${s1[0]}:${s1[1]}` : null; if (sel) return; } const l = sorted(); sel = l.length ? l[0].id : T.size ? 'ix:all' : null; }
 async function load(full) {
   const q = new URLSearchParams(); if (D.at && !full) q.set('since', D.at);
-  if (full && sel) { q.set('p', sel); q.set('full', '1'); if (D.at) q.set('since', D.at); }
+  if (full && sel) { q.set('p', sel.startsWith('pr:') ? sel.slice(3).replace(':', ',') : sel); q.set('full', '1'); if (D.at) q.set('since', D.at); }
   try { const r = await fetch('/api/board?' + q, { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json(); if (j.err) throw new Error(j.err); merge(j, q.has('since')); }
   catch (e) { if (!D.at) $('list').innerHTML = `<p class="note" style="padding:6px">Couldn't load the board just now. Try again in a moment.</p>`; return; }
-  if (sel && P.has(sel) && !FULL.has(sel)) return load(true);
+  if (needFull()) return load(true);
   all();
 }
+// the picked player (or both players of a pair) need their whole quarter for the charts
+const legsOf = id => id && id.startsWith('pr:') ? id.slice(3).split(':') : [id];
+const needFull = () => !!sel && !T.has(sel) && legsOf(sel).some(id => P.has(id) && !FULL.has(id));
 
 // ---------- prices ----------
 const last = p => pxOf(p.lp);
@@ -294,7 +317,8 @@ function spark(p) {
   return `<svg width="${w}" height="${hh}" viewBox="0 0 ${w} ${hh}"><polyline fill="none" stroke="${pts[pts.length - 1] >= pts[0] ? '#4fd18b' : '#ff6b7a'}" stroke-width="1.4" points="${pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(hh - 1 - (v - mn) / ((mx - mn) || 1) * (hh - 2)).toFixed(1)}`).join(' ')}"/></svg>`;
 }
 function list() {
-  document.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', b.dataset.v === view)); $('mhL').textContent = view === 't' ? 'TABLE' : 'PLAYER';
+  document.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', b.dataset.v === view)); $('mhL').textContent = view === 't' ? 'TABLE' : view === 'r' ? 'MATCHUP' : 'PLAYER';
+  if (view === 'r') { if (!RIV) rivals(); $('list').innerHTML = P.size > 1 ? pairList() : '<p class="note" style="padding:6px">Pairs need two players on the board.</p>'; return; }
   if (view === 't') { $('list').innerHTML = [...T.values()].map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(innerWidth > 1100 && TSHORT[p.k] || p.n)}${isLive(p) ? '<span class="live" title="hands right now"></span>' : ''}</div><div class="tk">${esc(p.tk)}${p.b.length || p.f.length ? ` · ${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : ''}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('') || '<p class="note" style="padding:6px">Loading…</p>'; return; }
   const L = sorted();
   if (!L.length) { $('list').innerHTML = '<p class="note" style="padding:6px">Nobody has played a $5+ hand yet. A stock lists with its first hand.</p>'; return; }
@@ -307,6 +331,64 @@ function tape() {
   const reps = Math.max(2, Math.ceil(12 / L.length) * 2), html = s.repeat(reps);
   let inn = $('tape').querySelector('.in'); if (!inn) { $('tape').innerHTML = '<div class="in"></div>'; inn = $('tape').querySelector('.in'); }
   if (inn.dataset.h !== html) { inn.innerHTML = html; inn.dataset.h = html; }
+}
+
+// ---------- pairs (api/_pairs.js) ----------
+// A pair = long price / short price x 100, built from both players' hand histories (whole quarter once loaded).
+// h entries keep the player's own result in rx (the tooltip) and the pair's direction in x (+ = good for the pair).
+const pairCache = new Map();
+function pairOf(id) {
+  const [a, b] = legsOf(id), A = P.get(a), B = P.get(b);
+  if (!A || !B || a === b) return null;
+  const key = id + '|' + A.h.length + '|' + B.h.length + '|' + A.lp + '|' + B.lp + '|' + (D.pairs ? D.pairs.on.length : 0) + '|' + D.at;
+  const c = pairCache.get(id); if (c && c.key === key) return c.p;
+  const ev = [...A.h.map(h => ({ h, w: 0 })), ...B.h.map(h => ({ h, w: 1 }))].sort((x, y) => x.h.t - y.h.t);
+  let pa = FULL.has(a) || !A.h.length ? 100 : A.h[0].px, pb = FULL.has(b) || !B.h.length ? 100 : B.h[0].px;
+  const h = ev.map(({ h: e, w }) => { if (w) pb = e.px; else pa = e.px; return { t: e.t, px: 100 * pa / pb, x: w ? -e.x : e.x, rx: e.x, g: e.g, who: w ? b : a, jp: e.jp }; });
+  const on = D.pairs ? D.pairs.on : [], mk = x => ({ id: x.id, n: x.n, a: x.a, s: x.st, net: x.net, lev: x.lev, fr: x.f });
+  const p = { id, pr: 1, A, B, n: `${A.n} vs ${B.n}`, tk: `${A.tk}/${B.tk}`, c: A.c, lp: A.lp - B.lp, o: A.o - B.o, t: Math.max(A.t, B.t), qd: 1, h,
+    b: on.filter(x => x.l === a && x.s === b).map(mk), f: on.filter(x => x.l === b && x.s === a).map(mk) };
+  pairCache.set(id, { key, p });
+  return p;
+}
+const pid2 = (a, b) => `pr:${a}:${b}`;
+const mini = p => `<span class="mini" style="background:${p.c}">${esc(p.n[0] || '?')}<img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+// home game head to head (the poker night sheet, read once when PAIRS opens; names on the Board are the sheet names for linked players)
+let RIV = null;
+async function rivals() {
+  if (RIV) return; RIV = [];
+  try {
+    const r = await fetch('https://docs.google.com/spreadsheets/d/1YxoWSWgeTRrEiPlm1Ys85s4UsHKxSzpPHEssynXEytM/gviz/tq?tqx=out:csv&sheet=Input');
+    const rows = (await r.text()).trim().split('\n').slice(1).map(l => (l.match(/"([^"]*)"/g) || []).map(x => x.slice(1, -1)));
+    const nights = {}; for (const c of rows) { const [d, , n, , , , , pnl] = c; if (!d || !n) continue; (nights[d] = nights[d] || {})[n.trim().toLowerCase()] = +String(pnl).replace(/[$,]/g, '') || 0; }
+    RIV = Object.values(nights);
+  } catch (e) {}
+  list();
+}
+function suggest() {
+  const L = [...P.values()].filter(p => !D.me || p.id !== D.me.id), act = L.filter(p => Date.now() - p.t < 7 * DAY).sort((x, y) => y.lp - x.lp), out = [];
+  for (let i = 0; i < Math.min(2, Math.floor(act.length / 2)); i++) out.push([act[i].id, act[act.length - 1 - i].id, i ? '2nd best vs 2nd worst quarter' : 'Best vs worst quarter', 'hot']);
+  return out;
+}
+function rivalRows() {
+  if (!RIV || !RIV.length) return [];
+  const L = [...P.values()].filter(p => (!D.me || p.id !== D.me.id) && Date.now() - p.t < 30 * DAY), out = [];
+  for (let i = 0; i < L.length; i++) for (let k = i + 1; k < L.length; k++) {
+    const a = L[i], b = L[k], an = a.n.toLowerCase(), bn = b.n.toLowerCase(); let w = 0, l = 0;
+    for (const n of RIV) if (an in n && bn in n) { if (n[an] > n[bn]) w++; else if (n[bn] > n[an]) l++; }
+    if (w + l >= 3) out.push(w >= l ? [a.id, b.id, `Home games ${w}–${l}`, 'riv', w + l] : [b.id, a.id, `Home games ${l}–${w}`, 'riv', w + l]);
+  }
+  return out.sort((x, y) => y[4] - x[4]).slice(0, 3);
+}
+function pairList() {
+  const on = D.pairs ? D.pairs.on : [], m = D.pairs && D.pairs.mine, cnt = {};
+  for (const x of on) { const k = x.l + ':' + x.s; cnt[k] = (cnt[k] || 0) + 1; }
+  const traded = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => [...k.split(':'), `${n} open pair${n > 1 ? 's' : ''}`]);
+  const G = [...(m ? [['YOUR PAIR', [[m.l, m.s, `${money(m.a)} · ${m.lev}x`]]]] : []), ['HOME GAME RIVALS', rivalRows()], ['HOT VS COLD', suggest()], ['MOST TRADED', traded]].filter(g => g[1].length);
+  const row = ([a, b, why]) => { const A = P.get(a), B = P.get(b); if (!A || !B) return ''; const id = pid2(a, b), c = (Math.exp((A.lp - B.lp) - (A.o - B.o)) - 1) * 100;
+    return `<div class="rv${id === sel ? ' on' : ''}" data-p="${esc(id)}"><div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div></div>`; };
+  const cp = cur(), pick = cp && cp.pr && !G.some(g => g[1].some(r => pid2(r[0], r[1]) === sel)) ? [['PICKED', [[cp.A.id, cp.B.id, 'Your pick']]]] : [];
+  return [...pick, ...G].map(([h, rows]) => `<div class="gh3">${h}</div>` + rows.map(row).join('')).join('') + '<p class="note" style="padding:6px 6px 0">Or pick any two players in the ticket.</p>';
 }
 
 // ---------- chart ----------
@@ -383,7 +465,7 @@ function hover(e) {
     const xs = geo.xs; if (!xs) return; let i = 0, b = 1e9; xs.forEach((v, k) => { if (Math.abs(v - x) < b) { b = Math.abs(v - x); i = k; } });
     const h = geo.S.pts[i]; cx = xs[i];
     const who = h.who && P.get(h.who) ? esc(P.get(h.who).n) + ' · ' : '';
-    html = h.close ? `<b>${fmt(h.px)}</b> · ${lab(h.t)}<br>day close` : `<b>${fmt(h.px)}</b> · ${range === 'd' ? '' : lab(h.t) + ' '}${tm(h.t)}<br>${who}${esc(h.g === 'madness' ? 'double down madness' : h.g)}: <span class="${h.x > 0 ? 'up' : h.x < 0 ? 'dn' : 'mu'}">${word(h)}</span>`;
+    html = h.close ? `<b>${fmt(h.px)}</b> · ${lab(h.t)}<br>day close` : `<b>${fmt(h.px)}</b> · ${range === 'd' ? '' : lab(h.t) + ' '}${tm(h.t)}<br>${who}${esc(h.g === 'madness' ? 'double down madness' : h.g)}: <span class="${(h.rx ?? h.x) > 0 ? 'up' : (h.rx ?? h.x) < 0 ? 'dn' : 'mu'}">${word(h.rx !== undefined ? { ...h, x: h.rx } : h)}</span>`;
   }
   const xh = document.getElementById('xh'); xh.setAttribute('x1', cx); xh.setAttribute('x2', cx); xh.setAttribute('opacity', .6);
   tip.innerHTML = html; tip.style.display = 'block'; const px = cx / geo.W * r.width; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, px + 10)) + 'px'; tip.style.top = '10px';
@@ -399,6 +481,7 @@ function head() {
   $('vsb').innerHTML = p && p.ix && p.k === 'all' ? vsHouse(p) : p && p.ix && all ? `<div style="visibility:hidden" aria-hidden="true">${vsHouse(all)}</div>` : '';
   if (!p) { $('head').innerHTML = '<div class="nm">The Board</div>'; $('stats').innerHTML = ''; $('hands').innerHTML = ''; return; }
   if (p.ix) return headIx(p);
+  if (p.pr) return headPair(p);
   const c = chg(p), o = openToday(p), hs = p.h.filter(h => h.t >= Math.max(dayStart(), qStart(D.q))), v = hs.map(h => h.px);
   $('head').innerHTML = `${ava(p, 56)}<div><div class="nm">${esc(p.n)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · <a href="/trophy?u=${esc(p.id)}" style="color:var(--mu)">trophy room</a>${isLive(p) ? '' : ` · last hand ${ago(p.t)}`}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
   let run = 0, rk = null; for (let k = p.h.length - 1; k >= 0; k--) { const s = Math.sign(p.h[k].x); if (!s) continue; if (rk === null) rk = s; if (s !== rk) break; run++; }
@@ -413,6 +496,14 @@ function headIx(p) {
   const wkS = Math.max(qStart(D.q), Date.now() - 7 * DAY), wkc = (last(p) / openOf(p, wkS) - 1) * 100;
   $('stats').innerHTML = `<div><small>TODAY HIGH / LOW</small><b>${v.length ? fmt(Math.max(o, ...v)) + ' / ' + fmt(Math.min(o, ...v)) : '—'}</b></div><div><small>HANDS TODAY</small><b>${hs.length}</b></div><div><small>PLAYERS TODAY</small><b>${new Set(hs.map(h => h.who)).size}</b></div><div><small>THIS WEEK</small><b class="${wkc >= 0 ? 'up' : 'dn'}">${wkc >= 0 ? '+' : ''}${wkc.toFixed(2)}%</b></div>`;
   $('hands').innerHTML = p.h.filter(h => !h.close).slice(-30).map(h => `<i class="${h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${h.who && P.get(h.who) ? esc(P.get(h.who).n) + ' · ' : ''}${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
+}
+function headPair(p) {
+  const c = chg(p), o = openToday(p), day = Math.max(dayStart(), qStart(D.q)), hs = p.h.filter(h => h.t >= day), v = hs.map(h => h.px), live = isLive(p.A) || isLive(p.B);
+  $('head').innerHTML = `<div class="duo">${ava(p.A, 50)}${ava(p.B, 50)}</div><div><div class="nm">${esc(p.A.n)}<i>VS</i>${esc(p.B.n)}${live ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · up when ${esc(p.A.n)} runs better</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
+  const leg = x => { const cc = chg(x); return `<b>${fmt(last(x))} <span class="${cc >= 0 ? 'up' : 'dn'}">${cc >= 0 ? '+' : ''}${cc.toFixed(1)}%</span></b>`; };
+  const n = x => hs.filter(h => h.who === x.id).length, qc = (last(p) / 100 - 1) * 100;
+  $('stats').innerHTML = `<div><small>${esc(p.A.n.toUpperCase())} (LONG) TODAY</small>${leg(p.A)}</div><div><small>${esc(p.B.n.toUpperCase())} (SHORT) TODAY</small>${leg(p.B)}</div><div><small>HANDS TODAY</small><b>${n(p.A)} · ${n(p.B)}</b></div><div><small>THIS QUARTER</small><b class="${qc >= 0 ? 'up' : 'dn'}">${qc >= 0 ? '+' : ''}${qc.toFixed(2)}%</b></div>`;
+  $('hands').innerHTML = p.h.slice(-30).map(h => `<i class="${h.jp ? 'j' : h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${esc(P.get(h.who) ? P.get(h.who).n : '')} · ${esc(h.g)}: ${word({ ...h, x: h.rx })}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
 }
 function vsHouse(p) {
   const wk = (last(p) / openOf(p, Math.max(qStart(D.q), Date.now() - 7 * DAY)) - 1) * 100, pl = Math.max(5, Math.min(95, 50 + wk * 6));
@@ -433,8 +524,43 @@ const ixLev = () => (IX && IX.levs) || [2, 5, 10];
 // stacked on a hidden copy of the Advanced form for this stock, so the card is always the Advanced height.
 // Quick keeps its own natural height (Renato, Dec 11 2026: "revert the quick options to its original view").
 const stack = (shown, ghost, quick) => quick ? shown : `<div class="stk"><div class="lay">${shown}</div><div class="lay gh" aria-hidden="true" inert>${ghost.replace(/ id="[^"]*"/g, '')}</div></div>`;
+// Pairs ticket: pick the two legs, then Quick ($10-100 at 5x, or the week's free ride) or Advanced (amount, 2x-20x, TP / SL).
+function tradePair(p) {
+  const el = $('trade'), C = D.pairs || { lev: 5, fee: .05, amts: [10, 25, 50, 100] }, m = C.mine, fee = Math.round((1 - (C.fee || .05)) * 100);
+  const opts = id => [...P.values()].filter(x => !D.me || x.id !== D.me.id).sort((a, b) => a.n.localeCompare(b.n)).map(x => `<option value="${esc(x.id)}"${x.id === id ? ' selected' : ''}>${esc(x.n)}</option>`).join('');
+  const legs = `<div class="legs"><div class="L"><label for="pL">BACK (LONG)</label><select id="pL">${opts(p.A.id)}</select></div><button class="sw" data-sw="1" title="Swap sides" aria-label="Swap sides">⇄</button><div class="S"><label for="pS">FADE (SHORT)</label><select id="pS">${opts(p.B.id)}</select></div></div>
+    <div class="win">You win if <b>${esc(p.A.n)}</b> runs better than <b>${esc(p.B.n)}</b>, even if both lose.</div>`;
+  const sent = sentPair(p);
+  if (!D.me) { el.innerHTML = `<h2>Pair ${esc(p.A.n)} vs ${esc(p.B.n)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sent; return; }
+  const top = `<div class="tt"><button data-tab="quick" class="${tab === 'quick' ? 'on' : ''}">QUICK</button><button data-tab="adv" class="${tab === 'adv' ? 'on' : ''}">ADVANCED</button></div>`;
+  if (m && m.l === p.A.id && m.s === p.B.id) {
+    const lk = m.lk > Date.now() && Math.abs((p.A.lp - p.B.lp) - m.e) > 1e-9;
+    el.innerHTML = `<h2 style="margin-bottom:2px">Your pair</h2><div class="tv ${m.net > 0 ? 'up' : m.net < 0 ? 'dn' : ''}">${m.net >= 0 ? '+' : '-'}${money(Math.abs(m.net))}</div>
+      <p class="note" style="margin-top:0">${m.f ? '🎟 Free ride · ' : ''}${money(m.a)} at ${m.lev}x on ${esc(p.A.n)} over ${esc(p.B.n)}, in at ${fmt(pxOf(m.e))}, now ${fmt(last(p))}${m.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p>
+      ${lk ? `<p class="note">🔒 Free rides are locked for 7 days: unlocks in ${left(m.lk - Date.now())}.</p>` : `<button class="go" data-pc="1"${busy ? ' disabled' : ''}>CLOSE · ${money(m.f ? Math.max(0, m.net) : Math.max(0, m.a + m.net))} BACK</button>`}` + sent; return;
+  }
+  if (m) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">One pair at a time. Close your <b data-p="${esc(pid2(m.l, m.s))}" style="cursor:pointer;color:var(--tx)">${esc(m.ln)} / ${esc(m.sn)}</b> pair first.</p>` + sent; return; }
+  if (tab === 'quick') {
+    el.innerHTML = top + legs + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+      ${R().free ? `<button class="fr" data-pa="free"${busy ? ' disabled' : ''}>🎟 Free $${C.free || 25} pair (keep what you win, locked 7 days)</button>` : ''}
+      <p class="note">One tap opens it. No end, close any time. Wins pay ${fee}%. One free ride a week: use it on a player or a pair.</p>` + sent;
+    return;
+  }
+  el.innerHTML = top + legs + advHtml(p);
+  const bind = (id, k, fn) => { const i = $(id); if (i) i.addEventListener('input', () => { ord[k] = i.value; if (fn) fn(); summary(); }); };
+  bind('oAmt', 'amt', () => { $('oRng').value = Math.min(D.ride.hi, +ord.amt || D.ride.lo); }); bind('oTp', 'tp'); bind('oSl', 'sl');
+  $('oRng').addEventListener('input', e => { ord.amt = +e.target.value; $('oAmt').value = ord.amt; summary(); });
+  summary();
+}
+function sentPair(p) {
+  const bk = amtSum(p.b), fd = amtSum(p.f), tot = bk + fd;
+  return `<div class="sent"><div style="font-size:11px;color:var(--mu);letter-spacing:.08em">MONEY ON THIS MATCHUP</div>
+  ${tot ? `<div class="bar"><i style="width:${bk / tot * 100}%;background:var(--gold)"></i><i style="width:${fd / tot * 100}%;background:var(--pink)"></i></div><div class="lg"><span style="color:var(--gold)">${money(bk)} ${esc(p.A.n)} over ${esc(p.B.n)}</span><span style="color:var(--pink)">${money(fd)} the other way</span></div>
+  <div class="who">${p.b.map(x => `<span>🥊 ${esc(x.n)}</span>`).join('')}${p.f.map(x => `<span class="f">🥊 ${esc(x.n)}</span>`).join('')}</div>` : '<p class="note">Nobody yet.</p>'}</div>`;
+}
 function trade() {
   const el = $('trade'), p = cur();
+  if (p && p.pr) return tradePair(p);
   if (!p) { el.innerHTML = '<h2>Back or fade</h2><p class="note">Pick a player on the board.</p>'; return; }
   const ix = !!p.ix, nm = ix ? p.tk : p.n, f = side === 'f', fee = Math.round((1 - ((ix ? IX && IX.fee : D.ride.fee) || .05)) * 100);
   const sentHtml = sentOf(p, ix ? p.tk : p.n.toUpperCase());
@@ -466,8 +592,8 @@ function trade() {
   summary();
 }
 function advHtml(p) {
-  const ix = !!p.ix, nm = ix ? p.tk : p.n, f = side === 'f', sm = sumOf(p);
-  const sd = `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div>`;
+  const pr = !!p.pr, ix = !!p.ix || pr, nm = ix ? p.tk : p.n, f = !pr && side === 'f', sm = sumOf(p);
+  const sd = pr ? '' : `<div class="sd"><button data-s="b" class="${f ? '' : 'on'}">BACK</button><button data-s="f" class="${f ? 'on f' : ''}">FADE</button></div>`;
   const bal = D.bal || 0;
   const mid = ix ? `<div class="fl"><span>MOVES</span><b id="oPerTxt">${sm.per}</b></div>
   <div class="sg">${ixLev().map(v => `<button data-lev="${v}" class="${ord.lev === v ? 'on' : ''}">${v}x</button>`).join('')}</div>`
@@ -479,15 +605,21 @@ function advHtml(p) {
   <div class="qa"><button data-q="+10">+10</button><button data-q="+50">+50</button><button data-q="+100">+100</button><button data-q="half">HALF</button><button data-q="max">MAX</button></div>
   <input type="range" id="oRng" min="${D.ride.lo}" max="${D.ride.hi}" step="5" value="${Math.min(D.ride.hi, +ord.amt || D.ride.lo)}" aria-label="Amount">
   ${mid}
-  <div class="fl"><span>RIDE FOR</span></div>
-  <div class="sg">${[['gtc', 'NO END'], ['s', 'SESSION'], ['10', '10'], ['20', '20'], ['40', '40']].map(([v, l]) => `<button data-dur="${v}" class="${ord.dur === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+  ${pr ? '' : `<div class="fl"><span>RIDE FOR</span></div>
+  <div class="sg">${[['gtc', 'NO END'], ['s', 'SESSION'], ['10', '10'], ['20', '20'], ['40', '40']].map(([v, l]) => `<button data-dur="${v}" class="${ord.dur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`}
   <div class="two"><div><div class="fl"><span>TAKE PROFIT</span></div><div class="sm"><span>+$</span><input id="oTp" inputmode="decimal" placeholder="none" value="${esc(ord.tp)}"></div></div>
   <div><div class="fl"><span>STOP LOSS</span></div><div class="sm"><span>-$</span><input id="oSl" inputmode="decimal" placeholder="none" value="${esc(ord.sl)}"></div></div></div>
   <div class="sum" id="oSum">${sm.html}</div>${ix ? `<div class="rk"${ord.lev >= 20 ? '' : ' style="visibility:hidden" aria-hidden="true"'}>High risk: every 1% move is 20% of your ride. About 1 in 3 rides gets wiped out within 1,000 table hands.</div>` : ''}<div class="err2" id="oErr">${sm.err}</div>
-  <button class="go${f ? ' f' : ''}" id="oGo"${busy || sm.err ? ' disabled' : ''}>${(f ? 'FADE ' : 'BACK ') + esc(nm.toUpperCase())}</button>`;
+  <button class="go${f ? ' f' : ''}" id="oGo"${busy || sm.err ? ' disabled' : ''}>${pr ? 'OPEN PAIR' : (f ? 'FADE ' : 'BACK ') + esc(nm.toUpperCase())}</button>`;
 }
 const perOf = a => Math.max(.5, Math.round(a * ord.per) / 100);
 function sumOf(p) {
+  if (p.pr) {   // pairs: a price bet on long / short
+    const a = +ord.amt || 0, bal = D.bal || 0, tp = +ord.tp || 0, sl = +ord.sl || 0, fee = Math.round((1 - ((D.pairs && D.pairs.fee) || .05)) * 100);
+    const err = a < D.ride.lo ? `Minimum is ${money(D.ride.lo)}.` : a > D.ride.hi ? `Maximum is ${money(D.ride.hi)} per ride.` : a > bal ? `You only have ${money(bal)}.` : (ord.tp !== '' && !(tp > 0)) || (ord.sl !== '' && !(sl > 0)) ? 'TP and SL need a dollar amount.' : '';
+    return { err, per: `pair +1% = +${money(a * ord.lev / 100)}`, html: `<div><span>Pair now</span><b>${fmt(last(p))}</b></div><div><span>At risk</span><b>${money(a)}</b></div><div><span>Moves</span><b>${ord.lev}x the pair</b></div><div><span>Rugged if the pair drops ${+(100 / ord.lev).toFixed(1)}%</span><b class="dn">${fmt(last(p) * (1 - 1 / ord.lev))}</b></div><div><span>Ends</span><b>when you close it</b></div>
+  <div><span>Auto-stop</span><b>${tp ? `<span class="up">+${money(tp)}</span>` : ''}${tp && sl ? ' / ' : ''}${sl ? `<span class="dn">-${money(sl)}</span>` : ''}${tp || sl ? '' : 'none'}</b></div><div><span>Wins pay</span><b>${fee}%</b></div>` };
+  }
   const ix = !!p.ix, f = side === 'f', a = +ord.amt || 0, per = perOf(a), bal = D.bal || 0, fee = Math.round((1 - ((ix ? IX && IX.fee : D.ride.fee) || .05)) * 100);
   const ends = ord.dur === 'gtc' ? 'when you close it' : ord.dur === 's' ? 'after 10 quiet min' : `after ${ord.dur} ${ix ? 'table ' : ''}hands`;
   const tp = +ord.tp || 0, sl = +ord.sl || 0;
@@ -503,37 +635,41 @@ function summary() {
 
 
 // ---------- your rides ----------
-const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'they skipped 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
+const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
 // Everyone's open trades (Renato, Dec 14 2026: "make current trades public"): every back / fade on a player or a table, newest first,
 // from the b / f lists the board already sends (no extra reads). Signed out = this view only.
 function allTrades() {
   const out = [];
   for (const p of [...P.values(), ...T.values()]) for (const [list, f] of [[p.b || [], 0], [p.f || [], 1]]) for (const x of list) out.push({ ...x, f, p });
+  for (const x of (D.pairs ? D.pairs.on : [])) out.push({ id: x.id, n: x.n, a: x.a, s: x.st, net: x.net, lev: x.lev, fr: x.f, f: 0, p: { id: pid2(x.l, x.s), pr: 1, n: `${x.ln} / ${x.sn}` } });
   return out.sort((a, b) => (b.s || 0) - (a.s || 0) || b.a - a.a);
 }
 function allBody(L) {
   if (!L.length) return '<p class="note">No open trades right now.</p>';
   return L.map(x => { const p = x.p, me = D.me && x.id === D.me.id, net = +x.net || 0;
-    return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><span class="ow"><b${me ? ' style="color:var(--gold)"' : ''}>${esc(me ? 'You' : x.n)}</b> <span class="mu">on</span> <b data-p="${esc(p.id)}" style="cursor:pointer">${esc(p.ix ? p.tk : p.n)}</b></span><span class="v ${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${net >= 0 ? '+' : '-'}${money(Math.abs(net))}</span></div>
-    <div class="m"><span>${money(x.a)}${p.ix ? ` · ${x.lev || 5}x` : ` · ${x.h || 0} hand${x.h === 1 ? '' : 's'}`}${x.fr ? ' · 🎟 free' : ''}${x.s ? ` · opened ${ago(x.s)}` : ''}</span></div></div>`; }).join('');
+    return `<div class="pos"><div class="t"><span class="bdg ${p.pr ? 'p' : x.f ? 'f' : 'b'}">${p.pr ? 'PAIR' : x.f ? 'FADE' : 'BACK'}</span><span class="ow"><b${me ? ' style="color:var(--gold)"' : ''}>${esc(me ? 'You' : x.n)}</b> <span class="mu">on</span> <b data-p="${esc(p.id)}" style="cursor:pointer">${esc(p.ix ? p.tk : p.n)}</b></span><span class="v ${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${net >= 0 ? '+' : '-'}${money(Math.abs(net))}</span></div>
+    <div class="m"><span>${money(x.a)}${p.ix || p.pr ? ` · ${x.lev || 5}x` : ` · ${x.h || 0} hand${x.h === 1 ? '' : 's'}`}${x.fr ? ' · 🎟 free' : ''}${x.s ? ` · opened ${ago(x.s)}` : ''}</span></div></div>`; }).join('');
 }
 function posCard() {
   const el = $('posCard'); el.style.display = '';
   const L = allTrades(), onBoard = L.reduce((t, x) => t + x.a, 0);
   const sumTag = v => `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">${v}</span>`;
   if (!D.me) { el.innerHTML = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Open trades${onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : ''}</h2><div class="stk pb"><div class="lay">${allBody(L)}</div></div>`; return; }
-  const X = R(), open = X.rides, tb = D.tables || [], held = X.held + tb.reduce((t, x) => t + x.a, 0);
-  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">${ptab === 'all' ? 'Open trades' : 'Your rides'}${ptab === 'all' ? (onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : '') : held ? sumTag(`in rides <b style="color:var(--tx)">${money(held)}</b>`) : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length || ''}</button><button data-pt="all" class="${ptab === 'all' ? 'on' : ''}">EVERYONE ${L.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
+  const X = R(), open = X.rides, tb = D.tables || [], mp = D.pairs && D.pairs.mine, held = X.held + tb.reduce((t, x) => t + x.a, 0) + (mp && !mp.f ? mp.a : 0);
+  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">${ptab === 'all' ? 'Open trades' : 'Your rides'}${ptab === 'all' ? (onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : '') : held ? sumTag(`in rides <b style="color:var(--tx)">${money(held)}</b>`) : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length + (mp ? 1 : 0) || ''}</button><button data-pt="all" class="${ptab === 'all' ? 'on' : ''}">EVERYONE ${L.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
   const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
     <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
-  body = tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
+  const pRow = !mp ? '' : (() => { const A = P.get(mp.l), B = P.get(mp.s), now = A && B ? A.lp - B.lp : mp.e, lk = mp.lk > Date.now() && Math.abs(now - mp.e) > 1e-9;
+    return `<div class="pos"><div class="t"><span class="bdg p">PAIR</span><b data-p="${esc(pid2(mp.l, mp.s))}" style="cursor:pointer">${esc(mp.ln)} / ${esc(mp.sn)}</b>${mp.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${mp.net > 0 ? 'up' : mp.net < 0 ? 'dn' : ''}">${mp.net >= 0 ? '+' : '-'}${money(Math.abs(mp.net))}</span></div>
+    <div class="m"><span>${money(mp.a)} · ${mp.lev}x · in ${fmt(pxOf(mp.e))} · now ${fmt(pxOf(now))}${mp.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(mp.e) * (1 - 1 / mp.lev))}</span>` : ''}${mp.tp ? ` · TP +${money(mp.tp)}` : ''}${mp.sl ? ` · SL -${money(mp.sl)}` : ''}<br>until you close it</span>${lk ? `<span title="Free rides are locked for 7 days">🔒 ${left(mp.lk - Date.now())}</span>` : `<button data-pc="1"${busy ? ' disabled' : ''}>CLOSE</button>`}</div></div>`; })();
+  body = pRow + tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
     <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span>${x.lk > Date.now() ? `<span title="Free rides are locked for 7 days">🔒 ${left(x.lk - Date.now())}</span>` : `<button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button>`}</div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
-    : tRows ? '' : '<p class="note">No open rides.</p>');
+    : tRows || pRow ? '' : '<p class="note">No open rides.</p>');
   const openBody = body;
-  body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
+  body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.pr ? 'p' : x.d ? 'f' : 'b'}">${x.pr ? 'PAIR' : x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix || x.pr ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
     : '<p class="note">Finished rides show here.</p>';
   const layers = { open: openBody, all: allBody(L), hist: body }, on = layers[ptab] ? ptab : 'open';
   el.innerHTML = tabs + `<div class="stk pb"><div class="lay">${layers[on]}</div>${Object.keys(layers).filter(k => k !== on).map(k => `<div class="lay gh" aria-hidden="true" inert>${layers[k]}</div>`).join('')}</div>`;
@@ -571,12 +707,26 @@ async function post(body) {
   busy = false;
   if (j.rides) D.rides = j.rides;
   if (j.tables) D.tables = j.tables;
+  if (j.err && j.lock) j.err = j.err.replace(/^🔒 /, '');
   if (typeof j.bal === 'number') { D.bal = j.bal; if (window.SB) window.SB.bal(j.bal); }
   return j;
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-lev],[data-q],#oGo,[data-cl],[data-cx],[data-pt],[data-v]'); if (!t || t.disabled) return;
-  if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view2', view); const c = cur(); if (!c || !!c.ix !== (view === 't')) { pickFirst(); if (sel && P.has(sel) && !FULL.has(sel)) load(true); } all(); return; }
+  const t = e.target.closest('[data-p],[data-r],[data-k],[data-s],[data-a],[data-tab],[data-per],[data-dur],[data-lev],[data-q],#oGo,[data-cl],[data-cx],[data-pt],[data-v],[data-pa],[data-pc],[data-sw]'); if (!t || t.disabled) return;
+  if (t.dataset.v) { view = t.dataset.v; localStorage.setItem('bd:view2', view); const c = cur(), kind = c ? (c.ix ? 't' : c.pr ? 'r' : 'p') : ''; if (kind !== view) { pickFirst(); if (needFull()) load(true); } all(); return; }
+  // pairs (api/_pairs.js)
+  if (t.dataset.sw) { const p = cur(); if (p && p.pr) { sel = pid2(p.B.id, p.A.id); all(); } return; }
+  if (t.dataset.pc) {
+    const j = await post({ a: 'pr-stop' });
+    if (j.err) toast(j.err); else if (j.done) { const d = j.done; toast(`Closed ${d.pn}: ${d.profit > 0 ? '+' + money(d.profit) : d.profit < 0 ? money(d.profit) : 'even'}. ${money(d.back)} back in your chips.`); }
+    D.at = 0; return load();
+  }
+  if ((t.dataset.pa || t.id === 'oGo') && cur() && cur().pr) {
+    const p = cur(), adv = t.id === 'oGo', amt = adv ? +ord.amt : t.dataset.pa === 'free' ? 'free' : +t.dataset.pa;
+    const j = await post({ a: 'pr-open', l: p.A.id, s: p.B.id, amt, ...(adv ? { adv: 1, lev: ord.lev, tp: +ord.tp || 0, sl: +ord.sl || 0 } : {}) });
+    if (j.err) toast(j.err); else { toast(`Pair open: ${p.A.n} over ${p.B.n} at ${j.at}${j.free ? ' (free ride)' : ''}.`); ptab = 'open'; }
+    D.at = 0; return load();
+  }
   if (t.dataset.cx) {
     const j = await post({ a: 'ix-stop', k: t.dataset.cx });
     if (j.err) toast(j.err); else if (j.done) { const d = j.done; toast(`Closed ${d.pn}: ${d.profit > 0 ? '+' + money(d.profit) : d.profit < 0 ? money(d.profit) : 'even'}. ${money(d.back)} back in your chips.`); }
@@ -588,7 +738,7 @@ document.addEventListener('click', async e => {
     if (j.err) toast(j.err); else { toast(`${f ? 'Fading' : 'Backing'} ${p.tk} at ${j.at}${j.lev && j.lev !== 5 ? ` (${j.lev}x)` : ''}.`); ptab = 'open'; }
     D.at = 0; return load();
   }
-  if (t.dataset.p !== undefined) { sel = t.dataset.p; if (T.has(sel) !== (view === 't')) { view = T.has(sel) ? 't' : 'p'; localStorage.setItem('bd:view2', view); } all(); if (P.has(sel) && !FULL.has(sel)) load(true); if (t.closest('.mvc,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
+  if (t.dataset.p !== undefined) { sel = t.dataset.p; const want = T.has(sel) ? 't' : sel.startsWith('pr:') ? 'r' : 'p'; if (want !== view) { view = want; localStorage.setItem('bd:view2', view); } all(); if (needFull()) load(true); if (t.closest('.mvc,.tape,#list') && innerWidth < 1100) window.scrollTo({ top: $('head').getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); return; }
   if (t.dataset.r) { range = t.dataset.r; document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.k) { kind = t.dataset.k; document.querySelectorAll('#kind button').forEach(b => b.classList.toggle('on', b === t)); chart(); return; }
   if (t.dataset.s) { side = t.dataset.s; trade(); return; }
@@ -615,6 +765,14 @@ document.addEventListener('click', async e => {
     D.at = 0; return load();
   }
 });
+// the two leg pickers (pairs ticket)
+document.addEventListener('change', e => {
+  if (!['pL', 'pS'].includes(e.target.id)) return; const p = cur(); if (!p || !p.pr) return;
+  let a = p.A.id, b = p.B.id; if (e.target.id === 'pL') { if (e.target.value === b) b = a; a = e.target.value; } else { if (e.target.value === a) a = b; b = e.target.value; }
+  sel = pid2(a, b); all(); if (needFull()) load(true);
+});
+// /board#pr-<long>-<short> (the Discord /board vs: link) opens that pair
+{ const m = location.hash.match(/^#pr-(\d+)-(\d+)$/); if (m) { sel = pid2(m[1], m[2]); view = 'r'; } }
 addEventListener('resize', () => chart());
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
 setInterval(() => { qcBar(); dvBar(); }, 60e3);

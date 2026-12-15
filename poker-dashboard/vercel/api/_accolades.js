@@ -32,8 +32,8 @@ export const MILK_FROM = '2026-09-19';
 /** the newest set of poker accolades (see checkPoker): 'bars' = the earned overall bars, Nov 2026 */
 export const POKER_SET = 'upgrades';
 /** the newest set of casino accolades. A new name here makes the next check go through everyone once and hand out
- *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, 'rides' = the Back them titles, 'fades' = the fade titles, 'tables' = the Board's table titles, Dec 2026 */
-export const CASINO_SET = 'tables';
+ *  what they already qualify for quietly (like the very first run), so old play doesn't flood #casino. 'tips' = the /tip titles, 'rides' = the Back them titles, 'fades' = the fade titles, 'tables' = the Board's table titles, 'pairs' = pair trade titles, Dec 2026 */
+export const CASINO_SET = 'pairs';
 /** the first casino week with weekly totals (the house books started then) */
 export const FIRST_WEEK = Date.UTC(2026, 10, 16, 16);
 const WEEK = 7 * 864e5, DAY_KEEP = 400 * 86400;
@@ -100,6 +100,7 @@ export function earnedFrom(st) {
   // Tables on the Board (ac:n fields counted by api/_tables.js)
   add('indexfund', (n.ixfund || 0) >= 1); add('teamplayer', (n.ixteam || 0) >= NEED.teamplayer); add('housewins', (n.ixhouse || 0) >= NEED.housewins);
   add('diamondhands', (n.ixdiamond || 0) >= 1); add('paperhands', (n.ixpaper || 0) >= 1); add('rugpulled', (n.ixrug || 0) >= 1); add('bullrun', (n.ixbull || 0) >= 1);
+  add('arbitrage', (n.prwon || 0) >= 250); add('marketneutral', (n.prneutral || 0) >= 1);   // pair trades (api/_pairs.js)
   add('runitback', (n.rit2 || 0) >= 1); add('rabbitseason', (n.rabbit || 0) >= NEED.rabbit); add('afk', (n.afk || 0) >= NEED.afk); add('showboat', (n.showboat || 0) >= NEED.showboat);
   return out;
 }

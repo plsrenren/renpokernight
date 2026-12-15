@@ -45,6 +45,7 @@ import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
 import { sweepTables, closeTables } from './_tables.js';
+import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
@@ -85,7 +86,7 @@ export function endLine(r, profit, tip) {
   return fillLine(pickOne(profit > 0 ? RIDE_LINES.fadeWon : profit < 0 ? RIDE_LINES[r.d ? 'fadeLost' : 'backLost'] : RIDE_LINES.even), v) + (r.f && profit < 0 ? ' 🎟 Free ride, so it cost nothing.' : '');
 }
 const pairs = a => { const o = []; for (let k = 0; k < (a || []).length; k += 2) { try { o.push([a[k], JSON.parse(a[k + 1])]); } catch (e) {} } return o; };
-const freeKey = (now = Date.now()) => 'rd:free:' + new Date(paydayStart(now)).toISOString().slice(0, 10);
+export const freeKey = (now = Date.now()) => 'rd:free:' + new Date(paydayStart(now)).toISOString().slice(0, 10);
 const luckKey = (now = Date.now()) => 'rd:lk:' + new Date(lastReset(now)).toISOString().slice(0, 10);
 const DONE_KEEP = 30 * 86400;
 
@@ -134,6 +135,7 @@ async function finish(pid, rid, r, why, quiet = false) {
 /** kv() hook: a ridden player's hand just finished. raw = HGETALL rd:on:<pid>; info = { game, m (main net), b (main bet), t (throw), o (baccarat Tie: no fades), jp (jackpot won this hand) }. */
 async function onHand(pid, raw, info) {
   const now = Date.now(), riders = pairs(raw), cmds = [], ends = [], posts = [];
+  if ((raw || []).some((v, k) => !(k % 2) && v === MARK)) await checkPairs(pid).catch(e => console.error('pair hook', e));   // in a pair (_pairs.js)
   if (!riders.length) return;
   let due = Infinity;
   for (const [rid, r] of riders) {
@@ -171,7 +173,7 @@ async function onStreak(id, n) {
   if (n !== RIDE.heat) return;
   const [ok, name, riders] = await kv(['SET', 'rd:heat:' + id, '1', 'NX', 'EX', 3600], ['HGET', 'bj:name', id], ['HVALS', 'rd:on:' + id]);
   if (!ok) return;
-  const nm = name || 'Someone', k = (riders || []).filter(v => !String(v).includes('"d":1')).length;
+  const nm = name || 'Someone', k = (riders || []).filter(v => v !== 'pair' && !String(v).includes('"d":1')).length;
   await say(`🔥 **${nm}** has won **${n} hands in a row** at blackjack.${k ? ` ${k} riding.` : ''} Want in?`, { components: [{ type: 1, components: [backButton(id, nm)] }] });
 }
 kvHooks.onStreak = onStreak;
@@ -246,6 +248,7 @@ export async function sweepRides(now = Date.now()) {
     else qSeen = q;
   }
   if (tbl || +ses) await sweepTables(now).catch(e => console.error('table sweep', e));   // Tables (_tables.js): ~every 25 minutes
+  if (tbl) await sweepPairs(now).catch(e => console.error('pair sweep', e));             // Pairs (_pairs.js): same ~25 minutes
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);
@@ -278,6 +281,7 @@ export async function closeQuarter(old, q) {
   const who = id => `**${String(nm[id] || 'Someone').replace(/[*_~`|]/g, '')}**`;
   const lp = obj(lpRaw), w = obj(wRaw), f = obj(fRaw), b = obj(bRaw), lines = [];
   const tline = await closeTables(old).catch(e => { console.error('table close', e); return ''; });   // table rides settle at the old quarter's last price
+  ended += await closePairs(old).catch(e => { console.error('pair close', e); return 0; });   // pairs too (_pairs.js)
   if (lp.length) lines.push(`🏆 Stock of the quarter: ${who(lp[0][0])} ${px(lp[0][1])} (${chg(lp[0][1])})`);
   if (lp.length > 1) lines.push(`📉 Rough quarter: ${who(lp[lp.length - 1][0])} ${px(lp[lp.length - 1][1])} (${chg(lp[lp.length - 1][1])})`);
   if (w.length) lines.push(`🎯 Top backer: ${who(w[0][0])} +${money(w[0][1])}`);
