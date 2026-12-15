@@ -3,6 +3,8 @@
 //   - Top player stock = biggest % gain that day among players with DIV.minHands+ hands that day, and it has to be up.
 //   - Top table = biggest % gain of the 6 tables (_tables.js), also has to be up. No winner = nothing for that side.
 //   - Everyone BACKING the top stock at the reset gets DIV.pct (2%) of their ride amount (free rides too; faders nothing).
+//     Pair trades (Dec 15 2026, Renato) count too, but only a pair whose LONG leg is the top stock (same 2% of the pair amount, same 24h rule, free pairs too);
+//     shorting the top stock in a pair gets nothing.
 //     Table backers get NO chips (Dec 14 2026, Renato: low-margin table rides on every table farmed it), only the hidden luck below. A ride has to have been open
 //     DIV.late (24 hours, Dec 14 2026, Renato: was 1 hour) before the reset, i.e. the whole day, so nobody can jump on the leader late and leave after. The top stock's player gets DIV.player ($5).
 //   - Plus HIDDEN luck (Renato: never named anywhere): backers +1 per winner they back, the player +2, kept in hash lk:h (id -> points) and
@@ -67,8 +69,8 @@ export async function winners(start, end) {
 export async function payDividend(start, end) {
   const { p, t } = await winners(start, end);
   if (!p && !t) return { p, t };
-  const got = await kv(...(p ? [['HGETALL', 'rd:on:' + p.id]] : []), ...(t ? [['HGETALL', 'ix:on']] : []));
-  const pRaw = p ? got[0] : null, ixRaw = t ? got[p ? 1 : 0] : null;
+  const got = await kv(...(p ? [['HGETALL', 'rd:on:' + p.id], ['HGETALL', 'pr:on']] : []), ...(t ? [['HGETALL', 'ix:on']] : []));
+  const pRaw = p ? got[0] : null, prRaw = p ? got[1] : null, ixRaw = t ? got[p ? 2 : 0] : null;
   const cut = end - DIV.late, cmds = [], wire = [], lines = ['💰 **Daily dividend**'];
   const pay = (rid, amt, pn, a) => {
     cmds.push(['HINCRBYFLOAT', 'bj:bal', rid, amt], ['HINCRBY', 'lk:h', rid, DIV.luck],
@@ -78,8 +80,12 @@ export async function payDividend(start, end) {
   let total = 0;
   if (p) {
     const back = Object.entries(pairs(pRaw)).map(([rid, raw]) => [rid, json(raw)]).filter(([, r]) => r && !r.d && (+r.s || 0) <= cut);
+    // pairs long the top stock (pr:on, rider id -> { l long, s short, a, st start, q }), open the whole day
+    const prs = Object.entries(pairs(prRaw)).map(([rid, raw]) => [rid, json(raw)]).filter(([, r]) => r && r.l === p.id && r.q === quarterOf(start) && (+r.st || 0) <= cut);
     let sum = 0;
     for (const [rid, r] of back) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, p.n, r.a); }
+    for (const [rid, r] of prs) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, `${clean(r.ln)} / ${clean(r.sn)}`, r.a); }
+    back.push(...prs);
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, DIV.player], ['HINCRBY', 'lk:h', p.id, DIV.playerLuck]);
     p.backers = back.length; p.paid = r2(sum); total += sum + DIV.player;
     lines.push(`📈 Top stock: **${p.n}** ${pctTxt(p.c)} · ${back.length ? `${back.length === 1 ? '1 backer gets' : `${back.length} backers split`} **${money(p.paid)}**, ` : ''}${p.n} gets **${money(DIV.player)}**`);
