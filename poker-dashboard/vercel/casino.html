@@ -1499,8 +1499,8 @@ const huLeft = h => { const m = Math.max(0, Math.round((h.ends - Date.now()) / 6
 const huNames = l => l.length <= 1 ? l.map(esc).join('') : l.slice(0, -1).map(esc).join(', ') + ' and ' + esc(l[l.length - 1]);
 function huRound(h) {
   const c = h.count || 0;
-  return c >= h.round ? `🍺 <b class="gold">Round on the house!</b> Every finisher gets +${h.luck} luck on their next envelope.`
-    : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} and the house buys a round: +${h.luck} luck each.`;
+  return c >= h.round ? `🍺 <b class="gold">Round on the house!</b> Every finisher gets the prize again.`
+    : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} and the house buys a round: the prize again for everyone who finished.`;
 }
 function hustleCard() {
   const h = HU(); if (!h) return '';
@@ -1513,10 +1513,10 @@ function hustleCard() {
     <div class="hrow"><span>${you}</span><span>${h.fins.length ? `${h.fins.length} finished: ${huNames(h.fins.slice(0, 6))}${h.fins.length > 6 ? ' and more' : ''}` : 'Nobody has finished yet.'}</span>${done ? '' : `<a class="cbtn" href="#${h.route}">Play ${esc(h.name)}</a>`}</div>
     <div class="hrow"><span>${huRound(h)}</span></div></section>`;
 }
-// the line under the table on the day's game; a hand that moved it comes back as { hustle: { p, need, done, n, prize, round, luck } }
+// the line under the table on the day's game; a hand that moved it comes back as { hustle: { p, need, done, n, prize, round } }
 const hustleLine = () => { const h = HU(); if (!h || h.route !== route()) return '';
   const me = h.mine, n = T.huNote;
-  if (me && me.done) return `<div class="husl" style="--hc:${HU_C[h.game]}">💼 <b class="ok">Side hustle done${n && n.done ? `! +${money(n.prize)}` : ''}.</b> ${n && n.done ? 'Added to your chips. ' : ''}${(h.count || 0) >= h.round ? `🍺 +${h.luck} luck on your next envelope.` : huRound(h)}</div>`;
+  if (me && me.done) return `<div class="husl" style="--hc:${HU_C[h.game]}">💼 <b class="ok">Side hustle done${n && n.done ? `! +${money(n.prize * (n.n >= n.round ? 2 : 1))}` : ''}.</b> ${n && n.done ? 'Added to your chips. ' : ''}${(h.count || 0) >= h.round ? `🍺 Round on the house: double prize.` : huRound(h)}</div>`;
   return `<div class="husl" style="--hc:${HU_C[h.game]}">💼 <b>Side hustle:</b> ${esc(h.t)} · ${me ? `<b>${me.p} / ${h.need}</b>` : `0 / ${h.need}`} · pays ${money(h.prize)}</div>`; };
 function hustleTake(x) {
   const h = HU(); if (!h || !x) return;
