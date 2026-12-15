@@ -8,7 +8,8 @@
 //     RIDE.hands hands, when its chips run out, or when the rider presses Stop. What's left comes back.
 //   - The player gets RIDE.tip (5%) of a winning ride's profit, paid by the house ('ride tip' in the books).
 //   - One free $25 ride a week from the payday reset (Thursday 16:00 UTC): profit kept, a loss costs nothing. A free ride that
-//     never saw a hand gives the coupon back.
+//     never saw a hand gives the coupon back. LOCKED for RIDE.lock (7 days) once it has seen a hand (Renato, Dec 14 2026): no Stop,
+//     no take profit / stop loss, so nobody closes a free ride the moment it's up. It still ends when its $25 runs out or the player skips 7 days.
 //   - The house is the other side at the game's normal odds. Riders' results go to the house books as 'riding' (counts in the
 //     Players vs the House score) and to rb:wk / rb:vol (rakeback), never to hand counts, titles, punch cards or the jackpot.
 //   - Extras (Renato, Dec 11 2026): a jackpot hand counts as a RIDE.cap (4x) win for backers (4x loss for faders) and for the
@@ -48,7 +49,7 @@ import { sweepTables, closeTables } from './_tables.js';
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
   // The Board's ticket (Dec 2026): custom $5-$500, a share per hand, how long, take profit / stop loss. Quick picks = no end.
-  lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5,
+  lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5, lock: 7 * 86400e3,
   games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat']) };
 const r2 = n => Math.round(n * 100) / 100;
 const isSes = r => r.v ? !!r.ses : true;                  // older rides = this session only
@@ -189,6 +190,7 @@ export async function startRide(me, pid, amt, fade = false, opt = {}) {
   amt = free ? RIDE.free : +amt;
   if (!free && !(amt >= RIDE.lo && amt <= RIDE.hi)) return { err: `Pick ${money(RIDE.lo)} to ${money(RIDE.hi)}.` };
   amt = free ? amt : r2(amt);
+  if (free) opt = {};   // a free ride is a Quick ride: no end, no take profit / stop loss (it's locked, see RIDE.lock)
   const pct = RIDE.pers.includes(+opt.per) ? +opt.per : RIDE.part * 1, dur = RIDE.durs.includes(opt.dur) ? opt.dur : RIDE.durs.includes(+opt.dur) ? +opt.dur : 'gtc';
   const tp = Math.min(100000, Math.max(0, r2(+opt.tp || 0))), sl = Math.min(100000, Math.max(0, r2(+opt.sl || 0)));
   const [mine, already, name] = await kv(['SCARD', 'rd:my:' + me.id], ['HEXISTS', 'rd:on:' + pid, me.id], ['HGET', 'bj:name', pid]);
@@ -214,12 +216,17 @@ export async function startRide(me, pid, amt, fade = false, opt = {}) {
   return { ok: true, per: r.p, riders: n, free, fade, name, amt };
 }
 
+/** A free ride that has seen a hand can't be stopped until RIDE.lock after it started (0 = not locked). */
+export const lockedUntil = r => r.f && r.n > 0 ? (+r.s || 0) + RIDE.lock : 0;
+const untilText = ms => { const h = Math.ceil(ms / 3600e3); return h > 48 ? Math.ceil(h / 24) + ' days' : h > 1 ? h + ' hours' : 'under an hour'; };
 /** The rider stops a ride now. { done } or { err }. */
 export async function stopRide(me, pid) {
   pid = String(pid || '').replace(/\D/g, '');
   const [raw] = await kv(['HGET', 'rd:on:' + pid, me.id]);
   if (!raw) { await kv(['SREM', 'rd:my:' + me.id, pid]).catch(() => {}); return { err: "That ride already ended." }; }
-  return { done: await finish(pid, me.id, JSON.parse(raw), 'stop') };
+  const r = JSON.parse(raw), lk = lockedUntil(r);
+  if (lk > Date.now()) return { err: `🔒 Free rides are locked for 7 days. This one unlocks in ${untilText(lk - Date.now())}.`, lock: 1 };
+  return { done: await finish(pid, me.id, r, 'stop') };
 }
 
 /** The 5-minute scheduler: ends rides whose player stopped playing (RIDE.idle for session rides, RIDE.week for no-end ones), and runs the
@@ -288,7 +295,7 @@ export async function myRides(id) {
   const pids = my || [], raws = pids.length ? await kv(...pids.map(p => ['HGET', 'rd:on:' + p, id])) : [];
   const rides = [];
   pids.forEach((pid, k) => { if (!raws[k]) return; try { const r = JSON.parse(raws[k]); rides.push({ pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, l: r.l, p: r.p, n: r.n, f: r.f, jp: r.jp || 0, net: r2(r.l - r.a), t: r.t, s: r.s,
-    mx: maxOf(r), ses: isSes(r) ? 1 : 0, tp: r.tp || 0, sl: r.sl || 0, closes: (+r.t || 0) + limitOf(r) }); } catch (e) {} });
+    mx: maxOf(r), ses: isSes(r) ? 1 : 0, tp: r.tp || 0, sl: r.sl || 0, closes: (+r.t || 0) + limitOf(r), lk: lockedUntil(r) }); } catch (e) {} });
   const done = (doneRaw || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
   const held = r2(rides.filter(x => !x.f).reduce((t, x) => t + Math.max(0, +x.l || 0), 0));   // "in rides": counts toward the chip leaders
   return { rides, free: !+freeUsed, done, held, max: RIDE.max, amts: RIDE.amts, hands: RIDE.hands, fee: RIDE.fee, lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers };
@@ -311,17 +318,17 @@ export async function rideButton(me, customId) {
     return eph(`🎯 **Ride ${nm}?** A tenth of your pick goes on each of ${nm}'s hands until you press Stop (it closes by itself if ${nm} skips 7 days). More options on the Board: <https://www.thepoker.study/board>\n**Back** = same result as their main bet, ${nm} gets 5% of what you win.\n**Fade** = the opposite result, winning hands pay ${Math.round((1 - RIDE.fee) * 100)}%.`,
       [{ type: 1, components: [{ type: 2, style: 2, label: 'Back', custom_id: `rd:x:${pid}:b`, disabled: true }, ...amts('')] },
        { type: 1, components: [{ type: 2, style: 2, label: 'Fade', custom_id: `rd:x:${pid}:f`, disabled: true }, ...amts(':f')] },
-       ...(+freeUsed ? [] : [{ type: 1, components: [btn('🎟 Free $25 back', 'free', 3)] }])]);
+       ...(+freeUsed ? [] : [{ type: 1, components: [btn('🎟 Free $25 back (locked 7 days)', 'free', 3)] }])]);
   }
   if (act === 'go') {
     const fade = side === 'f', r = await startRide(me, pid, amt === 'free' ? 'free' : +amt, fade);
     if (r.err) return upd(r.err);
     return upd(fade ? `🔻 You're fading **${r.name}**: ${money(r.per)} against each of their hands, up to ${money(r.amt)}. \nIt runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`
-      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\nIt runs until you press Stop, or closes by itself if ${r.name} skips 7 days. Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid));
+      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\n${r.free ? `Free rides are locked for 7 days: it runs until the $25 is used up, or until the 7 days pass and you press Stop, or ${r.name} skips 7 days.` : `It runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`} Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid));
   }
   if (act === 'stop') {
     const r = await stopRide(me, pid);
-    if (r.err) return upd(r.err);
+    if (r.err) return r.lock ? eph(r.err) : upd(r.err);   // a locked free ride keeps its message + Stop button
     const d = r.done;
     return upd(`${d.d ? '🔻 Stopped fading' : '🎯 Stopped backing'} **${d.pn}** after ${d.n} hand${d.n === 1 ? '' : 's'}: ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}${d.f ? ' (on the house)' : ''}` : 'even'}. ${money(d.back)} back in your chips.${d.luck ? '\n🎲 +1 luck from riding: it goes on your next pay envelope.' : ''}`);
   }
