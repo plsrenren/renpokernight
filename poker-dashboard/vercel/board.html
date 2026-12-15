@@ -447,14 +447,14 @@ function chart() {
       geo.xs = xs;
       if (range === 'd') [0, ...bursts].forEach(i => { const x = xs[i]; if (i) out += `<line x1="${x - gw * .012}" x2="${x - gw * .012}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; out += `<text x="${x}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${i ? 'middle' : 'start'}" font-family="IBM Plex Mono">${tm(pts[i].t)}</text>`; });
       else for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; out += `<text x="${pl + gw * k / 4}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${k === 0 ? 'start' : k === 4 ? 'end' : 'middle'}" font-family="IBM Plex Mono">${lab(tt)}</text>`; }
-      pts.forEach((h, i) => { if (h.jp) out += `<text x="${xs[i]}" y="${y(h.px) - 8}" font-size="15" text-anchor="middle">💥</text>`; });
+      pts.forEach((h, i) => { if (h.jp) out += `<text x="${xs[i]}" y="${y(h.px) - 8}" font-size="15" text-anchor="middle">${h.jp === 2 ? '🐣' : '💥'}</text>`; });   // jp 1 = jackpot, 2 = early bird
       if (range === 'q' && Date.now() - qStart(D.q) < 8 * DAY) out += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${pt + 12}" fill="#f2c14e" font-size="10" font-family="IBM Plex Mono">NEW QUARTER</text>`;
     } else out += `<text x="${W / 2}" y="${H / 2}" fill="#a49fd0" text-anchor="middle" font-size="14">${range === 'd' ? 'No hands yet today. The price holds at the last close.' : 'No hands in this stretch yet.'}</text>`;
   }
   out += `<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" opacity="0"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out;
 }
-const word = h => h.close ? 'day close' : h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
+const word = h => h.close ? 'day close' : h.jp === 2 ? '🐣 grabbed the early bird (counts as a 1x win)' : h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
 function hover(e) {
   if (!geo) return; const svg = $('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) * (geo.W / r.width), tip = $('tip'); let html = '', cx = null;
   if (geo.kind === 'candle') {
