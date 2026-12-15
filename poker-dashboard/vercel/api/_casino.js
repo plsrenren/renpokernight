@@ -31,6 +31,7 @@ import { meWeb } from './_me.js';
 import { nextAccolade } from './_accolades.js';
 import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
+import { hustleReads, hustleView, hustleSink } from './_hustle.js';
 import { rouletteWeb } from './_roulette.js';
 import { startRide, stopRide, myRides } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
@@ -137,12 +138,12 @@ async function fixNames(names, sn) {
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands (+ your Back them rides alongside, see _ride.js)
   const ridesP = me ? myRides(me.id).catch(e => { console.error('rides', e); return null; }) : null;
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw, frN] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, huRaw, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw, frN] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id]] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...hustleReads(me ? me.id : null), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id]] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh, held);   // chip leaders count chips in open rides (see _ride.js)
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -153,7 +154,8 @@ async function state(me, sheet) {
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
     body.featured = featuredView(gwNet, gwN, gwPk, id => sn[id] || nm[id] || 'Someone', me ? me.id : null);
-    if (me) body.featured.punch = punchView(pcN, pcRaw, me.id); } // your punch card (see PUNCH in _featured.js)
+    if (me) body.featured.punch = punchView(pcN, pcRaw, me.id); // your punch card (see PUNCH in _featured.js)
+    body.hustle = hustleView(huRaw, { ...nm, ...sn }, me ? me.id : null); } // today's Side Hustle (_hustle.js)
   // the quarter lottery panel (needs the sheet; left out if it can't be read)
   try { if (sh && sh.csv) { const v = await lotteryView(sh.csv, null, sh.ids || {}); v.holders = v.holders.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); if (v.lastBoard) v.lastBoard = v.lastBoard.map(x => ({ ...x, id: (sh.ids || {})[x.name] || null })); body.lottery = v; } } catch (e) { console.error('lottery view', e); }
   if (!me) return body;
@@ -202,16 +204,19 @@ const jpLast = () => {
 async function gameAct(req, me) {
   let a = ''; try { a = (await req.clone().json()).a; } catch (e) {}
   if (!GAME_ACTS.has(a)) return act(req, me);
-  const wins = [], punches = [], jpRead = jpLast();
-  const res = await punchSink.run(punches, () => jpSink.run(wins, () => act(req, me)));
+  const wins = [], punches = [], hus = [], jpRead = jpLast();
+  const res = await hustleSink.run(hus, () => punchSink.run(punches, () => jpSink.run(wins, () => act(req, me))));
   const h = ((await jpRead) || [])[0], mine = wins.find(w => w.id === me.id);
   if (res.status !== 200) return res;
   let body; try { body = await res.clone().json(); } catch (e) { return res; }
   // punch card (see PUNCH in _featured.js): a hole this hand punched comes back as { punch: [{ n, prize }] }; the chips are already paid
   const myPunch = punches.filter(p => p.id === me.id).map(p => ({ n: p.n, prize: p.prize }));
+  // Side Hustle (_hustle.js): this hand moved today's mission -> { hustle: { p, need, done, n, prize, round, luck } } for the line under the table
+  const myHu = hus.filter(x => x.id === me.id).pop();
+  if (myHu) { body.hustle = { p: myHu.p, need: myHu.need, done: myHu.done, n: myHu.n || 0, prize: myHu.prize, round: myHu.round, luck: myHu.luck || 0 }; if (myHu.done && !myPunch.length && !mine) { const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } }
   if (myPunch.length && !mine) { body.punch = myPunch; const [bal] = await kv(['HGET', 'bj:bal', me.id]); body.bal = Math.floor(+bal * 100) / 100; } // rare: 7 a week at most
   else if (myPunch.length) body.punch = myPunch;
-  if (!h && !wins.length) return myPunch.length ? out(body) : res;
+  if (!h && !wins.length) return myPunch.length || myHu ? out(body) : res;
   const w = wins[wins.length - 1];
   body.jp = w ? { wins: (h ? +h[0] || 0 : 0) + 1, last: { id: w.id, name: w.name, win: w.win, at: Date.now(), game: w.game } }
     : { wins: +h[0] || 0, last: h[1] ? { id: h[1], name: h[2], win: +h[3], at: +h[4], game: h[5] } : null };

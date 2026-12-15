@@ -21,6 +21,7 @@
 import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, MAX_SIDE, madSides, betRows as bjRows, styleStats } from './_blackjack.js';
 import { coup, payout as bacPayout } from './_baccarat.js';
 import { featuredGame } from './_featured.js';
+import { hustleEvBj, hustleEvUth, hustleEvBac } from './_hustle.js';
 import { settle as uthSettle, best, CAT, MAX_ANTE, MAX_TRIPS, betRows as uthRows } from './_uth.js';
 
 export const SEATS = 5;
@@ -257,7 +258,7 @@ function finish(T, now) {
     for (const s of inRound(T)) {
       const back = bacPayout(s.g.pick, s.g.bet, c.winner), net = r2(back - s.g.bet), lbl = `${PICKS[s.g.pick]} $${s.g.bet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; // cents on every amount
       s.res = { net, pick: s.g.pick, money: { main: net, rows: [[lbl, net]], sides: 0, net } };
-      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: { ride: { m: net, b: s.g.bet, o: s.g.pick === 'tie' ? 1 : 0 } } });
+      pay(T, s, back, { game: FEED.bac, net, wager: s.g.bet, stats: { ride: { m: net, b: s.g.bet, o: s.g.pick === 'tie' ? 1 : 0 }, hu: hustleEvBac(s.g.pick, c.winner, net) } });
     }
     drawn = c.p.length + c.b.length;
   } else if (T.game === 'uth') {
@@ -267,7 +268,7 @@ function finish(T, now) {
       const g = s.g; Object.assign(g, { dealer: T.dealer, board: T.board }); uthSettle(g);
       const refund = g.folded ? g.held : 0; g.held = 0;
       s.res = { net: r2(g.net), hand: g.myHand, res: g.res, money: uthRows(g) }; // money: main bet apart from Trips (the result word goes by the main bet)
-      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: uthRows(g).main, b: g.ante * 2 } } });
+      pay(T, s, g.payout + refund, { game: FEED.uth, net: g.net, wager: g.ante * 2 + g.trips + g.play, stats: { royal: g.royal, sside: g.trips ? 1 : 0, ride: { m: uthRows(g).main, b: g.ante * 2 }, hu: hustleEvUth(g, uthRows(g).main) } });
     }
   } else {
     const soft17 = T.game === 'fb' || T.game === 'mad', hits = () => { const t = total(T.dealer); return t.t < 17 || (soft17 && t.t === 17 && t.soft); };
@@ -281,7 +282,7 @@ function finish(T, now) {
       s.res = { net: r2(g.net), hands: g.hands.map(h => h.res), d22: !!g.d22, sideWin: g.sideWin || 0, money: bjRows(g) };
       // Madness: War + Match pay on top (g.sidePay, already in g.net); Absolute Madlad = won a hand doubled 3+ times
       const madlad = g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {};
-      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad, ride: { m: bjRows(g).main, b: g.bet, t: g.thr ? 1 : 0 } } });
+      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad, ride: { m: bjRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, hu: hustleEvBj(g, bjRows(g).main) } });
     }
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide
