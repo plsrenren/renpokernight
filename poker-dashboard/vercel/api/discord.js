@@ -57,7 +57,7 @@ import { INFO_COMMAND, postInfo } from './_info.js';
 import { LIVE_COMMAND, liveCommand } from './_live.js';
 import { rideButton } from './_ride.js';
 import { tableButton } from './_tables.js';
-import { BOARD_COMMAND, boardCommand, pairButton } from './_board.js';   // also sets kvHooks.onRide / onStreak (Back them rides + heater posts)
+import { BOARD_COMMAND, boardCommand, pairButton } from './_board.js';   // also sets kvHooks.onRide (Back them rides)
 import { SHEET_URL, MEMBERS_URL, gameRecords, findPlayer, latestQuarter, memberIds, toNights, hallOfFame, usd, wrapDefault, quartersWithGames } from '../recap-core.js';
 
 const SITE = 'https://www.thepoker.study';

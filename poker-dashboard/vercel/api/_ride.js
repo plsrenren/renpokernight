@@ -21,14 +21,12 @@
 //     game. A Tie bet at baccarat isn't faded (8:1 the other way would favor the fader). Starting a back or a fade is announced in #casino
 //     (no pings, Renato Dec 11 2026), and every finished ride posts with its amount, won or lost (RIDE_LINES). A fade gives the player no tip or luck, loses
 //     4x on a jackpot hand, and isn't counted in "N riding". No free fades. No DMs (Renato).
-//   - 🔥 heater post in #casino with a Back button when someone wins 5 blackjack / Free Bet hands in a row (bjrun from the
-//     accolade STREAK script, no extra commands), at most once an hour per player.
 // Redis:
 //   rd:on:<player>   hash rider id -> ride JSON { a amt, l chips left, p slice, n hands, f free, fw free week, s start, t last hand,
 //                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game, d 1 = fade }
 //   rd:my:<rider>    set of players they ride (max RIDE.max)       rd:act   zset player -> last hand (the idle sweep)
 //   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby)
-//   rd:bk:<day>      set 'rider:player' backed today (Snake)       rd:lk:<day>      hash id -> luck from rides today              rd:heat:<player> heater post sent (1 hour)
+//   rd:bk:<day>      set 'rider:player' backed today (Snake)       rd:lk:<day>      hash id -> luck from rides today
 // The Board (Dec 2026, /board, see STOCK in _blackjack.js): rides started there can pick any $5-$500, 5/10/20/50% a hand, and how long
 // (r.v = 2: mx max hands, 0 = none; ses 1 = this session only (ends after RIDE.idle), else no end: closes by itself once the player skips
 // RIDE.week (7 days); tp / sl = take profit / stop loss on the ride's net). Quick picks (Discord, lobby, /live, the Board's Quick tab) = no end.
@@ -41,7 +39,7 @@
 // while someone is riding that player.
 import { maybeHustlePost } from './_hustle.js';
 import { randomInt } from 'node:crypto';
-import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, backButton, quarterOf, STOCK } from './_blackjack.js';
+import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, quarterOf, STOCK } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
@@ -50,7 +48,7 @@ import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
-  fee: 0.05, luck: 15, luckDay: 3, luckHands: 5, heat: 5,
+  fee: 0.05, luck: 15, luckDay: 3, luckHands: 5,
   // The Board's ticket (Dec 2026): custom $5-$500, a share per hand, how long, take profit / stop loss. Quick picks = no end.
   lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5, lock: 7 * 86400e3,
   games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']),
@@ -179,17 +177,6 @@ async function onHand(pid, raw, info) {
   if (posts.length) say(`💥 **${riders[0][1].pn}** hit the jackpot: a ${RIDE.cap}x win for everyone backing them. ${posts.join(', ')}`);
 }
 kvHooks.onRide = onHand;
-
-/** 🔥 heater: the accolade STREAK script just counted a blackjack / Free Bet win run of n for id. */
-async function onStreak(id, n) {
-  if (n !== RIDE.heat) return;
-  const [ok, name, riders] = await kv(['SET', 'rd:heat:' + id, '1', 'NX', 'EX', 3600], ['HGET', 'bj:name', id], ['HVALS', 'rd:on:' + id]);
-  if (!ok) return;
-  const nm = name || 'Someone', k = (riders || []).filter(v => v !== 'pair' && !String(v).includes('"d":1')).length;
-  await say(`🔥 **${nm}** has won **${n} hands in a row** at blackjack.${k ? ` ${k} riding.` : ''} Want in?`, { components: [{ type: 1, components: [backButton(id, nm)] }] });
-}
-kvHooks.onStreak = onStreak;
-
 
 /** Starts a ride: me = { id, name }, pid = the player, amt = $5-$500 or 'free', fade = bet against them.
  *  opt (the Board's Advanced ticket) = { per: 5|10|20|50 (% a hand), dur: 'gtc' (no end) | 's' (this session) | 10|20|40 hands, tp, sl };

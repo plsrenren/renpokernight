@@ -169,7 +169,7 @@ export const jpSink = new AsyncLocalStorage();
 export const jpFresh = { until: 0 };
 const FRESH = { every: 10, max: 3, minBet: 5 };   // keep in step with JP.fresh / JP.minBet in _jackpot.js
 const freshCmd = (me, game, wager) => me && me.id && HOUSE_GAMES.has(game) && (+wager || 0) >= FRESH.minBet && Date.now() < jpFresh.until ? [['HINCRBY', 'jp:fr', me.id, 1]] : [];
-export const kvHooks = { onJackpot: null, onRide: null, onStreak: null, onIndex: null, onPunch: null, onHustle: null };
+export const kvHooks = { onJackpot: null, onRide: null, onIndex: null, onPunch: null, onHustle: null };
 // Back them rides (Dec 2026, see _ride.js): feedCmds adds HGETALL rd:on:<player> to every ridden-game hand, with the hand's main-bet
 // result kept here (rideInfo, keyed by that command); kv() hands a non-empty answer to kvHooks.onRide (set by _ride.js) before it
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
@@ -237,7 +237,7 @@ export async function kv(...cmds) {
     try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.early + '|' + game + '|eb',
       JSON.stringify({ t: Date.now(), s: `🐣 **${nm}** grabbed the early bird. Counts as a ${STOCK.early}x win: stock up ${(STOCK.step * STOCK.early * 100).toFixed(1)}%.` })]); } catch (e) { console.error('early bird stock', e); }
   }
-  // Back them: a ridden player's hand (see rideInfo above); a 5-win blackjack run (the STREAK script's answer) = the heater post
+  // Back them: a ridden player's hand (see rideInfo above)
   for (let i = 0; i < cmds.length; i++) {
     const c = cmds[i], info = c && rideInfo.get(c), res = out[i] && out[i].result;
     if (info) {
@@ -249,8 +249,6 @@ export async function kv(...cmds) {
       }
     } else if (c && c[0] === 'EVAL' && c[1] === INDEX_LUA && +res > 0 && kvHooks.onIndex) {   // Tables: a table ride may need closing (take profit, stop loss, $0, hands done)
       try { await kvHooks.onIndex([...(+res & 1 ? ['all'] : []), ...(+res & 2 ? [c[7]] : [])]); } catch (e) { console.error('table hook', e); }
-    } else if (c && c[0] === 'EVAL' && c[1] === STREAK && c[4] === 'bjrun' && +res === 5 && kvHooks.onStreak) {
-      try { await kvHooks.onStreak(String(c[3]).slice(5), 5); } catch (e) { console.error('heater hook', e); }
     }
   }
   // Game of the Week count EVAL (featuredCmds): KEYS [3] gw:<week> .. [10], ARGV from [11]: id, net, keep, wager, prize (.. [23] big, [24] bigHole). Returns the punch number or 0.
