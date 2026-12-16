@@ -178,11 +178,11 @@ const CAT = [
   { k: 'jp', n: 'Jackpot', c: '#ff9f5a' }, { k: 'perk', n: 'Perks', c: '#6fd6e8' }, { k: 'gift', n: 'Staff gifts', c: '#f2c14e' },
   { k: 'beg', n: '/beg', c: '#c08bff' }, { k: 'seat', n: 'Poker free seats', c: '#9fe870' }, { k: 'packs', n: 'Packs', c: '#b9a6ff' }, { k: 'other', n: 'Other', c: '#6a6499' }
 ];
-const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red'], PERK = ['punch card', 'side hustle', 'team bonus'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
+const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red', 'house fund'], PERK = ['punch card', 'side hustle', 'team bonus'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
 let GAMES = [];
 const catOf = f => GAMES.includes(f) ? 'tables' : BOARD.includes(f) ? 'board' : f === 'rakeback' ? 'rake' : f === 'jackpot paid' ? 'jp' : PERK.includes(f) ? 'perk'
   : f === 'staff gift' ? 'gift' : f === 'beg' || f === 'beg flip' ? 'beg' : f === 'free seat' ? 'seat' : SKIP.includes(f) ? null : 'other';
-const LINE = { riding: 'Board rides', 'ride tip': 'Ride tips', dividend: 'Dividends', 'blue vs red': 'Blue vs Red', 'jackpot paid': 'Jackpot paid', 'punch card': 'Punch cards',
+const LINE = { riding: 'Board rides', 'ride tip': 'Ride tips', dividend: 'Dividends', 'blue vs red': 'Blue vs Red', 'house fund': 'House Fund members', 'jackpot paid': 'Jackpot paid', 'punch card': 'Punch cards',
   'side hustle': 'Side Hustle', 'team bonus': 'Team pot', 'team $25': 'Team $25', 'staff gift': 'Staff gifts', 'free seat': 'Poker free seats', beg: '/beg', 'beg flip': '/beg flips', packs: 'Packs (net of refunds)', rakeback: 'Rakeback' };
 
 /** One period = { hs, mf } summed. Returns the three sources + house by category + by line. */
@@ -323,7 +323,7 @@ function casino(V) {
 
 let BD = null;
 function board(V) {
-  const L = V.lines, res = -r2((L.riding || 0)), cost = r2((L['ride tip'] || 0) + (L.dividend || 0) + (L['blue vs red'] || 0));
+  const L = V.lines, res = -r2((L.riding || 0)), cost = r2((L['ride tip'] || 0) + (L.dividend || 0) + (L['blue vs red'] || 0) + (L['house fund'] || 0));   // + what House Fund members took (or - what they put back)
   const open = [];
   if (BD) {
     (BD.players || []).forEach(p => ['b', 'f'].forEach(s => (p[s] || []).forEach(r => open.push([`${r.n} on ${p.n}`, s === 'b' ? 'back' : 'fade', r.a, r.net, r.fr]))));
@@ -332,7 +332,7 @@ function board(V) {
     ((BD.pairs && BD.pairs.on) || []).forEach(r => open.push([`${r.n}: ${r.ln} over ${r.sn}`, 'pair ' + r.lev + 'x', r.a, r.net, r.f]));
   }
   const atRisk = r2(open.filter(o => !o[4]).reduce((t, o) => t + o[2], 0)), up = r2(open.reduce((t, o) => t + Math.max(0, o[3]), 0));
-  $('bmini').innerHTML = [['House result', money(res, 1), V.label], ['Tips + dividends + team', money(cost), V.label], ['Open trades', open.length, money(atRisk) + ' in'], ['Riders up now', money(up), 'if they all closed']]
+  $('bmini').innerHTML = [['House result', money(res, 1), V.label], ['Tips, dividends, team + fund', money(cost), V.label], ['Open trades', open.length, money(atRisk) + ' in'], ['Riders up now', money(up), 'if they all closed']]
     .map(m => `<div><div class="k">${m[0]}</div><div class="v">${m[1]}</div><div class="note" style="margin:0">${esc(m[2])}</div></div>`).join('');
   open.sort((a, b) => b[2] - a[2]);
   $('book').querySelector('tbody').innerHTML = open.length ? open.map(o => `<tr><td>${esc(o[0])}</td><td style="font-family:inherit">${esc(o[1])}${o[4] ? ', free' : ''}</td><td>${money(o[2])}</td><td class="${o[3] > 0 ? 'pos' : o[3] < 0 ? 'neg' : ''}">${money(o[3], 1)}</td></tr>`).join('') : `<tr><td colspan="4" class="empty">${BD ? 'No open trades.' : 'Loading the Board…'}</td></tr>`;

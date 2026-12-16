@@ -767,7 +767,7 @@ function heldBal(me) {
   const rides = ((S.rides && S.rides.rides) || []).filter(r => !r.f && +r.l > 0);
   const rest = Math.round((held - rides.reduce((t, r) => t + (+r.l || 0), 0)) * 100) / 100;
   const rows = rides.map(r => `<div><span>${r.d ? 'Fade' : 'Back'} ${esc(r.pn)}</span><b>${money(r.l)}</b></div>`).join('')
-    + (rest >= 0.01 ? `<div><span>Table rides, pairs + team</span><b>${money(rest)}</b></div>` : '');
+    + (rest >= 0.01 ? `<div><span>Tables, pairs, team + House Fund</span><b>${money(rest)}</b></div>` : '');
   return `<div class="v">${money(tot)}</div><details class="cheld"${heldOpen ? ' open' : ''}><summary aria-label="Chips to play and chips in trades"><i class="tb" style="--p:${p}%"></i>
     <span class="lg"><span><i class="p"></i><b>${money(bal)}</b> to play</span><span><i class="t"></i><b>${money(held)}</b> in trades <em>▾</em></span></span></summary>
     <div class="tl">${rows}<a href="/board">Open trades on the Board →</a></div></details>`;
@@ -939,7 +939,7 @@ function backBtn(f) {
 }
 function ridesCard() {
   const R = S.rides; if (!S.me || !R) return '';
-  const why = { idle: 'session ended', idle7: 'they skipped 7 days', free7: 'free ride done (7 days)', hands: 'hands done', out: 'chips ran out', stop: 'you stopped', tp: 'take profit hit', sl: 'stop loss hit', q: 'quarter close', bust: 'rugged' };
+  const why = { idle: 'session ended', idle7: 'they skipped 7 days', free7: 'free ride done (7 days)', hands: 'hands done', out: 'chips ran out', stop: 'you stopped', tp: 'take profit hit', sl: 'stop loss hit', q: 'quarter close', bust: 'rugged', liq: 'liquidated' };
   const last = R.done && R.done[0] && Date.now() - R.done[0].at < 60 * 60e3 && !pref('rdSeen:' + R.done[0].at, false) ? R.done[0] : null;
   const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.d ? '🔻 fading · ' : r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}${r.mx ? '/' + r.mx : ''} hand${r.n === 1 && !r.mx ? '' : 's'} ${r.mx ? '' : ` · ${r.ses ? 'this session' : 'until you stop'}`}</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
     <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span>${r.lk > Date.now() ? `<span class="rstop" title="Free rides run 7 days, then pay out">🔒 ${Math.ceil((r.lk - Date.now()) / 864e5)}d</span>` : `<button class="rstop" data-rstop="${esc(r.pid)}">STOP</button>`}</div></div>`).join('');
@@ -1229,7 +1229,7 @@ function lobby() {
   const bfLeft = x => x.k === 'rsvp' ? 'until game night' : (n => n <= 1 ? 'last day' : n + ' days left')(Math.ceil((x.until - Date.now()) / 864e5));
   const sg = n => (n > 0 ? '+' : '') + n, od = d.odds;
   const oddsBar = od ? `<div class="lkodds" aria-label="Envelope odds">${[['thin', 'Thin'], ['pay', 'Pay'], ['bonus', 'Bonus'], ['fat', 'Fat'], ['gold', 'Golden']].filter(([k]) => od[k] > 0).map(([k, n]) => `<span class="o-${k}" style="flex:${od[k]}" title="${n} ${Math.round(od[k] * 10) / 10}%"><i>${od[k] >= 15 ? n + ' ' : ''}${Math.round(od[k] * 10) / 10}%</i></span>`).join('')}</div>` : '';
-  const bfChips = bf || one ? `<details class="cbfx"><summary><span class="ic">🎲</span><b>Luck ${sg(lk)}</b>${bf ? `${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}` : ''}<i>▾</i></summary><div class="cbf">${(bf ? bf.list : []).map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('')}${one ? `<span class="bf-chip" title="From /beg or tipping, used up by your next envelope">${one > 0 ? '🍀 GOOD LUCK' : '🐈‍⬛ BAD LUCK'} <small>${sg(one)}</small></span>` : ''}</div>${oddsBar}<p class="lkn">${lk > 0 ? 'Better odds of a Bonus, Fat or Golden envelope.' : lk < 0 ? 'More Thin envelopes until your luck turns.' : 'Normal envelope odds.'}</p></details>` : '';
+  const bfChips = bf || one ? `<details class="cbfx"><summary><span class="ic">🎲</span><b>Luck ${sg(lk)}</b>${bf ? `${bf.list.length} buff${bf.list.length === 1 ? '' : 's'}` : ''}<i>▾</i></summary><div class="cbf">${(bf ? bf.list : []).map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)} · ${bfLeft(x)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>${sg(x.luck)}</small></span>`).join('')}${one ? `<span class="bf-chip" title="From /beg or tipping, used up by your next envelope">${one > 0 ? '🍀 GOOD LUCK' : '🐈‍⬛ BAD LUCK'} <small>${sg(one)}</small></span>` : ''}</div>${oddsBar}<p class="lkn">${lk > 0 ? 'Better odds of a Bonus, Fat or Golden envelope.' : lk < 0 ? 'More Thin envelopes until your luck turns.' : 'Normal envelope odds.'}</p></details>` : '';
   // the pay envelope is a surprise: no amount until it's opened, only payday / buffs / back pay that will multiply or add to it
   // stacking (Nov 30 2026): skipped days wait, up to bankMax on top of today; the envelope stack shows one envelope per day of pay waiting (today + banked)
   const bank = !d.wait && d.bank ? d.bank : 0, max = (d.bankMax || 2) + 1;
@@ -1239,8 +1239,9 @@ function lobby() {
     : `<div class="cday"><span class="t"><b>Day job</b>next ${d.payday ? 'payday ' : ''}envelope · 16:00 UTC</span><span class="cd">${Math.floor(Math.ceil(d.wait / 60e3) / 60)}h ${Math.ceil(d.wait / 60e3) % 60}m</span></div>`) + (d.wait ? '' : bfChips);
   const mineL = L && L.holders.find(x => x.name === me.name && x.in !== false), lotTot = L ? L.total || 0 : 0;
   // rakeback hover (Dec 2026, Renato's ask): what you've bet this week + the 0.25% part + the 10%-of-a-down-week part, adding up to the total (your own numbers, only you see them)
-  const vol = +me.vol || 0, rk = +me.rake || 0, rkVol = Math.min(rk, Math.round(vol * 0.25) / 100), rkDown = Math.max(0, Math.round((rk - rkVol) * 100) / 100);   // the two parts add up to the total (only you see yours)
-  const rkTip = `<span class="rktip" role="tooltip"><span><i>Bet this week</i><b>${money(vol)}</b></span><span><i>0.25% of your bets</i><b>${money(rkVol)}</b></span><span><i>10% of a down week</i><b>${money(rkDown)}</b></span><span class="rktot"><i>Rakeback so far</i><b>${money(rk)}</b></span><small>Paid Wednesday.</small></span>`;
+  // House Fund (Dec 16 2026): from the week of Dec 21 a slice (me.rkf) goes to the House Fund, shown as its own row so the parts still add up
+  const vol = +me.vol || 0, rk = +me.rake || 0, rkf = +me.rkf || 0, rkG = Math.round((rk + rkf) * 100) / 100, rkVol = Math.min(rkG, Math.round(vol * 0.25) / 100), rkDown = Math.max(0, Math.round((rkG - rkVol) * 100) / 100);   // the parts add up to the total (only you see yours)
+  const rkTip = `<span class="rktip" role="tooltip"><span><i>Bet this week</i><b>${money(vol)}</b></span><span><i>0.25% of your bets</i><b>${money(rkVol)}</b></span><span><i>10% of a down week</i><b>${money(rkDown)}</b></span>${rkf > 0 ? `<span><i>🏦 To the House Fund</i><b>-${money(rkf)}</b></span>` : ''}<span class="rktot"><i>Rakeback so far</i><b>${money(rk)}</b></span><small>Paid Wednesday.</small></span>`;
   const rows = [`<div class="rk" tabindex="0"><span>Rakeback so far <em class="rki" aria-hidden="true">i</em></span><b>${money(me.rake || 0)}</b>${rkTip}</div>`];
   if (L) rows.push(`<button class="go" data-lot><span>${esc(L.quarter)} lottery tickets</span><b>${mineL ? `${mineL.t} (${(100 * mineL.t / (lotTot || 1)).toFixed(1)}%)` : '0'}</b></button>`);
   rows.push(`<a class="go" href="/collection"><span>Cosmetics</span><b>${COS ? `${COS.own}/${COS.all}` : 'See yours'}</b></a>`);

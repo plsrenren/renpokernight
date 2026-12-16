@@ -35,10 +35,11 @@ export const BUFFS = {
   head: { name: 'Headliner', icon: '⭐', luck: 4 },              // last week's Game of the Week winner, for the whole next week (bf:head)
   bvr: { name: 'Team won', icon: '🏆', luck: 2 },               // Blue vs Red (_bluered.js): last week's winning team, shown as "Team Blue won" (bf:bvr)
   mvp: { name: 'Team MVP', icon: '🏅', luck: 3 },               // the best mover on that team, on top (Renato, Dec 15 2026: +3 luck on MVP)
+  fund: { name: 'House Fund', icon: '🏦', luck: -1 },          // NEGATIVE: members of the House Fund (_fund.js), -1 per $250 in, max -3 (bf:hf, written at the Monday close)
 };
 export const FULL = 8;   // players at one night for Full House
 export const AURA = 4;   // buffs running at once on a claim for the Aura Farmer title (Nov 27 2026)
-const ORDER = ['head', 'mvp', 'bvr', 'rsvp', 'show', 'reg', 'back', 'plus', 'full', 'team', 'jp'];
+const ORDER = ['head', 'mvp', 'bvr', 'rsvp', 'show', 'reg', 'back', 'plus', 'full', 'team', 'jp', 'fund'];
 const DAY = 864e5;
 /** When a buff from the night dated `key` ('YYYY-MM-DD') runs out: the daily reset days+1 after it (7 days unless the buff says otherwise). */
 export const buffEnd = (key, k) => { const [y, m, d] = String(key).split('-').map(Number); return Date.UTC(y, m - 1, d + ((BUFFS[k] && BUFFS[k].days) || 7) + 1, 16); };
@@ -75,18 +76,19 @@ export function buffsFrom(rows, ids = {}, now = Date.now()) {
 /** Redis commands that replace the stored poker buffs with `all` (from buffsFrom). */
 export const saveBuffCmds = all => [['DEL', 'bf'], ...(Object.keys(all).length ? [['HSET', 'bf', ...Object.entries(all).flatMap(([id, b]) => [id, JSON.stringify(b)])]] : [])];
 /** The two reads a claim or a page needs for one player (put them in the same pipeline as everything else). */
-export const buffReads = id => [['HGET', 'bf', id || '-'], ['MGET', 'bf:rsvp', 'bf:team', 'bf:jp', 'bf:head', 'bf:bvr']];   // 2nd answer = [rsvp, team, jackpot, headliner, blue vs red]
+export const buffReads = id => [['HGET', 'bf', id || '-'], ['MGET', 'bf:rsvp', 'bf:team', 'bf:jp', 'bf:head', 'bf:bvr', 'bf:hf']];   // 2nd answer = [rsvp, team, jackpot, headliner, blue vs red, house fund]
 
 /** Buffs running for one player at time `at`, from the two reads above: [{ k, name, icon, luck, until, why }], plus .luck = the total. */
 export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
-  let b = {}, rs = null, tm = null, jp = null, hd = null, bv = null;
-  const [rsRaw, tmRaw, jpRaw, hdRaw, bvRaw] = Array.isArray(rsvpRaw) ? rsvpRaw : [rsvpRaw, null, null, null, null];
+  let b = {}, rs = null, tm = null, jp = null, hd = null, bv = null, hf = null;
+  const [rsRaw, tmRaw, jpRaw, hdRaw, bvRaw, hfRaw] = Array.isArray(rsvpRaw) ? rsvpRaw : [rsvpRaw, null, null, null, null, null];
   try { b = raw ? JSON.parse(raw) : {}; } catch (e) {}
   try { rs = rsRaw ? JSON.parse(rsRaw) : null; } catch (e) {}
   try { tm = tmRaw ? JSON.parse(tmRaw) : null; } catch (e) {}
   try { jp = jpRaw ? JSON.parse(jpRaw) : null; } catch (e) {}
   try { hd = hdRaw ? JSON.parse(hdRaw) : null; } catch (e) {}
   try { bv = bvRaw ? JSON.parse(bvRaw) : null; } catch (e) {}
+  try { hf = hfRaw ? JSON.parse(hfRaw) : null; } catch (e) {}
   const list = [];
   const add = (k, until, why, extra) => { if (until > at) list.push({ k, ...BUFFS[k], until, why, ...extra }); };
   if (b.show) add('show', buffEnd(b.show, 'show'), `Played ${nice(b.show)}`);
@@ -103,6 +105,8 @@ export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
     add('bvr', +bv.until, `Team ${tn} won last week's Blue vs Red`, { name: `Team ${tn} won`, icon: bv.team === 'R' ? '🔴' : '🔵' });
     if (bv.mvp === id) add('mvp', +bv.until, `Best mover on Team ${tn} last week`);
   }
+  // House Fund members play with less luck (-1 per $250 in, down to -3), until the next Monday close
+  if (hf && id && hf.ids && +hf.ids[id] < 0 && +hf.until) add('fund', +hf.until, "You're in the House Fund", { luck: +hf.ids[id] });
   // RSVP turns into Showed Up: once you have a Showed Up from a night since the invite went out, the RSVP one stops
   const showSince = b.show && Date.UTC(...b.show.split('-').map((v, k) => k === 1 ? v - 1 : +v)) >= (rs ? rs.at : 0) - DAY;
   if (rs && id && (rs.ids || []).includes(id) && !showSince) add('rsvp', rs.end, "RSVP'd to the next game");

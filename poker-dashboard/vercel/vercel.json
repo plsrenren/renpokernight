@@ -56,6 +56,10 @@
       "destination": "/api/discord?web=money"
     },
     {
+      "source": "/api/fund",
+      "destination": "/api/discord?web=fund"
+    },
+    {
       "source": "/api/recap",
       "destination": "/api/img?fn=recap"
     },

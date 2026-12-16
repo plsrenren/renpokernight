@@ -39,7 +39,7 @@
 // while someone is riding that player.
 import { maybeHustlePost } from './_hustle.js';
 import { randomInt } from 'node:crypto';
-import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, quarterOf, STOCK } from './_blackjack.js';
+import { kv, kvHooks, money, takeChips, weekKey, weekStart, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, quarterOf, STOCK } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
@@ -48,6 +48,7 @@ import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
+import { fundCmds, fundWeek } from './_fund.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5,
@@ -126,6 +127,7 @@ async function finish(pid, rid, r, why, quiet = false) {
   if (tip > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', pid, tip], ...houseLine('ride tip', tip));
   if (r.n > 0) {
     cmds.push(...bookCmds(rid, r.f ? Math.max(0, profit) : profit, r.f ? 0 : r2(r.w)), ['HINCRBY', 'ac:n:' + rid, r.d ? 'fades' : 'rides', 1]);
+    if (!r.f) cmds.push(...fundCmds('rides', -profit, 1));   // the House Fund sits on the other side of paid rides (_fund.js)
     if (profit > 0) cmds.push(['HINCRBYFLOAT', 'ac:n:' + rid, r.d ? 'fadewon' : 'ridewon', profit]);
     if (r.c) cmds.push(['HSET', 'ac:n:' + rid, r.d ? 'jinx' : 'coattails', 1]);   // a 10-hand win run: backer = they won 10 straight, fader = they lost 10 straight
     cmds.push(['SADD', 'ac:dirty', rid]);
@@ -256,6 +258,7 @@ export async function sweepRides(now = Date.now()) {
   if (tbl || +ses) await sweepTables(now).catch(e => console.error('table sweep', e));   // Tables (_tables.js): ~every 25 minutes
   if (tbl) await sweepPairs(now).catch(e => console.error('pair sweep', e));             // Pairs (_pairs.js): same ~25 minutes
   if (tbl) await sweepTeams(now).catch(e => console.error('team sweep', e));             // Blue vs Red (_bluered.js): Monday roll + rugs
+  if (tbl && now - weekStart(now) < 2 * 864e5) await fundWeek(now).catch(e => console.error('fund week', e));   // House Fund (_fund.js): fallback for the Monday close
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);

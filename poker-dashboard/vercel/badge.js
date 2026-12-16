@@ -27,7 +27,7 @@ let host = null, ME = null, mods = null;
 // the site's pages, in the three menus. here() = the one you're on
 export const MENU = [
   ['Stats', [['/', 'Dashboard'], ['/recap', 'Recap'], ['/hall', 'Hall of Fame'], ['/h2h', 'Head to head']]],
-  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables'], ['/board', 'The Board']]],
+  ['Casino', [['/casino', 'Lobby'], ['/poker', 'Poker room'], ['/live', 'Live tables'], ['/board', 'The Board'], ['/fund', 'House Fund']]],
   ['Cards', [['/shop', 'Shop & loadout'], ['/collection', 'Collection'], ['/trophy', 'Trophy room']]],
 ];
 const here = () => location.pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/$/, '$1') || '/';
@@ -68,9 +68,9 @@ function signedOut(msg) {
 }
 
 /** /daily buffs from poker nights (api/_buffs.js): a full-width row with the total luck + one chip each; nothing when there are none. */
-const buffChips = b => b.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>+${x.luck}</small></span>`).join('');
+const buffChips = b => b.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" title="${esc(x.why)}">${esc(x.icon)} ${esc(x.name.toUpperCase())} <small>${x.luck < 0 ? '−' + -x.luck : '+' + x.luck}</small></span>`).join('');
 // Dec 9 2026: buffs give luck points (better /daily envelopes, api/_luck.js) instead of a %
-const buffRow = b => b && b.list && b.list.length ? `<div class="w"><span>BUFFS</span><strong class="g">🎲 +${b.luck} <small>luck on dailies</small></strong><em class="bf-chips">${buffChips(b)}</em></div>` : '';
+const buffRow = b => b && b.list && b.list.length ? `<div class="w"><span>BUFFS</span><strong class="g">🎲 ${b.luck < 0 ? '−' + -b.luck : '+' + b.luck} <small>luck on dailies</small></strong><em class="bf-chips">${buffChips(b)}</em></div>` : '';
 window.SBbuffChips = buffChips;   // the casino lobby draws the same chips
 // Chips in open Board trades (rd:held: rides, table rides, pairs, Blue vs Red; Dec 16 2026, Renato's pick "two-tone bar"):
 // the amount shown is the total, a bar under it splits green = to play / gold = in trades. No trades = just the chips, as before.
