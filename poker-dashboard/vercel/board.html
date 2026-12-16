@@ -172,6 +172,8 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .bvr .fr:disabled{opacity:.4;cursor:default}
 .bvr .myr{border:1px solid var(--line);background:var(--card2);padding:10px;margin-top:10px;font-size:13px}
 .bvr .myr button{margin-top:8px;width:100%;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:none;border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.bvr .tm .pot{font-size:12px;margin-top:4px;color:var(--mu)}.bvr .tm .pot b{color:var(--gold)}
+.bvr .mine{font-size:12px;color:var(--mu);margin:0 0 8px}.bvr .mine b{color:var(--gold)}
 .bvr .note2{font-size:12px;color:var(--mu);margin:6px 0 0}
 .bvr .last{font-size:13px;margin-top:8px;color:var(--mu)}.bvr .last b{color:var(--tx)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 16px;font-size:13px;display:none;z-index:9}
@@ -827,26 +829,27 @@ function bvr() {
   const c = V.cfg, me = D.me && V.m.find(x => x.id === D.me.id), mine = D.me && V.on.find(x => x.id === D.me.id);
   const pB = 100 * Math.exp(V.B), pR = 100 * Math.exp(V.R), pair = 100 * Math.exp(V.lp), sh = Math.max(6, Math.min(94, 50 + (V.B - V.R) * 900));
   const left = Math.max(0, V.end - Date.now()), d = Math.floor(left / DAY), h = Math.floor(left % DAY / HOUR);
-  const tm = k => `<div class="tm ${k}">${me && me.k === k ? '<span class="you">YOUR TEAM</span>' : ''}<div class="nm">Team ${TN[k]}</div><div class="px">${(k === 'B' ? pB : pR).toFixed(2)}</div><div class="ch ${(k === 'B' ? V.B : V.R) >= 0 ? 'up' : 'dn'}">${bvPct(k === 'B' ? V.B : V.R)}</div><div class="cn">${k === 'B' ? V.nB : V.nR} counting</div></div>`;
+  const tm = k => `<div class="tm ${k}">${me && me.k === k ? '<span class="you">YOUR TEAM</span>' : ''}<div class="nm">Team ${TN[k]}</div><div class="px">${(k === 'B' ? pB : pR).toFixed(2)}</div><div class="ch ${(k === 'B' ? V.B : V.R) >= 0 ? 'up' : 'dn'}">${bvPct(k === 'B' ? V.B : V.R)}</div><div class="cn">${k === 'B' ? V.nB : V.nR} counting</div>${V.pot ? `<div class="pot">Pot <b class="mono">${money(V.pot[k])}</b></div>` : ''}</div>`;
   const best = k => { const l = V.m.filter(x => x.k === k && x.c).sort((a, b) => b.mv - a.mv); return l[0] && l[0].id; };
   const ros = k => { const b = best(k), l = V.m.filter(x => x.k === k).sort((a, b) => b.c - a.c || b.mv - a.mv || b.h - a.h);
     return `<div class="${k}"><h3 style="color:var(--${k === 'B' ? 'blue' : 'red'})">${TN[k]}</h3>${l.map(x => { const p = P.get(x.id) || { id: x.id, n: x.n, c: colorOf(x.id) };
       return `<div class="pl ${x.c ? '' : 'out'}">${ava(p, 28)}<div><b>${esc(x.n)}</b>${x.id === b ? '<span class="mvp">MVP</span>' : ''}${D.me && x.id === D.me.id ? ' <span class="mu">(you)</span>' : ''}<div class="h">${x.c ? c.min + '+ hands' : x.h + ' hand' + (x.h === 1 ? '' : 's') + ' · needs ' + (c.min - x.h) + ' more'}</div></div><div class="v ${x.mv >= 0 ? 'up' : 'dn'}">${x.c ? bvPct(x.mv) : '–'}</div></div>`; }).join('') || '<p class="note2">Nobody yet.</p>'}</div>`; };
+  const myPot = me && c.pot ? `<p class="mine">Your bets this week count <b class="mono">${money(me.b || 0)}</b>${(me.b || 0) >= c.potCap ? ' (max)' : ` of ${money(c.potCap)}`}: <b class="mono">+${money((me.b || 0) * c.pot)}</b> in the ${TN[me.k]} pot${me.c ? '' : ' once you count'}.</p>` : '';
   let tk;
   if (!D.me) tk = `<h2>Back your team</h2><p class="note2">Sign in to see your team and back it. <a href="/api/login?to=board" style="color:var(--gold)">Sign in</a></p>`;
   else if (!me) tk = `<h2>Back your team</h2><p class="note2">You're not on a team this week. Play a $5+ hand at a table game and you'll join one.</p>`;
   else if (mine) { const net = mine.net;
-    tk = `<h2>Your team ride</h2><div class="myr">Backing <b style="color:var(--${me.k === 'B' ? 'blue' : 'red'})">Team ${TN[me.k]}</b> ${money(mine.a)}${mine.f ? ' 🎟 free' : ''} at ${(100 * Math.exp(mine.e)).toFixed(2)}<br>Now <b class="mono ${net >= 0 ? 'up' : 'dn'}">${net >= 0 ? '+' : ''}${money(net)}</b> · settles at the Monday close${mine.f ? '<br>🔒 Free rides stay in until then.' : `<button data-bv="stop"${busy ? ' disabled' : ''}>CLOSE NOW</button>`}</div>`; }
+    tk = `<h2>Your team ride</h2>${myPot}<div class="myr">Backing <b style="color:var(--${me.k === 'B' ? 'blue' : 'red'})">Team ${TN[me.k]}</b> ${money(mine.a)}${mine.f ? ' 🎟 free' : ''} at ${(100 * Math.exp(mine.e)).toFixed(2)}<br>Now <b class="mono ${net >= 0 ? 'up' : 'dn'}">${net >= 0 ? '+' : ''}${money(net)}</b> · settles at the Monday close${mine.f ? '<br>🔒 Free rides stay in until then.' : `<button data-bv="stop"${busy ? ' disabled' : ''}>CLOSE NOW</button>`}</div>`; }
   else { const k = me.k, gain = bvAmt * c.lev * .01 * (1 - c.fee), free = D.rides && D.rides.free;
-    tk = `<h2>Back your team</h2><p class="note2" style="margin-top:-6px">You're on <b style="color:var(--${k === 'B' ? 'blue' : 'red'})">Team ${TN[k]}</b> this week. One team ride a week.</p>
+    tk = `<h2>Back your team</h2><p class="note2" style="margin-top:-6px">You're on <b style="color:var(--${k === 'B' ? 'blue' : 'red'})">Team ${TN[k]}</b> this week. One team ride a week.</p>${myPot}
     <div class="amts">${c.amts.map(a => `<button data-bv="amt" data-n="${a}" class="${a === bvAmt ? 'on' : ''}">$${a}</button>`).join('')}</div>
     <div class="sum"><div><span>Team pair now</span><b class="mono">${pair.toFixed(2)}</b></div><div><span>Moves</span><b>${c.lev}x</b></div><div><span>${TN[k]} pulls ahead 1%</span><b class="mono up">+${money(gain)}</b></div><div><span>Ends</span><b>Monday close</b></div></div>
     <button class="go ${k}" data-bv="open"${busy ? ' disabled' : ''}>BACK ${TN[k].toUpperCase()} $${bvAmt}</button>${free ? `<button class="fr" data-bv="free"${busy ? ' disabled' : ''}>USE FREE ${money(free)} RIDE</button>` : ''}`; }
-  const L = V.last, lastL = L && L.w ? `<div class="last">Last week: <b style="color:var(--${L.w === 'B' ? 'blue' : 'red'})">Team ${TN[L.w]}</b> won (${bvPct(L[L.w])} vs ${bvPct(L[L.w === 'B' ? 'R' : 'B'])})${L.mvpName ? `, MVP <b>${esc(L.mvpName)}</b>` : ''}.</div>` : '';
+  const L = V.last, lastL = L && L.w ? `<div class="last">Last week: <b style="color:var(--${L.w === 'B' ? 'blue' : 'red'})">Team ${TN[L.w]}</b> won (${bvPct(L[L.w])} vs ${bvPct(L[L.w === 'B' ? 'R' : 'B'])})${L.pot ? ` and split a ${money(L.pot)} pot` : ''}${L.mvpName ? `, MVP <b>${esc(L.mvpName)}</b>` : ''}.</div>` : '';
   const riders = V.on.length ? `<div class="note2">Riding: ${V.on.map(x => `${esc(x.n)} (${TN[x.k]} ${money(x.a)})`).join(' · ')}</div>` : '';
   el.innerHTML = `<div class="bg"><div><h2 id="bvrh">Blue vs Red</h2><div class="sb">${tm('B')}<div class="vs">VS<small>$BLUE/$RED ${pair.toFixed(2)}</small></div>${tm('R')}</div>
     <div class="tug"><i class="b" style="width:${sh}%"></i><i class="r" style="width:${100 - sh}%"></i></div>
-    <div class="meta"><span>Counts after ${c.min} hands of $5+ this week. Winners get ${money(c.prize)} + luck on /daily, the MVP more luck.</span><span>${d}d ${h}h left</span></div>
+    <div class="meta"><span>Counts after ${c.min} hands of $5+ this week. ${c.pot ? `1% of what you bet (up to ${money(c.potCap)}) goes in your team's pot. ` : ''}Winners get ${money(c.prize)}${c.pot ? ', split the pot by bets' : ''} + luck on /daily, the MVP more luck.</span><span>${d}d ${h}h left</span></div>
     ${lastL}<div class="rost">${ros('B')}${ros('R')}</div></div><div>${tk}${riders}</div></div>`;
 }
 document.addEventListener('click', async e => {
