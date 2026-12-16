@@ -21,7 +21,7 @@
 // Per finished quarter (paid when the first night of the next quarter is saved):
 //   Quarter champ   top net of the quarter
 //   Most improved   biggest jump in net from the quarter before (played both)
-import { kv, FEED_KEEP } from './_blackjack.js';
+import { kv, FEED_KEEP, flowCmds } from './_blackjack.js';
 import { parseCSV } from '../recap-core.js';
 import { dc, latestInvite, readReacts, limitInfo, noteLimit } from './_tourney.js';
 import { BUFFS, FULL } from './_buffs.js';
@@ -262,7 +262,8 @@ export async function payRsvpNow(msgId, list, date = '') {
   if (!fresh.length) return null;
   const at = Date.now();
   await kv(...fresh.flatMap(u => [['HINCRBYFLOAT', 'bj:bal', u.id, R.rsvp], ['HSETNX', 'bj:name', u.id, u.name],
-    ['LPUSH', 'cas:feed', JSON.stringify({ id: u.id, name: u.name, game: 'poker night', why: 'RSVP', net: R.rsvp, src: 'night', at })]]), ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
+    ['LPUSH', 'cas:feed', JSON.stringify({ id: u.id, name: u.name, game: 'poker night', why: 'RSVP', net: R.rsvp, src: 'night', at })]]), ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1],
+    ...flowCmds('rsvp', R.rsvp * fresh.length));   // money flow (/money)
   const text = `✉️ **RSVP chips**${date ? ' · ' + String(date).slice(0, 40) : ''} · ${fresh.map(u => `<@${u.id}>`).join(', ')} got **+$${R.rsvp}**${fresh.length > 1 ? ' each' : ''} and the RSVP buff (+25% on /daily)`;
   try { return { paid: fresh.length, posted: await postCasino({ content: text.slice(0, 1990), allowed_mentions: { parse: [] } }) }; }
   catch (e) { console.error('rsvp post', e); return { paid: fresh.length, posted: 'failed' }; }
@@ -286,7 +287,7 @@ export async function payRewards(csv, ids) {
     // Safety net: a night (or quarter) that is missing from the sheet altogether is never taken back. A blank or cut-off
     // copy of the sheet would otherwise claw back every chip ever paid. Fixing a night that is still there adjusts as usual.
     const present = new Set([...rows.map(r => r.night), ...rows.map(r => 'Q:' + r.quarter)]);
-    const cmds = [], perPerson = {}, noId = new Set(), nightsPaid = new Set(), keptMissing = new Set();
+    const cmds = [], perPerson = {}, noId = new Set(), nightsPaid = new Set(), keptMissing = new Set(), flow = { rsvp: 0, night: 0 };   // flow = money flow (/money)
     // RSVP chips already paid at the 5-minute invite check (payRsvpNow) count as paid for that night, so they never pay twice
     // or show up again in the night's note. Only people still on the night's RSVP list (an unreact keeps the $25, nothing taken back).
     if (rsvpNight && rsvpMsg) {
@@ -301,6 +302,7 @@ export async function payRewards(csv, ids) {
       const isId = /^\d{17,20}$/.test(who), id = isId ? who : ids[who];
       if (!id) { noId.add(who); continue; }   // no Discord ID on the Members tab yet: paid once it's added
       cmds.push(['HINCRBYFLOAT', 'bj:bal', id, delta], ['HSET', 'rw:paid', key, w ? w.amt : 0]);
+      flow[why === 'rsvp' ? 'rsvp' : 'night'] += delta;
       if (!isId) cmds.push(['HSETNX', 'bj:name', id, who]);
       const p = perPerson[id] ||= { id, name: isId ? null : who, total: 0, lines: [] };
       nightsPaid.add(night);
@@ -314,6 +316,7 @@ export async function payRewards(csv, ids) {
       cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id: p.id, name: p.name, game: 'poker night', why: p.lines.map(l => l.replace(/ [+-][\d.]+$/, '')).join(' · '), net: p.total, src: 'night', at: Date.now() })]);
     }
     if (Object.keys(perPerson).length) cmds.push(['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
+    cmds.push(...flowCmds('night rewards', flow.night), ...flowCmds('rsvp', flow.rsvp));
     if (cmds.length) await kv(...cmds);
     let posted = null;
     if (Object.keys(perPerson).length) { try { posted = await postToCasino(Object.values(perPerson), [...nightsPaid]); } catch (e) { console.error('rewards post', e); posted = 'failed: ' + e.message; } }

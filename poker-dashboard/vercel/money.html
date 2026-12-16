@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<!-- Money flow (Dec 16 2026, Renato's "ship" from mockup https://claude.ai/artifact/VQUjMrMnBNnUBEhjpnD2hb): OWNER-ONLY page with every chip
+     handed out and taken back, in three separate sources (Renato): Day job (/daily), Poker night (rewards, RSVP, lottery) and the House.
+     Server: api/_money.js (GET /api/money), which refuses anyone but the owner. Board open trades come from the public GET /api/board.
+     Not linked from any menu. -->
+<title>Money flow</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/badge.css">
+<style>
+:root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--blue:#4c8dff;--t:"Bebas Neue",Impact,sans-serif;--m:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);background-image:linear-gradient(115deg,rgba(143,120,240,.16) 0 26%,transparent 26%),radial-gradient(60% 40% at 100% 0%,rgba(224,80,127,.22),transparent 70%);background-attachment:fixed;color:var(--tx);font:15px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
+@media(max-width:600px){.wrap{padding:12px 16px 40px}}
+h1{font:400 56px/.9 var(--t);margin:10px 0 4px;letter-spacing:.02em}
+h2{font:400 28px/1 var(--t);margin:0 0 4px;letter-spacing:.03em}
+h3{font:400 20px/1 var(--t);margin:12px 0 6px;letter-spacing:.04em;color:var(--gold)}
+.sub{color:var(--mu);margin:2px 0 0;font-size:14px}
+.note{font-size:13px;color:var(--mu);margin:8px 0 0}
+.own{font:400 14px/1 var(--t);letter-spacing:.1em;background:var(--pink);padding:5px 12px 3px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);display:inline-block}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:10px}
+.seg{display:flex;flex-wrap:wrap}
+.seg button{font:400 18px/1 var(--t);letter-spacing:.06em;background:var(--card2);color:var(--mu);border:0;padding:12px 14px 10px;min-height:44px;cursor:pointer}
+.seg button.on{background:var(--gold);color:#15132a}
+.seg button:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.find{font:400 clamp(26px,3.4vw,38px)/1.05 var(--t);letter-spacing:.02em;margin:6px 0 12px}
+.find b{color:var(--gold);font-weight:400}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--card);border-left:4px solid var(--vio);padding:12px 14px}
+.kpi .k{font:400 15px/1 var(--t);letter-spacing:.1em;color:var(--mu)}
+.kpi .v{font:400 clamp(28px,3.4vw,40px)/1 var(--t);margin-top:4px}
+.kpi .d{font-size:12.5px;color:var(--mu)}
+.card{background:var(--card);padding:16px;margin-top:12px}
+.g2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.g3 .card{margin-top:0}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.mini div{background:var(--card2);padding:8px 10px}
+.mini .k{font:400 14px/1 var(--t);letter-spacing:.08em;color:var(--mu)}
+.mini .v{font:400 26px/1.15 var(--t)}
+svg{display:block;width:100%}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mu);margin-top:8px}
+.leg i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px}
+.tip{background:var(--card2);padding:10px 12px;margin-top:10px;font-size:14px;min-height:48px}
+.tip b{font:400 20px/1 var(--t);letter-spacing:.04em}
+.ln{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.ln span:last-child{font-family:var(--m);font-size:13px;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.bars .b{display:grid;grid-template-columns:10em minmax(0,1fr) 7em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.bars .t{height:16px;background:var(--card2);position:relative}
+.bars .t span{position:absolute;top:0;bottom:0;left:0}
+.bars .a{font-family:var(--m);text-align:right;font-size:13px}
+.bars .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){.bars .b{grid-template-columns:7em minmax(0,1fr) 6.2em}}
+.cols{display:flex;gap:4px;align-items:end;height:120px;margin-top:8px}
+.cols div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:end;cursor:default}
+.cols span{display:block;min-height:1px}
+.cl{display:flex;gap:4px;font-size:11px;color:var(--mu);margin-top:3px}
+.cl span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
+.pie{display:grid;grid-template-columns:140px minmax(0,1fr);gap:14px;align-items:center;margin-top:8px}
+.pie svg{width:140px;height:140px}
+.pie ul{list-style:none;margin:0;padding:0;font-size:14px}
+.pie li{display:flex;gap:8px;justify-content:space-between;padding:2px 0}
+.pie li i{display:inline-block;width:10px;height:10px;margin-right:6px}
+.pie li span:last-child{font-family:var(--m);font-size:12.5px;color:var(--mu);white-space:nowrap}
+@media(max-width:400px){.pie{grid-template-columns:minmax(0,1fr)}.pie svg{margin:0 auto}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:400 15px/1 var(--t);letter-spacing:.08em;color:var(--mu);text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--m);font-size:13px;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;font-family:inherit}
+td:first-child{font-size:14px}
+.empty{color:var(--mu);font-size:14px;padding:10px 0}
+#gate{max-width:520px;margin:60px auto;background:var(--card);padding:24px;text-align:center}
+#gate a{color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="gate" style="display:none"></div>
+  <div id="app" style="display:none">
+    <div class="top">
+      <div><span class="own">OWNER ONLY</span><h1>Money flow</h1><p class="sub">Every chip handed out and taken back. Casino days run 16:00 to 16:00 UTC.</p></div>
+      <div class="seg" id="per"><button data-p="day">Today</button><button data-p="wk">This week</button><button data-p="d14">14 days</button><button data-p="all">All weeks</button></div>
+    </div>
+    <p class="find" id="find"></p>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2>Day job</h2>
+      <p class="sub">/daily pay: chips from outside the casino. Thursday (payday) pays double.</p>
+      <div class="g2">
+        <div>
+          <div class="mini" id="djmini"></div>
+          <div class="cols" id="djbars"></div><div class="cl" id="djl"></div>
+          <p class="note" id="djnote"></p>
+        </div>
+        <div>
+          <h3>Envelope odds at luck 0</h3>
+          <div class="pie" id="pieEnv"></div>
+          <p class="note">Crits on top: time and a half 7.5%, double 5%, triple 1%. Average claim $61.82.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Poker night</h2>
+      <p class="sub">Chips paid for real nights: rewards (places, showed up, streaks, bring a friend…), RSVPs and the quarter lottery.</p>
+      <div class="g2">
+        <div><div class="mini" id="pnmini"></div><h3>By week</h3><div class="bars" id="pnweeks"></div></div>
+        <div><h3>Split</h3><div class="pie" id="piePn"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>House by day</h2>
+      <p class="sub">Tables, Board, rakeback, jackpot, perks, gifts, /beg, packs. Above the line = paid to players, below = taken back. Gold dot = the day's net. Tap a day.</p>
+      <svg id="flow" height="280" role="img" aria-label="House chips paid and taken back by day"></svg>
+      <div class="leg" id="leg"></div>
+      <div class="tip" id="tip"></div>
+    </div>
+
+    <div class="g3" style="margin-top:12px">
+      <div class="card"><h2>House paid out</h2><p class="sub" id="pie1s"></p><div class="pie" id="pie1"></div></div>
+      <div class="card"><h2>House won by game</h2><p class="sub" id="pie3s"></p><div class="pie" id="pie3"></div></div>
+      <div class="card"><h2>Who holds the chips</h2><p class="sub">Wallets + open trades, right now.</p><div class="pie" id="pie2"></div></div>
+    </div>
+
+    <div class="g2" style="margin-top:12px">
+      <div class="card" style="margin-top:0"><h2>House lines</h2><p class="sub" id="hls"></p><div class="bars" id="hlines"></div></div>
+      <div class="card" style="margin-top:0"><h2>Wallets</h2><p class="sub" id="wls"></p><div class="bars" id="wallets"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>How the casino does</h2>
+      <p class="sub" id="cass"></p>
+      <div class="scroll"><table id="cas"><thead><tr><th>Game</th><th>House won</th><th>Share</th></tr></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>How the Board does</h2>
+      <p class="sub">Back/fade rides, tables, pairs and Blue vs Red. The house takes the other side.</p>
+      <div class="mini" id="bmini"></div>
+      <h3>Open book</h3>
+      <div class="scroll"><table id="book"><thead><tr><th>Trade</th><th>Side</th><th>In</th><th>Now</th></tr></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Week by week</h2>
+      <p class="sub">Weeks start Monday 16:00 UTC. Day job, poker night and pack lines count from Dec 16 2026, when they started being recorded.</p>
+      <div class="scroll"><table id="weeks"><thead><tr><th>Week of</th><th>Day job</th><th>Poker night</th><th>House</th><th>Bets</th><th>Net printed</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+let D = null, P = 'wk';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (v, sign) => (sign && v > 0.004 ? '+' : v < -0.004 ? '-' : '') + '$' + Math.abs(+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = n => Math.round(n * 100) / 100;
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayLbl = d => { const t = new Date(d + 'T12:00:00Z'); return WD[t.getUTCDay()] + ' ' + (t.getUTCMonth() + 1) + '/' + t.getUTCDate(); };
+
+// House categories, players' side (+ = paid to players). hs:wk stores the house's side, so hs fields are flipped.
+const CAT = [
+  { k: 'tables', n: 'Tables', c: '#e0507f' }, { k: 'board', n: 'Board', c: '#4c8dff' }, { k: 'rake', n: 'Rakeback', c: '#4fd18b' },
+  { k: 'jp', n: 'Jackpot', c: '#ff9f5a' }, { k: 'perk', n: 'Perks', c: '#6fd6e8' }, { k: 'gift', n: 'Staff gifts', c: '#f2c14e' },
+  { k: 'beg', n: '/beg', c: '#c08bff' }, { k: 'seat', n: 'Poker free seats', c: '#9fe870' }, { k: 'packs', n: 'Packs', c: '#b9a6ff' }, { k: 'other', n: 'Other', c: '#6a6499' }
+];
+const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red'], PERK = ['punch card', 'side hustle', 'team bonus'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
+let GAMES = [];
+const catOf = f => GAMES.includes(f) ? 'tables' : BOARD.includes(f) ? 'board' : f === 'rakeback' ? 'rake' : f === 'jackpot paid' ? 'jp' : PERK.includes(f) ? 'perk'
+  : f === 'staff gift' ? 'gift' : f === 'beg' || f === 'beg flip' ? 'beg' : f === 'free seat' ? 'seat' : SKIP.includes(f) ? null : 'other';
+const LINE = { riding: 'Board rides', 'ride tip': 'Ride tips', dividend: 'Dividends', 'blue vs red': 'Blue vs Red', 'jackpot paid': 'Jackpot paid', 'punch card': 'Punch cards',
+  'side hustle': 'Side Hustle', 'team bonus': 'Team pot', 'team $25': 'Team $25', 'staff gift': 'Staff gifts', 'free seat': 'Poker free seats', beg: '/beg', 'beg flip': '/beg flips', packs: 'Packs (net of refunds)', rakeback: 'Rakeback' };
+
+/** One period = { hs, mf } summed. Returns the three sources + house by category + by line. */
+function view(p) {
+  const add = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = r2((a[k] || 0) + v); return a; };
+  let hs = {}, mf = {}, label = '', since = '';
+  if (p === 'day') { const t = D.days[D.days.length - 1] || {}; hs = t.hs || {}; mf = t.mf || {}; label = 'today so far'; }
+  else if (p === 'wk') { const w = D.weeks[D.weeks.length - 1] || {}; hs = w.hs || {}; mf = w.mf || {}; label = 'this week'; }
+  else if (p === 'd14') { const ds = D.days.slice(-14); ds.forEach(d => { add(hs, d.hs); add(mf, d.mf); }); label = 'the last ' + ds.length + ' days'; since = ds[0] && ds[0].day; }
+  else { D.weeks.forEach(w => { add(hs, w.hs); add(mf, w.mf); }); label = 'since ' + (D.weeks[0] ? dayLbl(D.weeks[0].wk) : '—'); }
+  const job = mf['day job'] || 0, claims = mf['day job #'] || 0, trouble = mf['payroll trouble'] || 0;
+  const night = { 'Night rewards': mf['night rewards'] || 0, RSVP: mf.rsvp || 0, Lottery: mf.lottery || 0 };
+  const cats = {}, lines = {};
+  for (const [f, v] of Object.entries(hs)) { const c = catOf(f); if (!c) continue; cats[c] = r2((cats[c] || 0) - v); lines[f] = r2(-v); }
+  if (mf['team $25']) { cats.perk = r2((cats.perk || 0) + mf['team $25']); lines['team $25'] = mf['team $25']; }
+  if (mf.packs) { cats.packs = r2((cats.packs || 0) + mf.packs); lines.packs = mf.packs; }
+  const house = r2(Object.values(cats).reduce((t, v) => t + v, 0));   // players' side: + = house paid more than it took
+  const owed = p === 'wk' || p === 'day' ? (!hs.rakeback ? D.owed : 0) : 0;
+  return { p, hs, mf, job, claims, trouble, night, nightT: r2(night['Night rewards'] + night.RSVP + night.Lottery), cats, lines, house, label, since, owed };
+}
+
+function kpis(V) {
+  const out = r2(D.wallets.reduce((t, w) => t + w.b + w.h, 0)), held = r2(D.wallets.reduce((t, w) => t + w.h, 0)), net = r2(V.job + V.trouble + V.nightT + V.house);
+  const T = [
+    ['Chips out there', money(out), `${money(out - held)} in wallets + ${money(held)} in trades`, '#f2c14e'],
+    ['Day job', money(V.job + V.trouble), `${V.claims} claim${V.claims === 1 ? '' : 's'}`, '#4fd18b'],
+    ['Poker night', money(V.nightT), 'rewards, RSVPs, lottery', '#8f78f0'],
+    ['House result', money(-V.house, 1), V.house <= 0 ? 'house took more than it paid' : 'house paid more than it took', '#e0507f'],
+    ['Net printed', money(net, 1), net > 0 ? 'more chips out there' : 'fewer chips out there', '#6fd6e8']
+  ];
+  $('kpis').innerHTML = T.map(t => `<div class="kpi" style="border-color:${t[3]}"><div class="k">${t[0]}</div><div class="v">${t[1]}</div><div class="d">${esc(t[2])}</div></div>`).join('');
+  const parts = [];
+  parts.push(V.house <= 0 ? `the house is <b>up ${money(-V.house)}</b>` : `the house is <b>down ${money(V.house)}</b>`);
+  if (V.job) parts.push(`the day job paid <b>${money(V.job + V.trouble)}</b>`);
+  if (V.nightT) parts.push(`poker night paid <b>${money(V.nightT)}</b>`);
+  $('find').innerHTML = `${V.label[0].toUpperCase() + V.label.slice(1)}: ${parts.join(', ')}.`;
+}
+
+function pie(id, rows, center, sub) {
+  rows = rows.filter(r => r[1] > 0);
+  const tot = rows.reduce((t, r) => t + r[1], 0), R = 56, C = 2 * Math.PI * R;
+  if (!tot) { $(id).innerHTML = '<p class="empty">Nothing yet.</p>'; return; }
+  let off = 0, arcs = '';
+  rows.forEach(r => { const f = r[1] / tot; arcs += `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${r[2]}" stroke-width="24" stroke-dasharray="${f * C} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 70 70)"><title>${esc(r[0])}: ${money(r[1])}</title></circle>`; off += f; });
+  $(id).innerHTML = `<svg viewBox="0 0 140 140" role="img" aria-label="${esc(center)}">${arcs}<text x="70" y="72" text-anchor="middle" fill="#ece9ff" font-family="Bebas Neue,Impact" font-size="${center.length > 9 ? 20 : 26}">${esc(center)}</text><text x="70" y="89" text-anchor="middle" fill="#a49fd0" font-size="11">${esc(sub)}</text></svg>` +
+    '<ul>' + rows.map(r => `<li><span><i style="background:${r[2]}"></i>${esc(r[0])}</span><span>${Math.round(r[1] / tot * 100)}%</span></li>`).join('') + '</ul>';
+}
+const barRows = (rows, max) => rows.map(r => `<div class="b"><span class="nm">${esc(r[0])}</span><span class="t"><span style="width:${max ? Math.min(100, Math.abs(r[1]) / max * 100) : 0}%;background:${r[2]}"></span></span><span class="a ${r[3] ? (r[1] > 0 ? 'pos' : r[1] < 0 ? 'neg' : '') : ''}">${r[3] ? money(r[1], 1) : money(r[1])}</span></div>`).join('');
+
+function dayJob(V) {
+  const ds = D.days.slice(-14), mx = Math.max(1, ...ds.map(d => (d.mf['day job'] || 0)));
+  $('djbars').innerHTML = ds.map(d => { const v = d.mf['day job'] || 0, thu = new Date(d.day + 'T12:00:00Z').getUTCDay() === 4;
+    return `<div title="${dayLbl(d.day)}: ${money(v)}${d.mf['day job #'] ? ' · ' + d.mf['day job #'] + ' claims' : ''}"><span style="height:${v / mx * 100}%;background:${thu ? '#f2c14e' : '#8f78f0'}"></span></div>`; }).join('');
+  $('djl').innerHTML = ds.map((d, i) => `<span>${d.today ? 'Now' : i % 2 === ds.length % 2 ? '' : new Date(d.day + 'T12:00:00Z').getUTCDate()}</span>`).join('');
+  $('djmini').innerHTML = [['Paid', money(V.job)], ['Claims', V.claims], ['Per claim', V.claims ? money(V.job / V.claims) : '—'], ['Payroll trouble', money(V.trouble)]]
+    .map(m => `<div><div class="k">${m[0]}</div><div class="v">${m[1]}</div></div>`).join('');
+  $('djnote').textContent = ds.length ? 'Gold = payday (Thursday). Payroll trouble = chips lost to bad events, which go into the jackpot pot.' : 'Daily bars fill in from the first reset after this went live.';
+}
+
+function pokerNight(V) {
+  const C = { 'Night rewards': '#8f78f0', RSVP: '#f2c14e', Lottery: '#ff9f5a' };
+  $('pnmini').innerHTML = Object.entries(V.night).map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${money(v)}</div></div>`).join('');
+  const W = D.weeks.slice(-8).map(w => [dayLbl(w.wk), r2((w.mf['night rewards'] || 0) + (w.mf.rsvp || 0) + (w.mf.lottery || 0)), '#8f78f0']);
+  $('pnweeks').innerHTML = barRows(W, Math.max(1, ...W.map(w => w[1])));
+  pie('piePn', Object.entries(V.night).map(([k, v]) => [k, v, C[k]]), money(V.nightT).replace(/\.\d\d$/, ''), V.label);
+}
+
+// House by day: stacked bars, players' side
+const svg = $('flow');
+let pick = -1;
+const dayCats = d => { const c = {}; for (const [f, v] of Object.entries(d.hs || {})) { const k = catOf(f); if (k) c[k] = r2((c[k] || 0) - v); }
+  if (d.mf && d.mf['team $25']) c.perk = r2((c.perk || 0) + d.mf['team $25']); if (d.mf && d.mf.packs) c.packs = r2((c.packs || 0) + d.mf.packs); return c; };
+function draw() {
+  const ds = D.days.slice(-14), W = svg.clientWidth || 600, H = 280, L = 48, R = 8, T = 10, B = 26;
+  if (!ds.length) { svg.innerHTML = `<text x="${W / 2}" y="140" fill="#a49fd0" text-anchor="middle" font-size="14">Daily rows start at the first 16:00 UTC reset after this went live.</text>`; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); return; }
+  if (pick < 0 || pick >= ds.length) pick = ds.length - 1;
+  const cs = ds.map(dayCats), ups = cs.map(c => Object.values(c).filter(v => v > 0).reduce((a, b) => a + b, 0)), dns = cs.map(c => -Object.values(c).filter(v => v < 0).reduce((a, b) => a + b, 0));
+  const top = Math.max(50, ...ups) * 1.08, bot = Math.max(50, ...dns) * 1.08, y = v => T + (top - v) / (top + bot) * (H - T - B);
+  const n = ds.length, bw = (W - L - R) / n, w = Math.max(6, Math.min(48, bw * .66));
+  const step = [50, 100, 250, 500, 1000, 2500, 5000].find(s => (top + bot) / s <= 6) || 10000;
+  let g = '';
+  for (let v = step; v < top; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#3a3566" stroke-dasharray="3 4"/><text x="${L - 6}" y="${y(v) + 4}" fill="#a49fd0" font-size="11" text-anchor="end">$${v.toLocaleString()}</text>`;
+  for (let v = step; v < bot; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(-v)}" y2="${y(-v)}" stroke="#3a3566" stroke-dasharray="3 4"/><text x="${L - 6}" y="${y(-v) + 4}" fill="#a49fd0" font-size="11" text-anchor="end">-$${v.toLocaleString()}</text>`;
+  ds.forEach((d, i) => {
+    const x = L + i * bw + (bw - w) / 2; let up = 0, dn = 0;
+    if (i === pick) g += `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="#272348"/>`;
+    CAT.forEach(c => { const v = cs[i][c.k]; if (!v) return;
+      if (v > 0) { g += `<rect x="${x}" y="${y(up + v)}" width="${w}" height="${Math.max(1, y(up) - y(up + v))}" fill="${c.c}"/>`; up += v; }
+      else { g += `<rect x="${x}" y="${y(-dn)}" width="${w}" height="${Math.max(1, y(-dn + v) - y(-dn))}" fill="${c.c}"/>`; dn -= v; } });
+    g += `<circle cx="${x + w / 2}" cy="${y(up - dn)}" r="4" fill="#f2c14e" stroke="#15132a" stroke-width="2"/>`;
+    if (bw > 30 || (n - 1 - i) % 2 === 0) g += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" fill="${i === pick ? '#ece9ff' : '#a49fd0'}" font-size="11" text-anchor="middle">${d.today ? 'Now' : bw > 46 ? dayLbl(d.day) : new Date(d.day + 'T12:00:00Z').getUTCDate()}</text>`;
+    g += `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-i="${i}" style="cursor:pointer"/>`;
+  });
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#ece9ff"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  const d = ds[pick], c = cs[pick], tot = r2(Object.values(c).reduce((a, b) => a + b, 0));
+  $('tip').innerHTML = `<b>${d.today ? 'Today so far' : dayLbl(d.day)}</b>${d.gap > 1 ? ` <span class="note">(covers ${d.gap} days: a snapshot was missed)</span>` : ''} &nbsp;house ${money(-tot, 1)}` +
+    CAT.filter(k => c[k.k]).map(k => `<div class="ln"><span><i style="display:inline-block;width:10px;height:10px;background:${k.c};margin-right:6px"></i>${k.n}</span><span class="${c[k.k] > 0 ? 'pos' : 'neg'}">${money(c[k.k], 1)}</span></div>`).join('')
+    + (d.mf['day job'] ? `<div class="ln"><span>Day job (not house)</span><span class="pos">${money(d.mf['day job'], 1)}</span></div>` : '');
+}
+svg.addEventListener('click', e => { const i = e.target.dataset && e.target.dataset.i; if (i != null) { pick = +i; draw(); } });
+new ResizeObserver(() => D && draw()).observe(svg);
+
+function house(V) {
+  $('leg').innerHTML = CAT.map(c => `<span><i style="background:${c.c}"></i>${c.n}</span>`).join('') + '<span><i style="background:#f2c14e;border-radius:50%"></i>Net</span>';
+  const paid = CAT.filter(c => c.k !== 'tables' && V.cats[c.k] > 0).map(c => [c.n, V.cats[c.k], c.c]);
+  $('pie1s').textContent = 'What the house handed out, ' + V.label + '.';
+  pie('pie1', paid, money(paid.reduce((t, r) => t + r[1], 0)).replace(/\.\d\d$/, ''), 'paid out');
+  const GC = ['#e0507f', '#f2c14e', '#4fd18b', '#8f78f0', '#ff9f5a', '#6fd6e8', '#9fe870'];
+  const won = GAMES.map((g, i) => [g, -(V.lines[g] || 0), GC[i % GC.length]]);
+  $('pie3s').textContent = 'Games the house is up on, ' + V.label + '.';
+  pie('pie3', won, money(won.filter(r => r[1] > 0).reduce((t, r) => t + r[1], 0)).replace(/\.\d\d$/, ''), 'house won');
+  const L = Object.entries(V.lines).filter(([f, v]) => v && !GAMES.includes(f)).map(([f, v]) => [LINE[f] || f, v, (CAT.find(c => c.k === (catOf(f) || (f === 'packs' ? 'packs' : 'perk'))) || CAT[9]).c, 1]);
+  L.unshift(['Tables', V.cats.tables || 0, '#e0507f', 1]);
+  if (V.owed) L.push(['Rakeback owed (not paid yet)', V.owed, '#4fd18b', 1]);
+  L.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  $('hls').textContent = `${V.label[0].toUpperCase() + V.label.slice(1)}. + = paid to players, - = taken back.`;
+  $('hlines').innerHTML = L.length ? barRows(L, Math.max(...L.map(l => Math.abs(l[1])))) : '<p class="empty">Nothing yet.</p>';
+}
+
+function holders() {
+  const W = D.wallets, tot = W.reduce((t, w) => t + w.b + w.h, 0), top = W.slice(0, 5), rest = W.slice(5), held = W.reduce((t, w) => t + w.h, 0);
+  const PC = ['#f2c14e', '#e0507f', '#8f78f0', '#4fd18b', '#6fd6e8'];
+  pie('pie2', [...top.map((w, i) => [w.n, w.b, PC[i]]), ['Everyone else', rest.reduce((t, w) => t + w.b, 0), '#6a6499'], ['In trades', held, '#4c8dff']], money(tot).replace(/\.\d\d$/, ''), 'out there');
+  const mx = Math.max(1, ...W.map(w => w.b + w.h));
+  $('wls').textContent = `${W.length} players hold chips. ${W[0] ? `${W[0].n} has ${Math.round((W[0].b + W[0].h) / tot * 100)}%.` : ''}`;
+  $('wallets').innerHTML = barRows(W.slice(0, 15).map(w => [w.n, r2(w.b + w.h), w.h ? '#4c8dff' : '#8f78f0']), mx) + (W.length > 15 ? `<p class="note">+ ${W.length - 15} more.</p>` : '') + '<p class="note">Blue bars = some of it sits in open trades.</p>';
+}
+
+function casino(V) {
+  const rows = GAMES.map(g => [g, -(V.lines[g] || 0)]).filter(r => r[1]).sort((a, b) => b[1] - a[1]);
+  const won = r2(rows.reduce((t, r) => t + r[1], 0)), wk = D.weeks[D.weeks.length - 1] || {};
+  const bets = V.p === 'all' ? D.weeks.reduce((t, w) => t + w.bets, 0) : V.p === 'wk' ? wk.bets : null;
+  $('cass').textContent = `House result per game, ${V.label}.` + (bets ? ` Everything bet (games + Board rides): ${money(bets)}, so the house kept ${(won / bets * 100).toFixed(1)}% of it at the tables.` : '');
+  const tw = rows.filter(r => r[1] > 0).reduce((t, r) => t + r[1], 0) || 1;
+  $('cas').querySelector('tbody').innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r[0])}</td><td class="${r[1] > 0 ? 'pos' : 'neg'}">${money(r[1], 1)}</td><td>${r[1] > 0 ? Math.round(r[1] / tw * 100) + '%' : '–'}</td></tr>`).join('') + `<tr><td><b>Total</b></td><td class="${won >= 0 ? 'pos' : 'neg'}"><b>${money(won, 1)}</b></td><td></td></tr>` : '<tr><td colspan="3" class="empty">No hands yet.</td></tr>';
+}
+
+let BD = null;
+function board(V) {
+  const L = V.lines, res = -r2((L.riding || 0)), cost = r2((L['ride tip'] || 0) + (L.dividend || 0) + (L['blue vs red'] || 0));
+  const open = [];
+  if (BD) {
+    (BD.players || []).forEach(p => ['b', 'f'].forEach(s => (p[s] || []).forEach(r => open.push([`${r.n} on ${p.n}`, s === 'b' ? 'back' : 'fade', r.a, r.net, r.fr]))));
+    const on = (BD.ix && BD.ix.on) || {}, names = (BD.ix && BD.ix.names) || {};
+    Object.entries(on).forEach(([k, t]) => ['b', 'f'].forEach(s => (t[s] || []).forEach(r => open.push([`${r.n} on ${names[k] || '$' + k.toUpperCase()}`, (s === 'b' ? 'back ' : 'fade ') + (r.lev || 5) + 'x', r.a, r.net, 0]))));
+    ((BD.pairs && BD.pairs.on) || []).forEach(r => open.push([`${r.n}: ${r.ln} over ${r.sn}`, 'pair ' + r.lev + 'x', r.a, r.net, r.f]));
+  }
+  const atRisk = r2(open.filter(o => !o[4]).reduce((t, o) => t + o[2], 0)), up = r2(open.reduce((t, o) => t + Math.max(0, o[3]), 0));
+  $('bmini').innerHTML = [['House result', money(res, 1), V.label], ['Tips + dividends + team', money(cost), V.label], ['Open trades', open.length, money(atRisk) + ' in'], ['Riders up now', money(up), 'if they all closed']]
+    .map(m => `<div><div class="k">${m[0]}</div><div class="v">${m[1]}</div><div class="note" style="margin:0">${esc(m[2])}</div></div>`).join('');
+  open.sort((a, b) => b[2] - a[2]);
+  $('book').querySelector('tbody').innerHTML = open.length ? open.map(o => `<tr><td>${esc(o[0])}</td><td style="font-family:inherit">${esc(o[1])}${o[4] ? ', free' : ''}</td><td>${money(o[2])}</td><td class="${o[3] > 0 ? 'pos' : o[3] < 0 ? 'neg' : ''}">${money(o[3], 1)}</td></tr>`).join('') : `<tr><td colspan="4" class="empty">${BD ? 'No open trades.' : 'Loading the Board…'}</td></tr>`;
+}
+
+function weeks() {
+  $('weeks').querySelector('tbody').innerHTML = D.weeks.slice().reverse().map(w => {
+    const job = r2((w.mf['day job'] || 0) + (w.mf['payroll trouble'] || 0)), night = r2((w.mf['night rewards'] || 0) + (w.mf.rsvp || 0) + (w.mf.lottery || 0));
+    let h = 0; for (const [f, v] of Object.entries(w.hs)) if (catOf(f)) h -= v; h = r2(h + (w.mf['team $25'] || 0) + (w.mf.packs || 0));
+    const net = r2(job + night + h);
+    return `<tr><td>${dayLbl(w.wk)}</td><td>${job ? money(job) : '–'}</td><td>${night ? money(night) : '–'}</td><td class="${h > 0 ? 'neg' : 'pos'}">${money(-h, 1)}</td><td>${money(w.bets)}</td><td>${money(net, 1)}</td></tr>`; }).join('');
+}
+
+try { P = localStorage.getItem('mf:p') || 'wk'; } catch (e) {}
+function render() {
+  document.querySelectorAll('#per button').forEach(b => b.classList.toggle('on', b.dataset.p === P));
+  const V = view(P);
+  kpis(V); dayJob(V); pokerNight(V); draw(); house(V); holders(); casino(V); board(V); weeks();
+}
+document.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { P = b.dataset.p; try { localStorage.setItem('mf:p', P); } catch (e) {} render(); }));
+pie('pieEnv', [['Thin $35-49', 45, '#6a6499'], ['Pay $50-60', 38, '#8f78f0'], ['Bonus $70-85', 11, '#4fd18b'], ['Fat $100', 5, '#f2c14e'], ['Golden $250', 1, '#ff9f5a']], '$61.82', 'avg claim');
+
+(async () => {
+  let j = {};
+  try { const r = await fetch('/api/money', { cache: 'no-store' }); j = await r.json(); } catch (e) { j = { err: 'Something went wrong.' }; }
+  if (j.err) { $('gate').style.display = ''; $('gate').innerHTML = j.signedOut ? '<h2>Money flow</h2><p>Sign in with Discord to open it.</p><p><a href="/api/login?to=money">Sign in</a></p>' : `<h2>Money flow</h2><p>${esc(j.err)}</p><p><a href="/casino">Back to the casino</a></p>`; return; }
+  D = j; GAMES = j.games || [];
+  $('app').style.display = '';
+  render();
+  try { const r = await fetch('/api/board', { cache: 'no-store' }); BD = await r.json(); board(view(P)); } catch (e) { BD = { players: [] }; board(view(P)); }
+})();
+}
+</script>
+<script type="module" src="/badge.js"></script>
+</body>
+</html>

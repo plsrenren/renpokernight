@@ -471,6 +471,12 @@ function houseCmds(id, game, net, wager) {
     ...(wager ? [['HINCRBYFLOAT', 'rb:vol:' + wk, id, wager], ...expOnce('rb:vol:' + wk, KEEP_WEEKS)] : []),
     ['HINCRBYFLOAT', 'hs:wk:' + wk, game, -net], ...expOnce('hs:wk:' + wk, KEEP_WEEKS), ...(wk < ROLL_FROM ? [['HINCRBYFLOAT', 'hs:all', game, -net]] : [])];
 }
+// Money flow (/money, Dec 16 2026, Renato): chips that come from OUTSIDE the house books, by week, players' side (+ = chips to players):
+//   mf:wk:<week>  'day job' (+ 'day job #' claims), 'payroll trouble' (lost to the jackpot pot), 'night rewards', 'rsvp', 'lottery', 'team $25', 'packs' (price - refunds)
+// The house's own lines stay in hs:wk (the Players vs the House score reads it, so nothing new goes there). Daily rows come from the
+// snapshot at each reset (snapFlow in _money.js), so a hand costs nothing extra.
+export const flowCmds = (field, amt, n = 0) => { amt = Math.round((+amt || 0) * 100) / 100; if (!amt && !n) return []; const k = 'mf:wk:' + weekKey();
+  return [['HINCRBYFLOAT', k, field, amt], ...(n ? [['HINCRBY', k, field + ' #', n]] : []), ...expOnce(k, KEEP_WEEKS)]; };
 // hs:all for the house games (Dec 12 2026, saves a Redis command a hand): from the week of ROLL_FROM on, hands only count in hs:wk:<week>
 // and the Monday cron adds last week's game lines to hs:all once (rollHouse). Other lines (jackpot, beg, rakeback, ...) still write hs:all directly.
 export const ROLL_FROM = '2026-12-14';
@@ -536,7 +542,8 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
     ...(lost > 0 ? [['HINCRBYFLOAT', 'jp', 'pot', lost]] : []),
     ...(oneShot ? [['HDEL', 'lk', me.id]] : []), ...(divLuck ? [['HDEL', 'lk:h', me.id]] : []), snapCmd(me.id, wk, volNow, netNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
-    ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []));   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
+    ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []),   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
+    ...flowCmds('day job', amt + (trouble ? trouble.take : 0), 1), ...(lost > 0 ? flowCmds('payroll trouble', -lost) : []));   // money flow (/money)
   return { amt, today, base, env, trouble, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
 }
 /** What a claim at `at` pays: WEEKLY_CLAIM if it's the first since the last payday (Thursday) reset (or ever), else DAILY. */

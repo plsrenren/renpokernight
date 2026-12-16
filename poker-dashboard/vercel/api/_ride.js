@@ -43,6 +43,7 @@ import { kv, kvHooks, money, takeChips, weekKey, lastReset, paydayStart, expOnce
 import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
+import { snapFlow } from './_money.js';
 import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
@@ -240,6 +241,7 @@ let qSeen = '';
 export async function sweepRides(now = Date.now()) {
   const dv = await maybeDividend(now).catch(e => { console.error('dividend', e); return null; });   // daily dividend (_dividend.js): only in the hour after the reset
   await snapBets(now).catch(e => console.error('bets by day', e));      // bets by day for /house (_team.js): same hour, once
+  await snapFlow(now).catch(e => console.error('money flow', e));      // money flow by day for /money (_money.js): same hour, once
   // ONE "☀ Today @ The Study" post in #casino (_hustle.js): the dividend line + today's Side Hustle, same hour, once (Dec 15 2026, Renato)
   const sent = await maybeHustlePost(now, dv && dv.line).catch(e => { console.error('daily post', e); return true; });
   if (dv && dv.line && !sent) await postCasino({ content: '☀ **Today @ The Study**\n' + dv.line, allowed_mentions: { parse: [] } }).catch(e => console.error('dividend post', e));
