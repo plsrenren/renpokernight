@@ -492,9 +492,15 @@ export async function rollHouse(now = Date.now()) {
 }
 // Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge). No cap since Dec 3 2026
 // (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).
-export const RAKE = { loss: 0.10, volume: 0.0025 };
-/** What a week pays back (the Wednesday after it ends), from the player's net and total bet at the house games. */
-export const rakeFor = (net, vol = 0) => Math.round((Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume) * 100) / 100;
+// House Fund slice (Dec 16 2026, Renato's "ship" of the fund mockup): from the week of RAKE.fundFrom on, RAKE.fund (25%) of every rakeback goes
+// into the House Fund (_fund.js) and players get the rest. rakeFor = the players' part, rakeSlice = the fund's part, both for week wk.
+export const RAKE = { loss: 0.10, volume: 0.0025, fund: 0.25, fundFrom: '2026-12-21' };
+const rakeAll = (net, vol) => Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume;
+const fundCut = wk => (wk || weekKey()) >= RAKE.fundFrom ? RAKE.fund : 0;
+/** What a week pays back (the Wednesday after it ends), from the player's net and total bet at the house games. wk = that week (default this one). */
+export const rakeFor = (net, vol = 0, wk) => Math.round(rakeAll(net, vol) * (1 - fundCut(wk)) * 100) / 100;
+/** The House Fund's slice of that same rakeback. */
+export const rakeSlice = (net, vol = 0, wk) => Math.round(rakeAll(net, vol) * fundCut(wk) * 100) / 100;
 /** The /chips line: only the rakeback so far, never the loss. '' when they haven't played this week. */
 export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >= 0.01 ? `**${money(r)}** rakeback so far, paid the Wednesday after the week ends` : ''; };
 /** Total bet in a blackjack hand (all hands incl. paid doubles/splits, plus the side bet). */
@@ -542,7 +548,7 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
     ...(lost > 0 ? [['HINCRBYFLOAT', 'jp', 'pot', lost]] : []),
     ...(oneShot ? [['HDEL', 'lk', me.id]] : []), ...(divLuck ? [['HDEL', 'lk:h', me.id]] : []), snapCmd(me.id, wk, volNow, netNow),
     ...(bank.length ? [['HINCRBY', 'ac:n:' + me.id, 'daily', bank.length]] : []),   // each banked day counts toward Clocked In (feedCmds counted today's)
-    ...(buffs.length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []),   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
+    ...(buffs.filter(b => b.luck > 0).length >= AURA ? [['HINCRBY', 'ac:n:' + me.id, 'aura', 1]] : []),   // Aura Farmer title: claimed with AURA (4)+ buffs running (feedCmds already marks ac:dirty)
     ...flowCmds('day job', amt + (trouble ? trouble.take : 0), 1), ...(lost > 0 ? flowCmds('payroll trouble', -lost) : []));   // money flow (/money)
   return { amt, today, base, env, trouble, buffs, luck, oneShot: +oneShot || 0, bank, bankAmt, bal: +bal, weekly, others };
 }
@@ -654,7 +660,7 @@ async function daily(i, s) {
   const tr = r.trouble;
   if (tr) rows.push(`${tr.icon} **${tr.name}** -${money(tr.take)}${tr.tax ? ` · back taxes -${money(tr.tax)}` : ''} → jackpot`);
   // luck players see (buffs + beg events + tip karma); the hidden bet luck is never mentioned
-  const lparts = [...r.buffs.map(b => `${b.name} +${b.luck}`), ...(r.oneShot ? [`${r.oneShot > 0 ? 'good' : 'bad'} luck ${r.oneShot > 0 ? '+' : ''}${r.oneShot}`] : [])];
+  const lparts = [...r.buffs.map(b => `${b.name} ${b.luck < 0 ? '' : '+'}${b.luck}`), ...(r.oneShot ? [`${r.oneShot > 0 ? 'good' : 'bad'} luck ${r.oneShot > 0 ? '+' : ''}${r.oneShot}`] : [])];
   if (r.luck || lparts.length) rows.push(`${r.luck < 0 ? '🐈‍⬛' : '🎲'} **Luck ${r.luck > 0 ? '+' : ''}${r.luck}**${lparts.length ? ` (${lparts.join(', ')})` : ''}`);
   if (nb) rows.push(`${lineFor(BACKPAY_LINES, r.others).replace('$N', nd)} **+${money(r.bankAmt)}**`);
   const color = tr ? 0xff6b6b : env.k === 'gold' || env.k === 'fat' ? 0xf1c75b : env.crit ? 0xff8a3d : 0x8ee0b0;
@@ -674,7 +680,7 @@ async function luckCmd(i, opts, s) {
   const div = +divRaw || 0, rough = badDayLuck(netSince(snap, netNow, netPrev, wk, prevWk));
   const dice = diceSteps(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now));
   const L = Math.max(LUCK_MIN, d.luck + div + rough), o = oddsFor(L);
-  const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** +${b.luck} · ${b.why}`);
+  const rows = d.buffs.list.map(b => `${b.icon} **${b.name}** ${b.luck < 0 ? '' : '+'}${b.luck} · ${b.why}`);
   if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
   if (div) rows.push(`📈 **Dividend luck** +${div} · from the daily dividend, used up by your next envelope`);
   if (rough) rows.push(`🩹 **Rough day** +${rough} · down at the house games since your last envelope`);

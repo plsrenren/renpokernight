@@ -4,18 +4,19 @@
 // (no cap since Dec 3 2026), and the bot posts a plain-text "who got what" note in #casino. The note only shows what people get back,
 // never what they lost (Renato's call). Nets and bets are counted as hands finish (houseCmds in _blackjack.js).
 // Run by the Vercel cron (vercel.json -> /api/roles?rakeback=1). Safe to call any time: each finished week pays once.
-import { kv, money, FEED_KEEP, weekStart, weekKey, rakeFor, RAKE, RAKE_DAY } from './_blackjack.js';
+import { kv, money, FEED_KEEP, weekStart, weekKey, rakeFor, rakeSlice, RAKE, RAKE_DAY } from './_blackjack.js';
+import { fundCmds } from './_fund.js';
 import { postCasino } from './_rewards.js';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
 
-/** Who gets what from a week's rb:wk (nets) and rb:vol (bets) hashes: [{ id, net, vol, amt }], biggest first. */
-export function rakeList(netRaw, volRaw) {
+/** Who gets what from week wk's rb:wk (nets) and rb:vol (bets) hashes: [{ id, net, vol, amt, hf (the House Fund's slice) }], biggest first. */
+export function rakeList(netRaw, volRaw, wk) {
   const net = pairs(netRaw), vol = pairs(volRaw);
   return [...new Set([...Object.keys(net), ...Object.keys(vol)])]
-    .map(id => ({ id, net: Math.round((+net[id] || 0) * 100) / 100, vol: Math.round((+vol[id] || 0) * 100) / 100, amt: rakeFor(net[id], vol[id]) }))
+    .map(id => ({ id, net: Math.round((+net[id] || 0) * 100) / 100, vol: Math.round((+vol[id] || 0) * 100) / 100, amt: rakeFor(net[id], vol[id], wk), hf: rakeSlice(net[id], vol[id], wk) }))
     .filter(p => p.amt >= 0.01).sort((a, b) => b.amt - a.amt);
 }
 
@@ -36,10 +37,10 @@ export async function payRakeback(now = Date.now()) {
   const [first] = await kv(['SET', 'rb:done:' + wk, String(now), 'NX', 'EX', 120 * 86400]);
   if (!first) return { week: wk, skipped: 'already paid' };
   const [netRaw, volRaw, names] = await kv(['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'bj:name']);
-  const people = rakeList(netRaw, volRaw), nm = pairs(names);
+  const people = rakeList(netRaw, volRaw, wk), nm = pairs(names);
   if (!people.length) return { week: wk, paid: [] };
-  const total = Math.round(people.reduce((s, p) => s + p.amt, 0) * 100) / 100;
-  const cmds = [];
+  const total = Math.round(people.reduce((s, p) => s + p.amt, 0) * 100) / 100, slice = Math.round(people.reduce((s, p) => s + p.hf, 0) * 100) / 100;
+  const cmds = [...fundCmds('rake', slice)];   // the House Fund's slice lands in this week's fund result (0 before RAKE.fundFrom)
   for (const p of people) {
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, p.amt], ['HSET', 'rb:paid:' + wk, p.id, p.amt],
       ['LPUSH', 'cas:feed', JSON.stringify({ id: p.id, name: nm[p.id] || 'Someone', game: 'rakeback', why: `${day(from)} to ${day(to)}`, net: p.amt, src: 'night', at: now })]);
@@ -49,7 +50,7 @@ export async function payRakeback(now = Date.now()) {
   await kv(...cmds);
   let posted;
   try { posted = await postCasino({ content: rakeText(people, from, to), allowed_mentions: { parse: [] } }); } catch (e) { console.error('rakeback post', e); posted = 'failed: ' + e.message; }
-  return { week: wk, total, posted, paid: people.map(p => ({ name: nm[p.id] || p.id, net: p.net, bet: p.vol, amt: p.amt })) };
+  return { week: wk, total, fund: slice, posted, paid: people.map(p => ({ name: nm[p.id] || p.id, net: p.net, bet: p.vol, amt: p.amt })) };
 }
 
 // One-time top-up (Dec 3 2026, Renato: "uncap them, backfill"): every week already paid under the old $250 cap gets the
@@ -71,7 +72,7 @@ export async function rakeUncap(now = Date.now()) {
       const [done, netRaw, volRaw, paidRaw] = got.slice(1 + i * 4, 5 + i * 4), wk = weekKey(t);
       if (!done) return; // not paid yet: Wednesday pays it uncapped
       const paid = pairs(paidRaw); let total = 0;
-      for (const p of rakeList(netRaw, volRaw)) {
+      for (const p of rakeList(netRaw, volRaw, wk)) {
         const had = paid[p.id] !== undefined ? +paid[p.id] : Math.min(OLD_CAP, p.amt), add = Math.round((p.amt - had) * 100) / 100;
         if (add < 0.01) continue;
         total += add; report.push({ week: wk, name: nm[p.id] || p.id, add });

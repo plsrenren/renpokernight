@@ -20,6 +20,7 @@
 import { kv, money, takeChips, quarterOf, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
 import { takeCoupon, giveBack } from './_coupons.js';
+import { FUND, fundCmds, takeOverCmds } from './_fund.js';
 
 export const PAIR = { lev: 5, levs: [2, 5, 10, 20], fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], idle: 7 * 86400e3, recent: 7 * 86400e3, list: 30 * 86400e3,
   titles: { arbitrage: 250 } };
@@ -51,6 +52,7 @@ const LINES = {
   lost: ['📉 {R} closed {P}: **-{A}**.', '🫠 {S} outran {L}. {R} is down **{A}**.'],
   even: ['🤷 {R} closed {P} and broke even.'],
   bust: ['🪦 {R}\'s {P} pair got rugged: **-{A}**.'],
+  liq: ['🪦 {R}\'s {P} pair got liquidated: **-{A}**. 🏦 The House Fund takes it from here.'],
   freeLost: ['🎟 {R}\'s free {P} pair ended. It cost nothing.']
 };
 const fill = (t, v) => t.replaceAll('{R}', `**${clean(v.r)}**`).replaceAll('{P}', v.p).replaceAll('{L}', `**${clean(v.l)}**`).replaceAll('{S}', `**${clean(v.s)}**`).replaceAll('{A}', v.a || '');
@@ -103,11 +105,12 @@ export async function startPair(me, l, s, amt, opt = {}) {
 async function settle(id, r, LP, why, quiet = false) {
   const [gone] = await kv(['HDEL', 'pr:on', id]);
   if (!+gone) return null;
-  const now = Date.now(), lp = pairLp(r, LP), { pay, net, v } = payout(r, lp, why === 'bust');
+  const now = Date.now(), lp = pairLp(r, LP), { pay, net, v } = payout(r, lp, why === 'bust' || why === 'liq');
   const moved = Math.abs(lp - r.e) > 1e-9;
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
   if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
+  if (why === 'liq') cmds.push(...takeOverCmds('pr', id + '|' + r.st, r, now));   // the House Fund keeps the pair (sweepFundPr)
   if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free pair that never moved: the coupon comes back
   const n = [];
   if (net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, 'prwon', net]);
@@ -119,8 +122,8 @@ async function settle(id, r, LP, why, quiet = false) {
   await kv(...cmds);
   if (r.f && !moved && r.cp) await giveBack(id, r).catch(e => console.error('coupon back', e));   // a desk coupon that never moved comes back
   if (!quiet) {
-    const k = r.f && net <= 0 ? 'freeLost' : why === 'bust' ? 'bust' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
-    say(fill(pick(LINES[k]), { r: r.nm, p: tag(r), l: r.ln, s: r.sn, a: money(Math.abs(why === 'bust' ? r.a : net)) }));
+    const k = r.f && net <= 0 ? 'freeLost' : why === 'bust' || why === 'liq' ? why : net > 0 ? 'won' : net < 0 ? 'lost' : 'even';
+    say(fill(pick(LINES[k]), { r: r.nm, p: tag(r), l: r.ln, s: r.sn, a: money(Math.abs(why === 'bust' || why === 'liq' ? r.a : net)) }));
   }
   if (why !== 'q') await marks([r.l, r.s]).catch(e => console.error('pair marks', e));
   return seen;
@@ -145,14 +148,15 @@ export async function checkPairs(pid) {
   if (!mine.length) { await marks([pid], raw); return; }
   for (const [id, r] of mine) {
     const lp = pairLp(r, LP), { net, v } = payout(r, lp);
-    const why = v <= 0 ? 'bust' : r.f ? (Date.now() >= lockedUntil(r) ? 'free7' : null) : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
+    const why = v <= 0 ? 'bust' : !r.f && v <= r.a * FUND.liq ? 'liq' : r.f ? (Date.now() >= lockedUntil(r) ? 'free7' : null) : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
     if (why) await settle(id, r, LP, why).catch(e => console.error('pair check', e));
   }
 }
 
 /** From sweepRides (~every 25 minutes, with the table sweep): 7 days with neither playing, $0 leftovers, old quarters. */
 export async function sweepPairs(now = Date.now()) {
-  const [raw] = await kv(['HGETALL', 'pr:on']);
+  const [raw, fpos] = await kv(['HGETALL', 'pr:on'], ['HLEN', 'hf:pos:pr']);
+  if (+fpos) await sweepFundPr(now).catch(e => console.error('fund pr', e));
   const all = list(raw);
   if (!all.length) return 0;
   const q = quarterOf(now), qs = [...new Set(all.map(([, r]) => r.q))];
@@ -162,15 +166,37 @@ export async function sweepPairs(now = Date.now()) {
   for (const [id, r] of all) {
     const LP = LPq[r.q];
     if (r.q !== q) { await settle(id, r, LP, 'q', true).catch(e => console.error('pair sweep', e)); n++; continue; }
-    if (worth(r, pairLp(r, LP)) <= 0) { await settle(id, r, LP, 'bust').catch(e => console.error('pair sweep', e)); n++; continue; }
+    const w = worth(r, pairLp(r, LP));
+    if (w <= 0 || (!r.f && w <= r.a * FUND.liq)) { await settle(id, r, LP, w <= 0 ? 'bust' : 'liq').catch(e => console.error('pair sweep', e)); n++; continue; }
     if (r.f && now >= lockedUntil(r)) { await settle(id, r, LP, 'free7').catch(e => console.error('pair sweep', e)); n++; continue; }   // free pairs end after 7 days (Renato, Dec 15 2026)
     if (now - Math.max(+r.st || 0, T[r.l] || 0, T[r.s] || 0) > PAIR.idle) { await settle(id, r, LP, 'idle7').catch(e => console.error('pair sweep', e)); n++; }
   }
   return n;
 }
 
+/** House Fund pairs (liquidated pairs, hf:pos:pr '<rider>|<start>'): closed FUND.hold after the take-over, at $0, at the quarter change,
+ *  or all of them when force (quarter close). What the pair pays then (wins less PAIR.fee) goes to the fund's week as 'liq'. */
+export async function sweepFundPr(now = Date.now(), force = false) {
+  const [raw] = await kv(['HGETALL', 'hf:pos:pr']), all = list(raw);
+  if (!all.length) return 0;
+  const q = quarterOf(now), LPq = {};
+  let n = 0;
+  for (const [f, r] of all) {
+    if (!LPq[r.q]) LPq[r.q] = await prices(r.q);
+    const v = worth(r, pairLp(r, LPq[r.q]));
+    if (!(force || r.q !== q || v <= 0 || now - (+r.hfAt || 0) >= FUND.hold)) continue;
+    const [gone] = await kv(['HDEL', 'hf:pos:pr', f]);
+    if (!+gone) continue;
+    const pay = v > r.a ? r2(r.a + (v - r.a) * (1 - PAIR.fee)) : v;
+    if (pay > 0) await kv(...fundCmds('liq', pay));
+    n++;
+  }
+  return n;
+}
+
 /** Quarter close (from closeQuarter in _ride.js): every pair settles quietly at its quarter's last prices. Returns how many. */
 export async function closePairs(old) {
+  await sweepFundPr(Date.now(), true).catch(e => console.error('fund pr close', e));
   const [raw] = await kv(['HGETALL', 'pr:on']), all = list(raw);
   if (!all.length) return 0;
   const LPq = {};

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The House Fund (Dec 16 2026, Renato's "looks good, ship" of mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5): players buy into the
+     house's seat on the Board and split the week's result at the Monday close. Server: api/_fund.js (GET /api/fund = state,
+     POST /api/fund {a:'hf-in'|'hf-undo'|'hf-out'|'hf-stay'}). Linked from the Board's view tabs + the Casino menu. -->
+<title>House Fund · The Study</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/badge.css">
+<style>
+:root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--t:"Bebas Neue",Impact,sans-serif;--m:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);background-image:linear-gradient(115deg,rgba(143,120,240,.16) 0 26%,transparent 26%),radial-gradient(60% 40% at 100% 0%,rgba(224,80,127,.22),transparent 70%);background-attachment:fixed;color:var(--tx);font:15px/1.45 "Space Grotesk",system-ui,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
+@media(max-width:600px){.wrap{padding:12px 16px 40px}}
+h1{font:400 56px/.9 var(--t);margin:10px 0 4px;letter-spacing:.02em}
+h2{font:400 28px/1 var(--t);margin:0 0 8px;letter-spacing:.03em}
+.sub{color:var(--mu);margin:2px 0 0;font-size:15px;max-width:720px}
+.note{font-size:13px;color:var(--mu);margin:8px 0 0}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.back{font:400 18px/1 var(--t);letter-spacing:.06em;color:var(--gold);text-decoration:none;background:var(--card2);padding:12px 14px 10px;display:inline-block}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--card);border-left:4px solid var(--vio);padding:12px 14px}
+.kpi.g{border-color:var(--gold)}
+.kpi .k{font:400 15px/1 var(--t);letter-spacing:.1em;color:var(--mu)}
+.kpi .v{font:400 clamp(28px,3.4vw,40px)/1 var(--t);margin-top:4px}
+.kpi .d{font-size:12.5px;color:var(--mu)}
+.card{background:var(--card);padding:16px;margin-top:12px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.g2 .card{margin-top:12px}
+@media(max-width:900px){.g2{grid-template-columns:minmax(0,1fr)}}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--mu)}
+.row span:last-child{font-family:var(--m);font-size:13.5px;white-space:nowrap}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:400 18px/1 var(--t);letter-spacing:.06em;background:var(--card2);color:var(--tx);border:0;padding:12px 14px 10px;min-height:44px;cursor:pointer}
+.seg button.on{background:var(--gold);color:#15132a}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.amt{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.amt input{font:600 16px var(--m);background:var(--card2);color:var(--tx);border:1px solid var(--line);padding:10px 12px;width:9em;min-height:44px}
+.btn{font:400 20px/1 var(--t);letter-spacing:.06em;border:0;padding:13px 18px 11px;min-height:46px;cursor:pointer;background:var(--gold);color:#15132a;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);padding-right:24px}
+.btn.dk{background:var(--card2);color:var(--tx)}
+.btn.pk{background:var(--pink);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.msg{margin-top:10px;font-size:14px;min-height:1.4em}
+.msg.err{color:var(--dn)}.msg.ok{color:var(--up)}
+.tag{font:400 13px/1 var(--t);letter-spacing:.1em;padding:4px 8px 2px;background:var(--card2);color:var(--mu);margin-left:6px;vertical-align:3px}
+.tag.p{background:var(--pink);color:#fff}
+.parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.parts div{background:var(--card2);padding:9px 10px}
+.parts .k{font:400 14px/1 var(--t);letter-spacing:.08em;color:var(--mu)}
+.parts .v{font:400 26px/1.1 var(--t)}
+.parts .d{font-size:12px;color:var(--mu)}
+@media(max-width:500px){.parts{grid-template-columns:minmax(0,1fr)}}
+ul.rules{margin:0;padding-left:18px;font-size:14.5px}
+ul.rules li{margin:5px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:400 15px/1 var(--t);letter-spacing:.08em;color:var(--mu);text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--m);font-size:13px;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;font-family:inherit}
+td:first-child{font-size:14px;white-space:normal}
+.scroll{overflow-x:auto}
+.empty{color:var(--mu);font-size:14px;padding:8px 0}
+a{color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. Members sit on the other side of the rides, take over trades about to rug, and get a slice of everyone's rakeback. It all settles every Monday.</p></div>
+    <a class="back" href="/board">‹ The Board</a>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="g2">
+    <div class="card" id="you"></div>
+    <div class="card">
+      <h2>This week so far</h2>
+      <div class="parts" id="parts"></div>
+      <div id="wk"></div>
+    </div>
+  </div>
+  <div class="g2">
+    <div class="card"><h2>Who's in</h2><div id="mem"></div></div>
+    <div class="card"><h2>Past weeks</h2><div class="scroll" id="hist"></div></div>
+  </div>
+  <div class="card">
+    <h2>How it works</h2>
+    <ul class="rules" id="rules"></ul>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (n, sign) => { n = +n || 0; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = wk => { const d = new Date(wk + 'T16:00:00Z'); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+let F = null, side = 'in', amt = 250, busy = false, note = null;
+
+const left = ms => { ms = Math.max(0, ms - Date.now()); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return d ? `${d}d ${h}h` : `${h}h ${m}m`; };
+
+function draw() {
+  const f = F, c = f.cfg, M = f.size, tot = M + c.seed, me = f.me, w = f.week;
+  $('kpis').innerHTML = [
+    ['Fund price', f.price.toFixed(2), 'started at 100.00', 'g'],
+    ['Members in', money(M), `${f.members.length} member${f.members.length === 1 ? '' : 's'}${f.pending ? ` · ${money(f.pending)} joining Monday` : ''}`],
+    ['The house', money(c.seed), 'always in as a partner'],
+    ['Settles in', left(w.end), 'Monday 16:00 UTC'],
+  ].map(k => `<div class="kpi ${k[3] || ''}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${esc(k[2])}</div></div>`).join('');
+
+  $('parts').innerHTML = [
+    ['Rides', w.rides, `${w.n} ride${w.n === 1 ? '' : 's'} closed`],
+    ['Liquidations', w.liq, `${w.l} taken over${f.held ? ` · ${f.held} held now` : ''}`],
+    ['Rakeback slice', w.rake, 'paid Wednesdays'],
+  ].map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
+  const e = w.est;
+  $('wk').innerHTML = `<div class="row"><span>Fund result</span><span class="${cls(w.R)}">${money(w.R, 1)}</span></div>`
+    + (M > 0 ? `<div class="row"><span>Members' part (${Math.round(M / tot * 100)}% of the fund)</span><span class="${cls(e.raw)}">${money(e.raw, 1)}</span></div>`
+      + (e.house ? `<div class="row"><span>${e.house > 0 ? 'House floor covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '')
+      + `<div class="row"><span>Members get if it ended now</span><span class="${cls(e.got)}">${money(e.got, 1)} (${M ? (e.got / M * 100 >= 0 ? '+' : '') + (e.got / M * 100).toFixed(1) : '0.0'}%)</span></div>` : '')
+    + `<p class="note">Only closed trades count. Trades still open land in the week they close.</p>`;
+
+  // you
+  let y = '';
+  if (!me) y = `<h2>Your spot</h2><p class="sub">Sign in with Discord to buy in.</p><p><a class="btn" href="/api/login?to=fund" style="display:inline-block;text-decoration:none">Sign in</a></p>`;
+  else {
+    const have = me.v + me.in, room = Math.max(0, c.max - have), share = M > 0 && me.v ? me.v / tot : 0;
+    y = `<h2>Your spot${me.out ? '<span class="tag p">CASHING OUT</span>' : ''}</h2>`
+      + `<div class="row"><span>In the fund</span><span>${money(me.v)}</span></div>`
+      + (me.in ? `<div class="row"><span>Joining at the Monday close</span><span>${money(me.in)}</span></div>` : '')
+      + (me.v ? `<div class="row"><span>Your share of the fund</span><span>${(share * 100).toFixed(1)}%</span></div>` : '')
+      + `<div class="row"><span>Luck while you're in</span><span>${me.v + me.in >= c.luckPer ? '−' + Math.min(c.luckMax, Math.floor((me.v + me.in) / c.luckPer)) + ' on dailies' : 'none'}</span></div>`
+      + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`;
+    if (me.out) y += `<p class="note">You'll get ${me.out === 'all' ? 'all of it' : money(+me.out)} back at the Monday close, at that week's price.</p><div class="amt"><button class="btn dk" data-do="hf-stay">Stay in</button></div>`;
+    else {
+      y += `<div class="seg" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' ? 'on' : ''}">Buy in</button>${me.v ? `<button data-s="out" class="${side === 'out' ? 'on' : ''}">Cash out</button>` : ''}</div>`;
+      if (side === 'in' || !me.v) {
+        y += room >= c.min ? `<div class="amt"><span class="seg">${[50, 100, 250, 500, 1000].filter(a => a <= room).map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">$${a.toLocaleString()}</button>`).join('')}</span></div>`
+          + `<div class="amt"><input id="amt" type="number" inputmode="decimal" min="${c.min}" max="${room}" step="1" value="${Math.min(amt, room)}" aria-label="Amount"><button class="btn" data-do="hf-in">Buy in ${money(Math.min(amt, room))}</button></div>`
+          + `<p class="note">${money(c.min)} to ${money(c.max)} in all. Chips come out of your balance now and join at the Monday close.</p>`
+          : `<p class="note">You're at the ${money(c.max)} limit.</p>`;
+        if (me.in) y += `<div class="amt"><button class="btn dk" data-do="hf-undo">Take back the ${money(me.in)} joining</button></div>`;
+      } else y += `<div class="amt"><button class="btn pk" data-do="hf-out" data-all="1">Cash out all</button><input id="out" type="number" inputmode="decimal" min="1" max="${me.v}" step="1" placeholder="or an amount" aria-label="Cash out amount"><button class="btn dk" data-do="hf-out">Cash out that</button></div>`
+        + `<p class="note">Paid at the Monday close at that week's price. You stay in until then.</p>`;
+    }
+  }
+  $('you').innerHTML = y + `<div class="msg ${note ? note.k : ''}" role="status">${note ? esc(note.t) : ''}</div>`;
+
+  $('mem').innerHTML = f.members.length || f.joining ? `<table><thead><tr><th>Member</th><th>In</th><th>Share</th><th>Luck</th></tr></thead><tbody>`
+    + f.members.map(m => `<tr><td>${esc(m.n)}</td><td>${money(m.v)}</td><td>${(m.v / tot * 100).toFixed(1)}%</td><td>${m.lk || '–'}</td></tr>`).join('')
+    + `<tr><td>The house</td><td>${money(c.seed)}</td><td>${(c.seed / tot * 100).toFixed(1)}%</td><td>–</td></tr></tbody></table>`
+    + (f.joining ? `<p class="note">${f.joining} more joining at the Monday close (${money(f.pending)}).</p>` : '')
+    : `<p class="empty">Nobody's in yet. The first members join at the next Monday close.</p>`;
+
+  $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Rides</th><th>Liq.</th><th>Rake</th><th>Members</th><th>Price</th></tr></thead><tbody>`
+    + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.got)}">${h.M > 0 ? (h.pct > 0 ? '+' : '') + h.pct.toFixed(1) + '%' : '–'}</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
+    : `<p class="empty">The first week settles at the next Monday close.</p>`;
+
+  $('rules').innerHTML = [
+    `Buy in ${money(c.min)} to ${money(c.max)}. Chips join at the next Monday close (16:00 UTC) and stay in for the week. Cash out at any Monday close.`,
+    `Rides: the fund is the other side of every paid back, fade and Blue vs Red ride. When a rider wins, the fund pays; when they lose, it collects. Counted when the ride closes.`,
+    `Liquidations: a table ride or pair that falls to ${Math.round(c.liq * 100)}% of its stake is closed with nothing back. The fund takes it over and gets what it's worth 7 days later (or at $0, or the quarter close).`,
+    `Rakeback slice: from the week of Dec 21, 25% of everyone's weekly rakeback goes into the fund, paid with Wednesday's rakeback.`,
+    `The house is always in with ${money(c.seed)}, so members get their share of the result. Floor: members never lose more than ${Math.round(c.floor * 100)}% in a week, the house covers the rest. In a winning week the house keeps ${Math.round(c.cut * 100)}% of the members' win.`,
+    `Members play with less luck: −1 on dailies for every ${money(c.luckPer)} in, down to −${c.luckMax}.`,
+    `Free rides, coupons, dividends, the 5% ride tip and Blue vs Red prizes stay on the house.`,
+  ].map(t => `<li>${esc(t)}</li>`).join('');
+}
+
+async function load() {
+  try { const r = await fetch('/api/fund', { cache: 'no-store' }); F = await r.json(); } catch (e) { F = null; }
+  if (!F || F.err) { $('kpis').innerHTML = `<p class="empty">${esc((F && F.err) || "Couldn't load the fund. Try again in a moment.")}</p>`; return; }
+  draw();
+}
+async function act(a, extra = {}) {
+  if (busy) return; busy = true; note = null;
+  document.querySelectorAll('#you button').forEach(b => b.disabled = true);
+  let j; try { const r = await fetch('/api/fund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...extra }) }); j = await r.json(); } catch (e) { j = { err: 'Something went wrong.' }; }
+  busy = false;
+  if (j.fund) F = j.fund;
+  note = j.err ? { k: 'err', t: j.err } : { k: 'ok', t: a === 'hf-in' ? "You're in. Your chips join at the Monday close." : a === 'hf-undo' ? 'Chips are back in your balance.' : a === 'hf-out' ? "Done. You'll be paid at the Monday close." : "You're staying in." };
+  if (a === 'hf-out' && !j.err) side = 'in';
+  if (F && F.me && window.SB && typeof F.me.bal === 'number') window.SB.bal(F.me.bal);
+  draw();
+}
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-s]'); if (s) { side = s.dataset.s; note = null; draw(); return; }
+  const a = e.target.closest('[data-a]'); if (a) { amt = +a.dataset.a; note = null; draw(); return; }
+  const d = e.target.closest('[data-do]'); if (!d) return;
+  if (d.dataset.do === 'hf-in') act('hf-in', { amt: +($('amt') ? $('amt').value : amt) });
+  else if (d.dataset.do === 'hf-out') act('hf-out', { amt: d.dataset.all ? 'all' : +($('out').value || 0) });
+  else act(d.dataset.do);
+});
+document.addEventListener('input', e => { if (e.target.id === 'amt') { amt = +e.target.value || 0; const b = document.querySelector('[data-do="hf-in"]'); if (b) b.textContent = 'Buy in ' + money(amt); } });
+load();
+setInterval(() => { if (!document.hidden && !busy) load(); }, 120e3);
+</script>
+<script type="module" src="/badge.js"></script>
+</body>
+</html>

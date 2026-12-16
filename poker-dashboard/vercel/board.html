@@ -236,6 +236,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .tt button:disabled{cursor:default;opacity:.5}
 .chart svg{touch-action:pan-y}
 .vw{display:flex;margin:0 0 8px}.vw button{flex:1;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:var(--card2);border:0;color:var(--mu);cursor:pointer}.vw button.on{background:var(--gold);color:#15132a}
+.vw a.hf{flex:1;display:flex;align-items:center;justify-content:center;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:var(--card2);color:var(--gold);text-decoration:none}.strip .vw a.hf{font-size:13px;padding:3px 0 1px}
 .ava.ic{background:var(--card2);color:var(--c);border-left:3px solid var(--c)}
 .vs{margin-top:12px;font-size:12px;color:var(--mu)}.vs .bar{display:flex;height:10px;margin:6px 0 4px}.vs .bar i{display:block;height:100%}.vs b{color:var(--tx)}
 .tv{font:600 22px var(--mono);margin:6px 0 2px}
@@ -267,7 +268,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="hdr"><div class="ttl"><h1 class="pg-h1">The Board</h1>
 <p class="sub">Every casino player is a stock. Back the hot ones, fade the cold ones.</p></div>
 <div class="bn"><div class="card qc" id="qc"></div><div class="card qc dv" id="dv"></div></div></div>
-<div class="strip" id="strip"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button></div>
+<div class="strip" id="strip"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button><a href="/fund" class="hf" title="House Fund: be the house on the Board">🏦 FUND</a></div>
  <div class="lst"><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div><div class="swh" id="swh"><b data-swipe>›</b></div><div class="swc" id="swc"></div></div></div>
 <div class="card bvr" id="bvr" hidden></div>
 <div class="grid">
@@ -749,7 +750,7 @@ function summary() {
 
 
 // ---------- your rides ----------
-const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', free7: 'free ride done (7 days)', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it', week: 'Monday close' };
+const WHY = { bust: 'rugged', liq: 'liquidated, the House Fund took it', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', free7: 'free ride done (7 days)', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it', week: 'Monday close' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
 // Everyone's open trades (Renato, Dec 14 2026: "make current trades public"): every back / fade on a player or a table, newest first,
 // from the b / f lists the board already sends (no extra reads). Signed out = this view only.

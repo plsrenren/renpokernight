@@ -25,9 +25,9 @@ const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
 
-/** Rakeback owed so far from a week's rb:wk (nets) and rb:vol (bets). */
-export const owedFrom = (netRaw, volRaw) => { const n = pairs(netRaw), v = pairs(volRaw);
-  return r2([...new Set([...Object.keys(n), ...Object.keys(v)])].reduce((t, id) => t + rakeFor(n[id], v[id]), 0)); };
+/** Rakeback owed so far from week wk's rb:wk (nets) and rb:vol (bets) (players' part, after the House Fund slice). */
+export const owedFrom = (netRaw, volRaw, wk) => { const n = pairs(netRaw), v = pairs(volRaw);
+  return r2([...new Set([...Object.keys(n), ...Object.keys(v)])].reduce((t, id) => t + rakeFor(n[id], v[id], wk), 0)); };
 
 /** The players' result against the house for one week (+ = players up), from its hs:wk hash.
  *  owed = rakeback owed so far, used while the week's rakeback isn't in the books yet. */
@@ -119,7 +119,7 @@ export async function teamWeek(now = Date.now()) {
   const [first] = await kv(['SET', 'tm:done:' + last, String(now), 'NX', 'EX', KEEP]);
   if (!first) return { week: last, skipped: 'already done' };
   const [hs, vol, names, tm, net] = await kv(['HGETALL', 'hs:wk:' + last], ['HGETALL', 'rb:vol:' + last], ['HGETALL', 'bj:name'], ['HGETALL', 'tm'], ['HGETALL', 'rb:wk:' + last]);
-  const team = teamNet(hs, owedFrom(net, vol)), won = team > 0.004, t = pairs(tm), nm = pairs(names), v = pairs(vol);
+  const team = teamNet(hs, owedFrom(net, vol, last)), won = team > 0.004, t = pairs(tm), nm = pairs(names), v = pairs(vol);
   const streak = won ? (+t.streak || 0) + 1 : 0, best = Math.max(+t.best || 0, streak);
   const who = Object.keys(v).filter(id => +v[id] >= TEAM.minBet);
   const P = potFrom(vol), potPaid = team >= TEAM.pot.minWin - 0.004 && P.pot > 0;

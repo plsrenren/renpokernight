@@ -123,7 +123,7 @@ export async function trophyView(uid, viewer, sh, now = Date.now()) {
     const netL = +my[0] || 0, paidL = my[1] === null ? null : +my[1], netWeeks = my.slice(2, 2 + weeks.length).map(v => +v || 0), netQ = netWeeks.slice(0, nq), bf = my.slice(2 + weeks.length);
     out.mine = {
       net: { wk: r2(netWeeks[0] || 0), lw: r2(netL), q: r2(sum(netQ)), y: r2(sum(netWeeks)) },
-      rake: { wk: rakeFor(netWeeks[0] || 0, vol.wk), lw: paidL !== null ? paidL : rakeFor(netL, vol.lw), q: r2(netQ.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)), y: r2(netWeeks.reduce((t, v, i) => t + rakeFor(v, volWeeks[i]), 0)) },
+      rake: { wk: rakeFor(netWeeks[0] || 0, vol.wk, weeks[0]), lw: paidL !== null ? paidL : rakeFor(netL, vol.lw, lwk), q: r2(netQ.reduce((t, v, i) => t + rakeFor(v, volWeeks[i], weeks[i]), 0)), y: r2(netWeeks.reduce((t, v, i) => t + rakeFor(v, volWeeks[i], weeks[i]), 0)) },
       buffs: buffView(activeBuffs(bf[0], bf[1], uid)),
       next: (() => { try { return nextAccolade(numN, Object.keys(acc)); } catch (e) { return null; } })(),
       owned: owned.map(id => ({ id, n: count(id) })),   // for "Pick your 6"

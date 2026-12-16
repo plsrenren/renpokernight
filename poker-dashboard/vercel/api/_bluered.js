@@ -20,6 +20,7 @@ import { kv, money, takeChips, quarterOf, weekKey, weekStart, expOnce, KEEP_WEEK
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
 import { takeCoupon, giveBack } from './_coupons.js';
 import { postCasino } from './_rewards.js';
+import { fundCmds } from './_fund.js';
 
 export const BVR = { start: '2026-12-21', min: 10, prize: 10, lev: 5, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], list: 30 * 86400e3, keep: 60 * 86400 };
 const WEEK = 7 * 864e5;
@@ -162,7 +163,7 @@ async function settleRide(id, r, lp, why, quiet = false) {
   if (!+gone) return null;
   const now = Date.now(), { pay, net } = payout(r, lp, why === 'bust'), moved = Math.abs((+lp || 0) - r.e) > 1e-9;
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
-  if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
+  if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a], ...fundCmds('rides', -net, 1));   // the House Fund is the other side of paid team rides
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
   if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free ride that never moved: the coupon comes back
   if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `backed Team ${NAME[r.k]}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);

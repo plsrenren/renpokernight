@@ -14,6 +14,7 @@
 //   ix:wk 'quarter|log price' of $STUDY at the last Monday cron (Bull Run); ix:sw (old 25-minute sweep gate, unused since Dec 12 2026: the sweep now goes by the clock).
 import { kv, kvHooks, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds } from './_ride.js';
+import { FUND, fundCmds, takeOverCmds } from './_fund.js';
 
 // Same ticket as player rides (Renato, Dec 11 2026): Quick = $10-100, 5x, no end; Advanced = any $5-500, how much it moves (TABLE.levs, in the spot
 // player rides have "per hand"), ride for no end / session (closes after TABLE.idle with no hand at that table) / 10 / 20 / 40 of that table's hands,
@@ -32,7 +33,7 @@ export const worth = (r, lp) => Math.max(0, r2(r.a * (1 + levOf(r) * (r.f ? -1 :
  *  take profit = g after the fee >= tp, stop loss = g <= -sl, and g <= -a is $0 (rugged). */
 function bounds(r) {
   const aL = r.a * levOf(r), up = G => Math.log(1 + G / aL), dn = G => G >= aL ? null : Math.log(1 - G / aL);
-  const loss = Math.min(+r.sl || r.a, r.a), win = +r.tp ? r.tp / (1 - TABLE.fee) : 0;
+  const L = r.a * (1 - FUND.liq), loss = Math.min(+r.sl || L, L), win = +r.tp ? r.tp / (1 - TABLE.fee) : 0;
   const [lo, hi] = r.f ? [win ? dn(win) : null, up(loss)] : [dn(loss), win ? up(win) : null];
   return [lo === null ? null : r.e + lo, hi === null ? null : r.e + hi];
 }
@@ -59,7 +60,8 @@ const LINES = {
   won: ['💰 {R} closed {T}: **+{A}** ({I} → {P}).', '📈 {R} cashed out of {T} for **+{A}**.'],
   lost: ['📉 {R} closed {T}: **-{A}** ({I} → {P}).', '🫠 {R} gave up on {T}: **-{A}**.'],
   even: ['🤷 {R} closed {T} and broke even.'],
-  bust: ['🪦 {R}\'s {T} ride got rugged: **-{A}**.']
+  bust: ['🪦 {R}\'s {T} ride got rugged: **-{A}**.'],
+  liq: ['🪦 {R}\'s {T} ride got liquidated: **-{A}**. 🏦 The House Fund takes it from here.']
 };
 const fill = (t, v) => t.replaceAll('{R}', `**${clean(v.r)}**`).replaceAll('{T}', `**${v.t}**`).replaceAll('{A}', v.a || '').replaceAll('{P}', v.p || '').replaceAll('{I}', v.i || '');
 
@@ -90,13 +92,14 @@ export async function startTable(me, k, amt, fade = false, opt = {}) {
 async function settle(id, r, lp, why, quiet = false) {
   const [gone] = await kv(['HDEL', 'ix:on', id + '|' + r.k]);
   if (!+gone) return null;
-  const now = Date.now(), v = why === 'bust' ? 0 : worth(r, lp), gain = r2(v - r.a);
+  const now = Date.now(), v = why === 'bust' || why === 'liq' ? 0 : worth(r, lp), gain = r2(v - r.a);
   const pay = gain > 0 ? r2(r.a + gain * (1 - TABLE.fee)) : v, net = r2(pay - r.a), t = INDEX.names[r.k];
   const cmds = [['HINCRBYFLOAT', 'rd:held', id, -r.a], ...bookCmds(id, net, r.a)];
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
+  if (why === 'liq') cmds.push(...takeOverCmds('ix', id + '|' + r.k + '|' + r.s, r, now));   // the House Fund keeps the position (sweepFundIx)
   const n = [];
   if (r.k === 'all' && net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, r.f ? 'ixhouse' : 'ixteam', net]);
-  if (why !== 'bust' && net >= r.a * TABLE.diamond) n.push(['HSET', 'ac:n:' + id, 'ixdiamond', 1]);
+  if (why !== 'bust' && why !== 'liq' && net >= r.a * TABLE.diamond) n.push(['HSET', 'ac:n:' + id, 'ixdiamond', 1]);
   if (why === 'stop' && now - r.s < TABLE.paper) n.push(['HSET', 'ac:n:' + id, 'ixpaper', 1]);
   if (v <= 0) n.push(['HSET', 'ac:n:' + id, 'ixrug', 1]);
   if (r.k === 'all' && now - r.s >= TABLE.fund) n.push(['HSET', 'ac:n:' + id, 'ixfund', 1]);
@@ -105,7 +108,7 @@ async function settle(id, r, lp, why, quiet = false) {
   const seen = { ix: 1, lev: levOf(r), k: r.k, pn: t, d: r.f ? 1 : 0, n: 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
   cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, DONE_KEEP]);
   await kv(...cmds);
-  if (!quiet) say(fill(pick(LINES[why === 'bust' ? 'bust' : net > 0 ? 'won' : net < 0 ? 'lost' : 'even']), { r: r.nm, t, a: money(Math.abs(net)), i: px(r.e), p: px(lp) }));
+  if (!quiet) say(fill(pick(LINES[why === 'bust' || why === 'liq' ? why : net > 0 ? 'won' : net < 0 ? 'lost' : 'even']), { r: r.nm, t, a: money(Math.abs(net)), i: px(r.e), p: px(lp) }));
   if (why !== 'q') await refreshTrg().catch(e => console.error('table trg', e));
   return seen;
 }
@@ -127,7 +130,7 @@ export async function checkTables(keys) {
   let H = null;
   for (const [id, r] of mine) {
     const lp = LP[r.k] || 0, v = worth(r, lp), g = r2(v - r.a), net = g > 0 ? r2(g * (1 - TABLE.fee)) : g;
-    let why = v <= 0 ? 'bust' : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
+    let why = v <= 0 ? 'bust' : v <= r.a * FUND.liq ? 'liq' : r.tp && net >= r.tp ? 'tp' : r.sl && net <= -r.sl ? 'sl' : null;
     if (!why && +r.mx) {
       if (!H) { const [h] = await kv(['LRANGE', 'ix:h:' + q, 0, 999]); H = (h || []).map(x => String(x).split('|')); }
       const n = H.filter(e => +e[0] > r.s && (r.k === 'all' || INDEX.key[e[4]] === r.k)).length;
@@ -142,7 +145,8 @@ const rides = raw => { const o = []; for (let i = 0; i < (raw || []).length; i +
 
 /** From sweepRides (every 5 minutes, gated to ~25): rugs rides worth $0, settles leftovers from an old quarter, gives Index Fund. */
 export async function sweepTables(now = Date.now()) {
-  const [raw] = await kv(['HGETALL', 'ix:on']);
+  const [raw, fpos] = await kv(['HGETALL', 'ix:on'], ['HLEN', 'hf:pos:ix']);
+  if (+fpos) await sweepFundIx(now).catch(e => console.error('fund ix', e));
   const all = rides(raw);
   if (!all.length) return 0;
   const q = quarterOf(now), qs = [...new Set(all.map(([, r]) => r.q))], lps = await kv(...qs.map(x => ['HGETALL', 'ix:lp:' + x]));
@@ -157,11 +161,33 @@ export async function sweepTables(now = Date.now()) {
       if (now - lastAt > TABLE.idle) { await settle(id, r, lp, 'idle').catch(e => console.error('table sweep', e)); n++; continue; }
     }
     if (r.q !== q) { await settle(id, r, lp, 'q', true).catch(e => console.error('table sweep', e)); n++; continue; }
-    if (worth(r, lp) <= 0) { await settle(id, r, lp, 'bust').catch(e => console.error('table sweep', e)); n++; continue; }
+    const w = worth(r, lp);
+    if (w <= r.a * FUND.liq) { await settle(id, r, lp, w <= 0 ? 'bust' : 'liq').catch(e => console.error('table sweep', e)); n++; continue; }
     // never rewrite the ride here (a close in between would bring it back): the title count only
     if (r.k === 'all' && now - r.s >= TABLE.fund) { const [nw] = await kv(['HSETNX', 'ac:n:' + id, 'ixfund', 1]); if (+nw) await kv(['SADD', 'ac:dirty', id]); }
   }
   if (n) await refreshTrg().catch(e => console.error('table trg', e));
+  return n;
+}
+
+/** House Fund positions (liquidated table rides, hf:pos:ix '<id>|<key>|<start>'): closed by the sweep FUND.hold after the take-over, at $0,
+ *  at the quarter change, or all of them when force (quarter close). What the ride pays then (wins less TABLE.fee) goes to the fund's week as 'liq'. */
+export async function sweepFundIx(now = Date.now(), force = false) {
+  const [raw] = await kv(['HGETALL', 'hf:pos:ix']);
+  const all = []; for (let i = 0; i < (raw || []).length; i += 2) { try { all.push([raw[i], JSON.parse(raw[i + 1])]); } catch (e) {} }
+  if (!all.length) return 0;
+  const q = quarterOf(now), qs = [...new Set(all.map(([, r]) => r.q))], lps = await kv(...qs.map(x => ['HGETALL', 'ix:lp:' + x]));
+  const LP = {}; qs.forEach((x, i) => { const o = LP[x] = {}; const a = lps[i] || []; for (let j = 0; j < a.length; j += 2) o[a[j]] = +a[j + 1]; });
+  let n = 0;
+  for (const [f, r] of all) {
+    const v = worth(r, LP[r.q][r.k] || 0);
+    if (!(force || r.q !== q || v <= 0 || now - (+r.hfAt || 0) >= FUND.hold)) continue;
+    const [gone] = await kv(['HDEL', 'hf:pos:ix', f]);
+    if (!+gone) continue;
+    const pay = v > r.a ? r2(r.a + (v - r.a) * (1 - TABLE.fee)) : v;
+    if (pay > 0) await kv(...fundCmds('liq', pay));
+    n++;
+  }
   return n;
 }
 
@@ -173,6 +199,7 @@ export async function closeTables(old) {
     const lp = r.q === old ? LP[r.k] || 0 : +(await kv(['HGET', 'ix:lp:' + r.q, r.k]))[0] || 0;
     await settle(id, r, lp, 'q', true).catch(e => console.error('table close', e));
   }
+  await sweepFundIx(Date.now(), true).catch(e => console.error('fund ix close', e));
   await refreshTrg().catch(e => console.error('table trg', e));
   if (LP.all === undefined) return '';
   const c = (Math.exp(LP.all) - 1) * 100;
