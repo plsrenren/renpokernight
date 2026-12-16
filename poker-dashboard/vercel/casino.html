@@ -344,6 +344,24 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .club .cbal .k { font: 400 15px var(--title); letter-spacing: .12em; color: var(--soft); }
 .club .cbal .v { font: 400 54px/.95 var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .club .cbal .s { font: 500 12px var(--mono); color: var(--soft); margin-top: 4px; }
+/* chips in open Board trades: two-tone bar under the total (green = to play, gold = in trades), tap for the list */
+.club .cheld { margin-top: 10px; }
+.club .cheld summary { list-style: none; cursor: pointer; }
+.club .cheld summary::-webkit-details-marker { display: none; }
+.club .cheld summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.club .cheld .tb { display: block; height: 12px; background: linear-gradient(90deg, var(--up) var(--p), var(--gold) var(--p)); }
+.club .cheld .lg { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font: 500 12px var(--mono); color: var(--soft); }
+.club .cheld .lg span { white-space: nowrap; }
+.club .cheld .lg b { color: var(--fg); font-weight: 600; }
+.club .cheld .lg i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: var(--up); }
+.club .cheld .lg i.t { background: var(--gold); }
+.club .cheld .lg em { font-style: normal; display: inline-block; transition: transform .15s; }
+.club .cheld[open] .lg em { transform: rotate(180deg); }
+.club .cheld .tl { margin-top: 8px; border-top: 1px solid var(--line); }
+.club .cheld .tl div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+.club .cheld .tl div b { font: 600 13px var(--mono); color: var(--fg); white-space: nowrap; }
+.club .cheld .tl a { display: block; padding: 8px 0 0; font-size: 12.5px; color: var(--gold); text-decoration: none; }
+.club .cheld .tl a:hover { text-decoration: underline; }
 .club .cday { margin: 0 16px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(142,224,176,.1); border-left: 4px solid var(--up); padding: 10px 12px; }
 .club .cday .t { font-size: 12.5px; color: var(--soft); min-width: 0; }
 .club .cday .t b { display: block; font: 400 20px/1 var(--title); letter-spacing: .05em; color: var(--fg); }
@@ -737,6 +755,22 @@ async function load() {
   if (jpSeen === null) jpSeen = jpKey(S.jackpot && S.jackpot.last);
   render();
   jpRefresh();
+}
+// Chips in open Board trades (rd:held: rides, table rides, pairs, Blue vs Red; Dec 16 2026, Renato's pick "two-tone bar"): the headline is the
+// total (what the chip leaders count), a bar splits it green = to play / gold = in trades, tap it for the list. No trades = just your chips.
+let heldOpen = false;
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('cheld')) heldOpen = e.target.open; }, true);
+function heldBal(me) {
+  const bal = me.bal || 0, held = Math.max(0, +me.held || 0);
+  if (!held) return `<div class="v">${money(bal)}</div>`;
+  const tot = Math.round((bal + held) * 100) / 100, p = tot > 0 ? Math.round(bal / tot * 1000) / 10 : 100;
+  const rides = ((S.rides && S.rides.rides) || []).filter(r => !r.f && +r.l > 0);
+  const rest = Math.round((held - rides.reduce((t, r) => t + (+r.l || 0), 0)) * 100) / 100;
+  const rows = rides.map(r => `<div><span>${r.d ? 'Fade' : 'Back'} ${esc(r.pn)}</span><b>${money(r.l)}</b></div>`).join('')
+    + (rest >= 0.01 ? `<div><span>Table rides, pairs + team</span><b>${money(rest)}</b></div>` : '');
+  return `<div class="v">${money(tot)}</div><details class="cheld"${heldOpen ? ' open' : ''}><summary aria-label="Chips to play and chips in trades"><i class="tb" style="--p:${p}%"></i>
+    <span class="lg"><span><i class="p"></i><b>${money(bal)}</b> to play</span><span><i class="t"></i><b>${money(held)}</b> in trades <em>▾</em></span></span></summary>
+    <div class="tl">${rows}<a href="/board">Open trades on the Board →</a></div></details>`;
 }
 const setBal = b => { if (S.me && typeof b === 'number') S.me.bal = b; };
 
@@ -1213,7 +1247,7 @@ function lobby() {
   const nx = me.next;
   const next = nx ? `<div class="cnext"><b>Next unlock: a secret ${esc(nx.slot.toLowerCase())}</b> · ${esc(nx.why)}${/in a row/.test(nx.why) ? `, best so far ${nx.have}` : ` · ${nx.have.toLocaleString()} of ${nx.need.toLocaleString()}`}<div class="bar"><i style="width:${Math.round(100 * nx.have / nx.need)}%"></i></div></div>` : '';
   const club = `<aside class="club"><div class="ctop${b.bar ? ' pl-wash' : ''}">${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}${b.face(av(me.id, me.name), 56, true)}<div class="nm"><b>${esc(me.name)}</b>${b.title}</div></div>
-    <div class="cbal"><div class="k">Your chips</div><div class="v">${me.bal === null ? '$0.00' : money(me.bal)}</div><div class="s">${me.rank ? `#${me.rank} of ${S.players}` : ''}</div></div>
+    <div class="cbal"><div class="k">Your chips</div>${heldBal(me)}<div class="s">${me.rank ? `#${me.rank} of ${S.players}` : ''}</div></div>
     ${day}<div class="ckv">${rows.join('')}</div>${next}</aside>`;
   // pick up where you left off: an unfinished hand, or the last table you dealt at with the bet still on it
   const R = { bj: ['blackjack', 'Blackjack', () => pv('bj')], fb: ['freebet', 'Free Bet', () => pv('fb') + pv('p22') + pv('pog')], mad: ['madness', 'Double Down Madness', () => pv('mad') + pv('war') + pv('match')], uth: ['uth', "Ultimate Hold'em", () => pv('ante') * 3 + pv('trips')], tc: ['threecard', 'Three Card Poker', () => pv('tcante') * 2 + pv('pp') + pv('six')], bac: ['baccarat', 'Baccarat', () => pv('bac')] };

@@ -690,17 +690,19 @@ export async function chipBoard() {
 export function boardFrom(bal, names, s, held) {
   const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
   const b = pairs(bal), n = pairs(names), sn = sheetNames(s), h = pairs(held);
-  return Object.entries(b).map(([id, v]) => ({ id, name: sn[id] || n[id] || 'Someone', bal: Math.round((+v + Math.max(0, +h[id] || 0)) * 100) / 100 })).sort((x, y) => y.bal - x.bal);
+  return Object.entries(b).map(([id, v]) => ({ id, name: sn[id] || n[id] || 'Someone', bal: Math.round((+v + Math.max(0, +h[id] || 0)) * 100) / 100, held: Math.round(Math.max(0, +h[id] || 0) * 100) / 100 })).sort((x, y) => y.bal - x.bal);
 }
 async function chips(i, opts, s) {
   const me = whoIs(i, s), wk = weekKey();
   const [bal, names, net, vol, held] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held']);
-  const rows = boardFrom(bal, names, s, held).slice(0, 15).map(r => [r.name, r.bal]);
-  const week = weekLine(net, vol);
+  const all = boardFrom(bal, names, s, held), rows = all.slice(0, 15).map(r => [r.name, r.bal]);
+  const week = weekLine(net, vol), mine = all.find(r => r.id === me.id);
+  // chips in open Board trades (rides, table rides, pairs, Blue vs Red): the leaders count them, so show the split (Dec 16 2026, two-tone bar)
+  const split = mine && mine.held > 0 ? (() => { const p = Math.round((mine.bal - mine.held) / mine.bal * 10); return `\n${'🟩'.repeat(p)}${'🟨'.repeat(10 - p)}\n🟩 ${money(mine.bal - mine.held)} to play · 🟨 ${money(mine.held)} in trades`; })() : '';
   const medal = ['🥇', '🥈', '🥉'];
   const lines = rows.map(([nm, v], k) => `${medal[k] || `\`${k + 1}.\``} **${nm}** · ${money(v)}${v < 1 ? ' · broke 💀' : ''}`);
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, title: '🪙 Blackjack chip leaders',
-    description: (lines.join('\n') || 'Nobody has chips yet. Use /daily to get started.') + (week ? `\n\n**${me.name}**, this week: ${week}` : ''), footer: { text: '/daily for free chips' } }] } });
+    description: (lines.join('\n') || 'Nobody has chips yet. Use /daily to get started.') + (week || split ? `\n\n**${me.name}**${week ? `, this week: ${week}` : ''}${split}` : ''), footer: { text: '/daily for free chips' } }] } });
 }
 
 // ---------- a hand ----------

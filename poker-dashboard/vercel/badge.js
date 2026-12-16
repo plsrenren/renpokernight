@@ -72,6 +72,15 @@ const buffChips = b => b.list.map(x => `<span class="bf-chip bf-${esc(x.k)}" tit
 // Dec 9 2026: buffs give luck points (better /daily envelopes, api/_luck.js) instead of a %
 const buffRow = b => b && b.list && b.list.length ? `<div class="w"><span>BUFFS</span><strong class="g">🎲 +${b.luck} <small>luck on dailies</small></strong><em class="bf-chips">${buffChips(b)}</em></div>` : '';
 window.SBbuffChips = buffChips;   // the casino lobby draws the same chips
+// Chips in open Board trades (rd:held: rides, table rides, pairs, Blue vs Red; Dec 16 2026, Renato's pick "two-tone bar"):
+// the amount shown is the total, a bar under it splits green = to play / gold = in trades. No trades = just the chips, as before.
+const heldOf = m => Math.max(0, +(m && m.held) || 0);
+const totOf = m => Math.round(((+m.bal || 0) + heldOf(m)) * 100) / 100;
+const pctOf = m => { const t = totOf(m); return t > 0 ? Math.round((+m.bal || 0) / t * 1000) / 10 : 100; };
+const tbar = m => heldOf(m) ? `<span class="sb-tb" style="--p:${pctOf(m)}%" aria-hidden="true"></span>` : '';
+const chipsCell = m => heldOf(m)
+  ? `<div class="w sb-chips"><span>CHIPS</span><strong class="g sb-bal2">${money(totOf(m))}</strong><i class="sbc-tb" style="--p:${pctOf(m)}%" aria-hidden="true"></i><em class="sbc-lg"><b class="p"><i></i><span class="sb-play">${money(m.bal)}</span> to play</b><a class="t" href="/board"><i></i>${money(heldOf(m))} in trades</a></em><em>${m.rank ? `#${m.rank} of ${m.of} stacks` : 'casino chips'}</em></div>`
+  : `<div class="sb-chips"><span>CHIPS</span><strong class="g sb-bal2">${money(m.bal)}</strong><em>${m.rank ? `#${m.rank} of ${m.of} stacks` : 'casino chips'}</em></div>`;
 function plate(m, L, bits) {
   const b = bits(L, m.eq || {}), t = L.itemFor((m.eq || {})['Title']);
   const pfp = s => `<img class="sb-pf" src="/api/avatar?id=${esc(m.id)}" alt="" width="${s}" height="${s}" onerror="this.onerror=null;this.src='/icon-192.png'">`;
@@ -81,13 +90,13 @@ function plate(m, L, bits) {
     : `<div><span>${esc(q.label.toUpperCase())}</span><strong class="n">—</strong><em>no nights yet</em></div>`;
   return `<button type="button" class="sb-in" aria-haspopup="true" aria-expanded="false" title="${esc(m.name)}">
       ${b.face(pfp(38), 38)}
-      <span class="sb-np"><span class="sb-name${wash('')}><b>${esc(m.name)}</b><span class="sb-bal">${money(m.bal)}</span></span>${b.sticker ? `<span class="sb-stk">${b.sticker}</span>` : ''}${tt ? `<span class="sb-ttl" style="--tc:${tt.col}">${esc(tt.name)}</span>` : ''}</span>
+      <span class="sb-np"><span class="sb-name${wash('')}><b>${esc(m.name)}</b><span class="sb-bal">${money(totOf(m))}</span>${tbar(m)}</span>${b.sticker ? `<span class="sb-stk">${b.sticker}</span>` : ''}${tt ? `<span class="sb-ttl" style="--tc:${tt.col}">${esc(tt.name)}</span>` : ''}</span>
     </button>
     <div class="sb-card" role="menu">
       <div class="sbc-hd${wash('')}>${b.face(pfp(56), 56, true)}<div class="sbc-nm"><b>${esc(m.name)}</b>${tt ? `<span class="sbc-tt" style="--tc:${tt.col}">${esc(tt.name)}</span>` : '<span class="sbc-tt no">No title on</span>'}</div></div>
       <div class="sbc-st">
-        <div><span>CHIPS</span><strong class="g sb-bal2">${money(m.bal)}</strong><em>${m.rank ? `#${m.rank} of ${m.of} stacks` : 'casino chips'}</em></div>
-        ${qLine || `<div><span>PACKS</span><strong>${m.packs || 0}</strong><em>opened</em></div>`}
+        ${chipsCell(m)}
+        ${(qLine || `<div><span>PACKS</span><strong>${m.packs || 0}</strong><em>opened</em></div>`).replace(/^<div>/, heldOf(m) ? '<div class="w">' : '<div>')}
         ${buffRow(m.buffs)}
         <div class="w"><span>COSMETICS</span><strong>${m.own} <small>/ ${m.all}</small></strong><em>${m.champs ? `+ ${m.champs} champion border${m.champs > 1 ? 's' : ''} · ` : ''}${m.packs || 0} pack${m.packs === 1 ? '' : 's'} opened</em></div>
       </div>
@@ -132,7 +141,10 @@ async function ask() {
 window.SB = { bal(n) {
   if (n == null || !ME || +n === +ME.bal) return;
   ME = { ...ME, bal: +n }; ls.set(KEY, { t: Date.now(), m: ME });
-  host && host.querySelectorAll('.sb-bal, .sb-bal2').forEach(el => el.textContent = money(ME.bal));
+  if (!host) return;
+  host.querySelectorAll('.sb-bal, .sb-bal2').forEach(el => el.textContent = money(totOf(ME)));
+  host.querySelectorAll('.sb-play').forEach(el => el.textContent = money(ME.bal));
+  host.querySelectorAll('.sb-tb, .sbc-tb').forEach(el => el.style.setProperty('--p', pctOf(ME) + '%'));
 } };
 
 async function start() {
