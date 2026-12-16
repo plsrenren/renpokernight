@@ -187,6 +187,7 @@ async function act(a, extra = {}) {
   note = j.err ? { k: 'err', t: j.err } : { k: 'ok', t: a === 'hf-in' ? "You're in. Your chips join at the Monday close." : a === 'hf-undo' ? 'Chips are back in your balance.' : a === 'hf-out' ? "Done. You'll be paid at the Monday close." : "You're staying in." };
   if (a === 'hf-out' && !j.err) side = 'in';
   if (F && F.me && window.SB && typeof F.me.bal === 'number') window.SB.bal(F.me.bal);
+  if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // fund chips count as in trades: refresh the badge total
   draw();
 }
 document.addEventListener('click', e => {

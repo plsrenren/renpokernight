@@ -967,6 +967,7 @@ async function rideAct(body) {
   const j = await api(body);
   if (j.rides) S.rides = j.rides;
   if (typeof j.bal === 'number') { setBal(j.bal); if (window.SB) window.SB.bal(j.bal); }
+  if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // chips in trades changed too: refresh the badge total
   return j;
 }
 document.addEventListener('click', async e => {

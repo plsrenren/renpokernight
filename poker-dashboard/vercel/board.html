@@ -870,6 +870,7 @@ async function post(body) {
   if (j.tables) D.tables = j.tables;
   if (j.err && j.lock) j.err = j.err.replace(/^🔒 /, '');
   if (typeof j.bal === 'number') { D.bal = j.bal; if (window.SB) window.SB.bal(j.bal); }
+  if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // chips in trades changed too: refresh the badge total
   return j;
 }
 document.addEventListener('click', async e => {
