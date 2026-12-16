@@ -136,6 +136,44 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 @media(max-width:640px){.mvc .three{grid-template-columns:1fr}}
 .mvc .r{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;min-width:0}.mvc .r>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mvc .r .mu{display:none}
 .mvc .r b{font-family:var(--mono);margin-left:auto;font-weight:600;white-space:nowrap}
+/* Blue vs Red (api/_bluered.js, mockup https://claude.ai/artifact/Pjm7hJXY2QprMbU6m74g79): a weekly team pair, shown on the PAIRS tab above the chart */
+.bvr{margin-top:14px;--blue:#4c8dff;--red:#ff4f5e}
+.bvr .bg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+@media(max-width:900px){.bvr .bg{grid-template-columns:minmax(0,1fr)}}
+.bvr .sb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.bvr .tm{padding:12px 14px;border:1px solid var(--line);position:relative}
+.bvr .tm.B{background:linear-gradient(120deg,rgba(76,141,255,.35),rgba(76,141,255,.06))}
+.bvr .tm.R{background:linear-gradient(240deg,rgba(255,79,94,.35),rgba(255,79,94,.06));text-align:right}
+.bvr .tm .nm{font-family:var(--title);font-size:30px;letter-spacing:.04em;line-height:1}
+.bvr .tm .px{font-family:var(--mono);font-size:26px;font-weight:600}
+.bvr .tm .ch{font-family:var(--mono);font-size:13px}.bvr .tm .cn{font-size:11px;color:var(--mu)}
+.bvr .tm .you{position:absolute;top:8px;font-size:11px;font-weight:700;background:var(--gold);color:#15132a;padding:1px 6px}
+.bvr .tm.B .you{right:8px}.bvr .tm.R .you{left:8px}
+.bvr .vs{font-family:var(--title);font-size:26px;color:var(--mu);text-align:center;line-height:1}
+.bvr .vs small{display:block;font-family:var(--mono);font-size:11px;color:var(--gold);margin-top:4px}
+@media(max-width:560px){.bvr .tm{padding:10px}.bvr .tm .you{position:static;display:inline-block;margin-bottom:4px}.bvr .vs small{font-size:10px;max-width:64px}.bvr .tm .nm{font-size:22px}.bvr .tm .px{font-size:19px}.bvr .vs{font-size:20px}}
+.bvr .tug{height:12px;margin-top:10px;display:flex;border:1px solid var(--line)}.bvr .tug i{display:block;height:100%}
+.bvr .tug .b{background:var(--blue)}.bvr .tug .r{background:var(--red)}
+.bvr .meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;color:var(--mu)}
+.bvr .rost{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:12px}
+@media(max-width:560px){.bvr .rost{grid-template-columns:minmax(0,1fr)}}
+.bvr .rost h3{font-family:var(--title);font-weight:400;font-size:20px;letter-spacing:.05em;margin:0 0 4px}
+.bvr .pl{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:13px}
+.bvr .pl .ava{border:2px solid var(--blue)}.bvr .R .pl .ava{border-color:var(--red)}
+.bvr .pl.out{opacity:.5}.bvr .pl .h{font-size:11px;color:var(--mu)}.bvr .pl .v{font-family:var(--mono);text-align:right}
+.bvr .mvp{font-size:10px;background:var(--gold);color:#15132a;padding:0 5px;margin-left:5px;font-weight:700}
+.bvr .amts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+.bvr .amts button{font:600 14px var(--mono);padding:9px 0;background:var(--card2);border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.bvr .amts button.on{border-color:var(--gold);color:var(--gold)}
+.bvr .sum{background:#100e22;border:1px solid var(--line);padding:8px 10px;font-size:12px}
+.bvr .sum div{display:flex;justify-content:space-between;gap:8px}
+.bvr .go.B{background:var(--blue);color:#fff}.bvr .go.R{background:var(--red);color:#fff}
+.bvr .fr{width:100%;margin-top:8px;font:400 17px var(--title);letter-spacing:.1em;padding:9px 0 7px;border:0;cursor:pointer;color:#fff;background:var(--pink);box-shadow:0 0 14px rgba(224,80,127,.55)}
+.bvr .fr:disabled{opacity:.4;cursor:default}
+.bvr .myr{border:1px solid var(--line);background:var(--card2);padding:10px;margin-top:10px;font-size:13px}
+.bvr .myr button{margin-top:8px;width:100%;font:400 16px var(--title);letter-spacing:.1em;padding:7px 0 5px;background:none;border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.bvr .note2{font-size:12px;color:var(--mu);margin:6px 0 0}
+.bvr .last{font-size:13px;margin-top:8px;color:var(--mu)}.bvr .last b{color:var(--tx)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 16px;font-size:13px;display:none;z-index:9}
 .howto{margin-top:14px;font-size:13px;color:var(--mu);line-height:1.55}
 .howto b{color:var(--tx)}.howto summary{cursor:pointer;color:var(--tx);font-weight:600}.howto ul{margin:8px 0 0;padding-left:18px}.howto li{margin:3px 0}
@@ -231,6 +269,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <div class="bn"><div class="card qc" id="qc"></div><div class="card qc dv" id="dv"></div></div></div>
 <div class="strip" id="strip"><div class="vw" id="vw"><button data-v="p">PLAYERS</button><button data-v="t">TABLES</button><button data-v="r">PAIRS</button></div>
  <div class="lst"><div id="list"><p class="note" style="padding:6px">Loading the board…</p></div><div class="swh" id="swh"><b data-swipe>›</b></div><div class="swc" id="swc"></div></div></div>
+<div class="card bvr" id="bvr" hidden></div>
 <div class="grid">
  <div class="col mid">
   <div class="card mainc">
@@ -261,7 +300,8 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
 <li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li>
 <li>Pairs: back one player and fade another in one ride. The pair price is their prices divided (both start at 100), so you win when your player runs better, even if both lose. Moves 5x the pair (Advanced: 2x to 20x), one pair at a time, wins pay 95%. Closes after 7 days with neither playing.</li>
-<li>Free ride: one $25 a week from Thursday payday, on a player or a pair. Keep the profit, a loss costs nothing. It's locked and pays out by itself after 7 days.</li></ul></details>
+<li>Blue vs Red: every Monday the players on the Board are split into Team Blue and Team Red. A team's price is the average move this week of its players with 10+ hands of $5+. Back your own team (5x the team pair, wins pay 95%), it settles at the Monday close. The better team's players get $10 and +2 luck on /daily all week, its MVP +3 more.</li>
+<li>Free ride: one $25 a week from Thursday payday, on a player, a pair or your team. Keep the profit, a loss costs nothing. It's locked and pays out by itself after 7 days.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module">
@@ -320,7 +360,7 @@ function mergeIx(j, inc) {
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
   mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null;
-  D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
+  D.bvr = j.bvr || null; D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
     seen.add(s.id);
@@ -709,7 +749,7 @@ function summary() {
 
 
 // ---------- your rides ----------
-const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', free7: 'free ride done (7 days)', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it' };
+const WHY = { bust: 'rugged', q: 'quarter close', idle: 'session ended', idle7: 'nobody played for 7 days', free7: 'free ride done (7 days)', tp: 'take profit hit', sl: 'stop loss hit', hands: 'hands done', out: 'chips ran out', stop: 'you closed it', week: 'Monday close' };
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.ceil(ms % HOUR / 60e3); return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
 // Everyone's open trades (Renato, Dec 14 2026: "make current trades public"): every back / fade on a player or a table, newest first,
 // from the b / f lists the board already sends (no extra reads). Signed out = this view only.
@@ -771,9 +811,55 @@ function dvBar() {
   const y = D.dv && D.dv.day === new Date(since - DAY).toISOString().slice(0, 10) ? [D.dv.p && D.dv.p.n, D.dv.t && D.dv.t.tk].filter(Boolean).join(' + ') : '';
   $('dv').innerHTML = `<span class="cd">💰 ${h}h ${m}m</span><p><b style="color:var(--tx)">Daily dividend</b><span class="dx"> · backers of the top stock + pairs long it get ${Math.round(D.div.pct * 100)}%${D.div.hold ? ` (rides open ${D.div.hold}h+ before the reset)` : ''}</span> · leading ${who(pl)} · ${who(tb)}${y ? ` · yesterday ${esc(y)}` : ''}</p>`;
 }
-function all() { list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); dvBar(); }
+function all() { bvr(); list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); dvBar(); }
 function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3600); }
 
+// ---------- Blue vs Red (api/_bluered.js) ----------
+let bvAmt = 25;
+const bvPct = lp => { const c = (Math.exp(+lp || 0) - 1) * 100; return (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; };
+const TN = { B: 'Blue', R: 'Red' };
+function bvr() {
+  const el = $('bvr'), V = D.bvr;
+  if (view !== 'r' || !V) { el.hidden = true; return; }
+  el.hidden = false;
+  if (V.soon) { el.innerHTML = `<h2>Blue vs Red</h2><p class="note2" style="font-size:14px;margin:0">Starts ${esc(new Date(V.soon).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}: every week the casino splits into Team Blue and Team Red. Back your team here; the team that runs better wins chips and luck.</p>`; return; }
+  const c = V.cfg, me = D.me && V.m.find(x => x.id === D.me.id), mine = D.me && V.on.find(x => x.id === D.me.id);
+  const pB = 100 * Math.exp(V.B), pR = 100 * Math.exp(V.R), pair = 100 * Math.exp(V.lp), sh = Math.max(6, Math.min(94, 50 + (V.B - V.R) * 900));
+  const left = Math.max(0, V.end - Date.now()), d = Math.floor(left / DAY), h = Math.floor(left % DAY / HOUR);
+  const tm = k => `<div class="tm ${k}">${me && me.k === k ? '<span class="you">YOUR TEAM</span>' : ''}<div class="nm">Team ${TN[k]}</div><div class="px">${(k === 'B' ? pB : pR).toFixed(2)}</div><div class="ch ${(k === 'B' ? V.B : V.R) >= 0 ? 'up' : 'dn'}">${bvPct(k === 'B' ? V.B : V.R)}</div><div class="cn">${k === 'B' ? V.nB : V.nR} counting</div></div>`;
+  const best = k => { const l = V.m.filter(x => x.k === k && x.c).sort((a, b) => b.mv - a.mv); return l[0] && l[0].id; };
+  const ros = k => { const b = best(k), l = V.m.filter(x => x.k === k).sort((a, b) => b.c - a.c || b.mv - a.mv || b.h - a.h);
+    return `<div class="${k}"><h3 style="color:var(--${k === 'B' ? 'blue' : 'red'})">${TN[k]}</h3>${l.map(x => { const p = P.get(x.id) || { id: x.id, n: x.n, c: colorOf(x.id) };
+      return `<div class="pl ${x.c ? '' : 'out'}">${ava(p, 28)}<div><b>${esc(x.n)}</b>${x.id === b ? '<span class="mvp">MVP</span>' : ''}${D.me && x.id === D.me.id ? ' <span class="mu">(you)</span>' : ''}<div class="h">${x.c ? c.min + '+ hands' : x.h + ' hand' + (x.h === 1 ? '' : 's') + ' · needs ' + (c.min - x.h) + ' more'}</div></div><div class="v ${x.mv >= 0 ? 'up' : 'dn'}">${x.c ? bvPct(x.mv) : '–'}</div></div>`; }).join('') || '<p class="note2">Nobody yet.</p>'}</div>`; };
+  let tk;
+  if (!D.me) tk = `<h2>Back your team</h2><p class="note2">Sign in to see your team and back it. <a href="/api/login?to=board" style="color:var(--gold)">Sign in</a></p>`;
+  else if (!me) tk = `<h2>Back your team</h2><p class="note2">You're not on a team this week. Play a $5+ hand at a table game and you'll join one.</p>`;
+  else if (mine) { const net = mine.net;
+    tk = `<h2>Your team ride</h2><div class="myr">Backing <b style="color:var(--${me.k === 'B' ? 'blue' : 'red'})">Team ${TN[me.k]}</b> ${money(mine.a)}${mine.f ? ' 🎟 free' : ''} at ${(100 * Math.exp(mine.e)).toFixed(2)}<br>Now <b class="mono ${net >= 0 ? 'up' : 'dn'}">${net >= 0 ? '+' : ''}${money(net)}</b> · settles at the Monday close${mine.f ? '<br>🔒 Free rides stay in until then.' : `<button data-bv="stop"${busy ? ' disabled' : ''}>CLOSE NOW</button>`}</div>`; }
+  else { const k = me.k, gain = bvAmt * c.lev * .01 * (1 - c.fee), free = D.rides && D.rides.free;
+    tk = `<h2>Back your team</h2><p class="note2" style="margin-top:-6px">You're on <b style="color:var(--${k === 'B' ? 'blue' : 'red'})">Team ${TN[k]}</b> this week. One team ride a week.</p>
+    <div class="amts">${c.amts.map(a => `<button data-bv="amt" data-n="${a}" class="${a === bvAmt ? 'on' : ''}">$${a}</button>`).join('')}</div>
+    <div class="sum"><div><span>Team pair now</span><b class="mono">${pair.toFixed(2)}</b></div><div><span>Moves</span><b>${c.lev}x</b></div><div><span>${TN[k]} pulls ahead 1%</span><b class="mono up">+${money(gain)}</b></div><div><span>Ends</span><b>Monday close</b></div></div>
+    <button class="go ${k}" data-bv="open"${busy ? ' disabled' : ''}>BACK ${TN[k].toUpperCase()} $${bvAmt}</button>${free ? `<button class="fr" data-bv="free"${busy ? ' disabled' : ''}>USE FREE ${money(free)} RIDE</button>` : ''}`; }
+  const L = V.last, lastL = L && L.w ? `<div class="last">Last week: <b style="color:var(--${L.w === 'B' ? 'blue' : 'red'})">Team ${TN[L.w]}</b> won (${bvPct(L[L.w])} vs ${bvPct(L[L.w === 'B' ? 'R' : 'B'])})${L.mvpName ? `, MVP <b>${esc(L.mvpName)}</b>` : ''}.</div>` : '';
+  const riders = V.on.length ? `<div class="note2">Riding: ${V.on.map(x => `${esc(x.n)} (${TN[x.k]} ${money(x.a)})`).join(' · ')}</div>` : '';
+  el.innerHTML = `<div class="bg"><div><h2 id="bvrh">Blue vs Red</h2><div class="sb">${tm('B')}<div class="vs">VS<small>$BLUE/$RED ${pair.toFixed(2)}</small></div>${tm('R')}</div>
+    <div class="tug"><i class="b" style="width:${sh}%"></i><i class="r" style="width:${100 - sh}%"></i></div>
+    <div class="meta"><span>Counts after ${c.min} hands of $5+ this week. Winners get ${money(c.prize)} + luck on /daily, the MVP more luck.</span><span>${d}d ${h}h left</span></div>
+    ${lastL}<div class="rost">${ros('B')}${ros('R')}</div></div><div>${tk}${riders}</div></div>`;
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-bv]'); if (!t || t.disabled) return;
+  const a = t.dataset.bv;
+  if (a === 'amt') { bvAmt = +t.dataset.n; bvr(); return; }
+  if (busy) return;
+  busy = true; bvr();
+  const j = await post(a === 'stop' ? { a: 'bvr-stop' } : { a: 'bvr-open', amt: a === 'free' ? 'free' : bvAmt });
+  if (j.err) toast(j.err);
+  else if (j.done) toast(`Closed Team ${j.done.pn.replace('Team ', '')}: ${j.done.profit > 0 ? '+' + money(j.done.profit) : j.done.profit < 0 ? money(j.done.profit) : 'even'}. ${money(j.done.back)} back in your chips.`);
+  else if (j.ok) toast(`Backing Team ${TN[j.k]}${j.free ? ' on a free ride' : ' for ' + money(j.amt)} at ${j.at}.`);
+  D.at = 0; load();
+});
 // ---------- actions ----------
 async function post(body) {
   busy = true; trade(); posCard();
@@ -850,7 +936,7 @@ document.addEventListener('change', e => {
   sel = pid2(a, b); all(); if (needFull()) load(true);
 });
 // /board#pr-<long>-<short> (the Discord /board vs: link) opens that pair
-{ const m = location.hash.match(/^#pr-(\d+)-(\d+)$/); if (m) { sel = pid2(m[1], m[2]); view = 'r'; } }
+{ const m = location.hash.match(/^#pr-(\d+)-(\d+)$/); if (m) { sel = pid2(m[1], m[2]); view = 'r'; } if (location.hash === '#bvr') view = 'r'; }
 addEventListener('resize', () => { chart(); fitStrip(); swipeHint(); });
 $('list').addEventListener('scroll', () => swipeHint(), { passive: true });
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);

@@ -73,6 +73,12 @@ poker-dashboard/
                        The weekly free $25 (rd:free:<payday>) works on a player back OR a pair (never tables), locked 7 days, profit only, coupon back if the price never moved.
                        Left list = your pair, home-game rivals (sheet h2h, 3+ nights), hot vs cold, most traded; #pr-<long>-<short> opens one. POST /api/casino {a:'pr-open'|'pr-stop'}.
                        Titles Arbitrage ($250 won, ac:n prwon) + Market Neutral (won while both fell, prneutral).
+                       Blue vs Red (Dec 15 2026, Renato's ask, mockup https://claude.ai/artifact/Pjm7hJXY2QprMbU6m74g79): api/_bluered.js. Every casino week (from BVR.start 2026-12-21) the Board's
+                       players are snake-drafted by last week's bets (rb:vol) into Team Blue / Team Red (newcomers join the smaller team); team price = average week move of players with
+                       10+ $5+ hands (bvr:in), from sk:lp vs the week-start copy bvr:o:<week> ('~q' = its quarter; a week that crosses a quarter adds the old quarter's last price).
+                       Card on the PAIRS tab (#bvr, bvr() in board.html): scores, rosters, back YOUR team only, one ride a week ($5-500 or the free coupon, 5x, 95%, rugged at the sweep),
+                       settles at the Monday close. rollWeek (Monday cron + sweep fallback, bvr:lock) settles last week: winners' counting players $10 (books 'blue vs red') + buff 'bvr' +2 luck,
+                       MVP (best mover) buff 'mvp' +3 more (bf:bvr, 5th key of buffReads' MGET), then drafts + one #casino post. POST /api/casino {a:'bvr-open'|'bvr-stop'}. No extra Redis per hand.
                        Discord pairs (Dec 15 2026, mockup E + F): /board long:<name> short:<name> = pair card (pairCard in _board.js: price, both legs, poker night head to head from the sheet copy
                        in memory (homeH2H), who's in it) + Trade / Flip buttons; Trade = private picker (pairButton, ids pr:pick|go|flip|stop|ref) $10-$100 at 5x + the free coupon, then your
                        pair with Close + Refresh (free = 🔒, no Close). The market embed adds '🔀 Most traded pair'. Needs ?setup=1 (new options).

@@ -1,0 +1,267 @@
+// Blue vs Red (Dec 2026, Renato's ask, mockup https://claude.ai/artifact/Pjm7hJXY2QprMbU6m74g79): every casino week (Monday 16:00 UTC) the
+// players on the Board are split into Team Blue and Team Red, and the team pair $BLUE/$RED trades on the Board's PAIRS tab.
+//   - Draft (Renato: "do the shuffle on next week's reset", first one = the week of BVR.start): everyone with a $5+ ridden-game hand in the last
+//     30 days, sorted by last week's bets (rb:vol, shuffled first so ties and new players land anywhere), dealt like a snake: B R R B B R R B...
+//     so both teams get the same number of grinders. Someone who shows up on the Board mid-week joins the smaller team.
+//   - Team price: both start at 100.00 every Monday. A team's move = the AVERAGE Board move this week (sk:lp now - sk:lp at the week start)
+//     of its players who played BVR.min (10) $5+ hands this week ("counting"), so one big bettor can't carry a team alone.
+//     $BLUE/$RED = Blue / Red x 100.
+//   - Team rides: back your OWN team only (mockup pick), one a week, $5-$500 or the weekly free $25 coupon. A price bet like pairs:
+//     value = amount x (1 + 5 x move of your side), wins pay 95%, worth $0 = rugged (checked at the ~25 minute sweep). Close any time
+//     (a free one is locked), or it settles at the Monday close.
+//   - Monday close (rollWeek: the Monday cron, or the first sweep after the reset): the team with the better price wins. Its counting players get
+//     BVR.prize ($10) + the 'bvr' buff (+2 luck on /daily all week); the best mover on it is MVP and gets the 'mvp' buff too (+3 more luck)
+//     (Renato, Dec 15 2026). Both teams need a counting player, else nobody wins. One #casino post with the result + the new teams.
+// Redis: bvr:t:<week> hash id -> 'B' | 'R'. bvr:o:<week> hash id -> log price at the week start, field '~q' = that quarter (a week that crosses
+//   a quarter adds the old quarter's last price, see moveOf). bvr:in:<week> hash id -> 1 once they've played BVR.min hands that week.
+//   bvr:on hash rider id -> { k team, a, e pair log price in, wk, st, nm, f, fw|cp }. bvr:res:<week> + bvr:last = the result.
+//   bf:bvr = the buff (see _buffs.js). No extra command per hand: the Board works team prices out of the sk:lp it already reads.
+import { kv, money, takeChips, quarterOf, weekKey, weekStart, expOnce, KEEP_WEEKS, FEED_KEEP } from './_blackjack.js';
+import { say, bookCmds, freeKey, RIDE } from './_ride.js';
+import { takeCoupon, giveBack } from './_coupons.js';
+import { postCasino } from './_rewards.js';
+
+export const BVR = { start: '2026-12-21', min: 10, prize: 10, lev: 5, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], list: 30 * 86400e3, keep: 60 * 86400 };
+const WEEK = 7 * 864e5;
+const NAME = { B: 'Blue', R: 'Red' }, DOT = { B: '🔵', R: '🔴' };
+const SITE = 'https://www.thepoker.study';
+const r2 = n => Math.round(n * 100) / 100;
+const clean = s => String(s || 'Someone').replace(/[*_~`|<>@]/g, '').trim() || 'Someone';
+const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
+const str = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = String(a[k + 1]); return o; };
+const list = raw => { const o = []; for (let i = 0; i < (raw || []).length; i += 2) { try { o.push([String(raw[i]), JSON.parse(raw[i + 1])]); } catch (e) {} } return o; };
+const pct = lp => { const c = (Math.exp(+lp || 0) - 1) * 100; return (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; };
+const live = (now = Date.now()) => weekKey(now) >= BVR.start;
+
+/** A player's Board move this week (log). O = bvr:o:<week>, LP = this quarter's prices, OLD = the week-start quarter's prices when it changed. */
+const moveOf = (id, O, LP, OLD) => (OLD ? (+OLD[id] || 0) : 0) + (+LP[id] || 0) - (+O[id] || 0);
+/** Both teams' log prices from the moves of the counting players. */
+function teamLps(Tm, O, LP, OLD, IN) {
+  const s = { B: 0, R: 0 }, n = { B: 0, R: 0 };
+  for (const [id, k] of Object.entries(Tm)) if (IN[id] && s[k] !== undefined) { s[k] += moveOf(id, O, LP, OLD); n[k]++; }
+  return { B: n.B ? s.B / n.B : 0, R: n.R ? s.R / n.R : 0, nB: n.B, nR: n.R };
+}
+const pairLpOf = t => t.B - t.R;
+const dirOf = k => k === 'R' ? -1 : 1;
+/** What a team ride is worth at pair log price lp, and what closing it pays (wins 95%, a free ride never loses). */
+function payout(r, lp, bust = false) {
+  const v = bust ? 0 : Math.max(0, r2(r.a * (1 + BVR.lev * (Math.exp(dirOf(r.k) * ((+lp || 0) - r.e)) - 1))));
+  const g = r2(v - r.a), win = g > 0 ? r2(g * (1 - BVR.fee)) : 0;
+  if (r.f) return { pay: win, net: win, v };
+  const pay = g > 0 ? r2(r.a + win) : v;
+  return { pay, net: r2(pay - r.a), v };
+}
+
+/** Everything about one week from Redis: teams, opens, who counts, and the prices (old quarter too when the week crossed one). */
+async function weekData(wk, now = Date.now()) {
+  const q = quarterOf(now);
+  const [tRaw, oRaw, inRaw, lpRaw] = await kv(['HGETALL', 'bvr:t:' + wk], ['HGETALL', 'bvr:o:' + wk], ['HGETALL', 'bvr:in:' + wk], ['HGETALL', 'sk:lp:' + q]);
+  const Tm = str(tRaw), oS = str(oRaw), q0 = oS['~q'] || q, O = num(oRaw);
+  delete O['~q'];
+  let OLD = null;
+  if (q0 !== q) { const [old] = await kv(['HGETALL', 'sk:lp:' + q0]); OLD = num(old); }
+  return { wk, q, q0, Tm, O, IN: num(inRaw), LP: num(lpRaw), OLD };
+}
+
+// ---------- hands this week (who counts) ----------
+// A player counts once they have BVR.min $5+ hands this week. Read from their price history (sk:h, newest first), only for players who played
+// since we last looked; once someone counts it's saved in bvr:in:<week>, so it's never read again that week.
+const seen = new Map();   // '<week>:<id>' -> { n hands counted (max BVR.min), at = their sk:t when counted }
+async function countHands(ids, from, to, qs, take = BVR.min) {
+  if (!ids.length) return {};
+  const got = await kv(...ids.flatMap(id => qs.map(q => ['LRANGE', `sk:h:${q}:${id}`, 0, take - 1])));
+  const out = {};
+  ids.forEach((id, i) => { let n = 0; for (let j = 0; j < qs.length; j++) for (const s of got[i * qs.length + j] || []) { const t = +String(s).split('|')[0]; if (t >= from && t < to) n++; } out[id] = n; });
+  return out;
+}
+
+// ---------- the draft ----------
+/** Snake draft: ids sorted best first -> { id: 'B' | 'R' }. Who picks first flips with the week. */
+export function snake(ids, first = 'B') {
+  const other = first === 'B' ? 'R' : 'B', o = {};
+  ids.forEach((id, i) => { const r = i % 4; o[id] = r === 0 || r === 3 ? first : other; });
+  return o;
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+let rolled = '';
+/** The Monday close + draft, once per week (Monday cron, or the first sweep / Board look after the reset). Returns what it did. */
+export async function rollWeek(now = Date.now()) {
+  const wk = weekKey(now);
+  if (!live(now) || rolled === wk) return { skip: 1 };
+  const [has] = await kv(['EXISTS', 'bvr:t:' + wk]);
+  if (+has) { rolled = wk; return { skip: 1 }; }
+  const [lock] = await kv(['SET', 'bvr:lock:' + wk, '1', 'NX', 'EX', 300]);
+  if (!lock) return { busy: 1 };
+  const prev = weekKey(now - WEEK), q = quarterOf(now);
+  let res = null;
+  try { res = await settleWeek(prev, now); } catch (e) { console.error('bvr settle', e); }
+  // the draft: everyone on the Board, by last week's bets, snake
+  const [tRaw, lpRaw, volRaw, names] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'rb:vol:' + prev], ['HGETALL', 'bj:name']);
+  const T = num(tRaw), LP = num(lpRaw), V = num(volRaw), N = str(names);
+  const ids = shuffle(Object.keys(T).filter(id => now - T[id] < BVR.list)).sort((a, b) => (V[b] || 0) - (V[a] || 0));
+  const Tm = snake(ids, Math.random() < 0.5 ? 'B' : 'R');
+  const cmds = [['HSET', 'bvr:o:' + wk, '~q', q, ...ids.flatMap(id => [id, String(+LP[id] || 0)])], ['EXPIRE', 'bvr:o:' + wk, BVR.keep]];
+  if (ids.length) cmds.push(['HSET', 'bvr:t:' + wk, ...ids.flatMap(id => [id, Tm[id]])], ['EXPIRE', 'bvr:t:' + wk, BVR.keep]);
+  else cmds.push(['HSET', 'bvr:t:' + wk, '~', '-'], ['EXPIRE', 'bvr:t:' + wk, BVR.keep]);   // nobody on the Board: still mark the week drafted
+  await kv(...cmds);
+  rolled = wk;
+  const who = k => ids.filter(id => Tm[id] === k).map(id => `**${clean(N[id])}**`).join(', ') || 'nobody yet';
+  const lines = ['🔵🔴 **Blue vs Red**'];
+  if (res && res.text) lines.push(res.text);
+  lines.push(`This week:\n🔵 **Blue:** ${who('B')}\n🔴 **Red:** ${who('R')}`,
+    `Play ${BVR.min}+ hands of $5+ to count for your team. Winners get ${money(BVR.prize)} and luck on \`/daily\` all next week. Back your team: <${SITE}/board#bvr>`);
+  await postCasino({ content: lines.join('\n'), allowed_mentions: { parse: [] } }).catch(e => console.error('bvr post', e));
+  return { wk, players: ids.length, last: res };
+}
+
+/** Settles week `wk`: winner, prizes, buff, every team ride. Prices = right now (the new week's start). Returns { text } or null. */
+async function settleWeek(wk, now) {
+  if (wk < BVR.start) return null;
+  const [done] = await kv(['EXISTS', 'bvr:res:' + wk]);
+  if (+done) return null;
+  const W = await weekData(wk, now);
+  const ids = Object.keys(W.Tm).filter(id => W.Tm[id] === 'B' || W.Tm[id] === 'R');
+  // last look at who counts: anyone not saved yet, from their hands inside the week
+  const from = Date.parse(wk + 'T00:00:00Z') + 16 * 36e5, to = from + WEEK;
+  const qs = [...new Set([W.q0, W.q])], left = ids.filter(id => !W.IN[id]);
+  const c = await countHands(left, from, to, qs, 40);
+  for (const id of left) if (c[id] >= BVR.min) W.IN[id] = 1;
+  const t = teamLps(W.Tm, W.O, W.LP, W.OLD, W.IN), plp = pairLpOf(t);
+  const w = t.nB && t.nR && Math.abs(t.B - t.R) > 1e-9 ? (t.B > t.R ? 'B' : 'R') : null;
+  const winners = w ? ids.filter(id => W.Tm[id] === w && W.IN[id]) : [];
+  const mvp = winners.slice().sort((a, b) => moveOf(b, W.O, W.LP, W.OLD) - moveOf(a, W.O, W.LP, W.OLD))[0] || null;
+  const [names] = await kv(['HGETALL', 'bj:name']); const N = str(names);
+  const until = weekStart(now) + WEEK;   // the buff runs until next Monday's reset
+  const cmds = [];
+  if (winners.length) {
+    const cwk = weekKey(now);
+    for (const id of winners) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, BVR.prize], ['LPUSH', 'cas:feed', JSON.stringify({ id, name: clean(N[id]), game: 'blue vs red', why: `Team ${NAME[w]} won`, net: BVR.prize, src: 'site', at: now })]);
+    const cost = BVR.prize * winners.length;
+    cmds.push(['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ['HINCRBYFLOAT', 'hs:wk:' + cwk, 'blue vs red', -cost], ...expOnce('hs:wk:' + cwk, KEEP_WEEKS), ['HINCRBYFLOAT', 'hs:all', 'blue vs red', -cost]);
+    if (until > now) cmds.push(['SET', 'bf:bvr', JSON.stringify({ ids: winners, team: w, mvp, mvpName: mvp ? clean(N[mvp]) : '', until, week: wk }), 'PXAT', until]);
+  }
+  const res = { wk, B: t.B, R: t.R, nB: t.nB, nR: t.nR, w, n: winners.length, mvp, mvpName: mvp ? clean(N[mvp]) : '', mvpMv: mvp ? moveOf(mvp, W.O, W.LP, W.OLD) : 0, at: now };
+  cmds.push(['SET', 'bvr:res:' + wk, JSON.stringify(res), 'EX', BVR.keep], ['SET', 'bvr:last', JSON.stringify(res)]);
+  await kv(...cmds);
+  // team rides from this week (or older, if one got stuck) settle at the closing price
+  const [onRaw] = await kv(['HGETALL', 'bvr:on']);
+  let paid = 0;
+  for (const [id, r] of list(onRaw)) if (r.wk <= wk) { const s = await settleRide(id, r, r.wk === wk ? plp : r.e, 'week', true).catch(e => { console.error('bvr ride', e); return null; }); if (s && s.profit > 0) paid += s.profit; }
+  let text;
+  if (w) text = `Last week: ${DOT[w]} **${NAME[w]}** won (${pct(t[w])} vs ${pct(t[w === 'B' ? 'R' : 'B'])}). ${winners.length} player${winners.length === 1 ? '' : 's'} get ${money(BVR.prize)} + ${DOT[w]} Team ${NAME[w]} won (+2 luck on \`/daily\` all week).`
+    + (mvp ? ` MVP: **${clean(N[mvp])}** (${pct(res.mvpMv)}), +3 more luck.` : '');
+  else text = 'Last week: no winner (both teams need a player with ' + BVR.min + '+ hands).';
+  if (paid > 0) text += ` Team rides paid out ${money(paid)}.`;
+  return { ...res, text };
+}
+
+/** Pays one team ride out at pair log price lp. why = stop | bust | week. HDEL first, so it pays once. */
+async function settleRide(id, r, lp, why, quiet = false) {
+  const [gone] = await kv(['HDEL', 'bvr:on', id]);
+  if (!+gone) return null;
+  const now = Date.now(), { pay, net } = payout(r, lp, why === 'bust'), moved = Math.abs((+lp || 0) - r.e) > 1e-9;
+  const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
+  if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
+  if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
+  if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free ride that never moved: the coupon comes back
+  if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `backed Team ${NAME[r.k]}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
+  const px = l => (100 * Math.exp(+l || 0)).toFixed(2);
+  const done = { pr: 1, pn: `Team ${NAME[r.k]}`, lev: BVR.lev, d: 0, n: 0, f: r.f ? 1 : 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
+  cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(done)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, 30 * 86400]);
+  await kv(...cmds);
+  if (r.f && !moved && r.cp) await giveBack(id, r).catch(e => console.error('coupon back', e));
+  if (!quiet) say(why === 'bust' ? `🪦 **${clean(r.nm)}**'s Team ${NAME[r.k]} ride got rugged: **-${money(r.a)}**.`
+    : net > 0 ? `${DOT[r.k]} **${clean(r.nm)}** cashed out Team ${NAME[r.k]}: **+${money(net)}**.` : net < 0 && !r.f ? `${DOT[r.k]} **${clean(r.nm)}** closed Team ${NAME[r.k]}: **-${money(-net)}**.` : `${DOT[r.k]} **${clean(r.nm)}** closed Team ${NAME[r.k]}.`);
+  return done;
+}
+
+/** Live team prices for week data W. */
+const nowLp = W => pairLpOf(teamLps(W.Tm, W.O, W.LP, W.OLD, W.IN));
+
+/** Opens a team ride on your own team. amt $5-$500 or 'free'. { ok, k, at, amt, free } or { err }. */
+export async function startTeam(me, amt) {
+  const now = Date.now();
+  if (!live(now)) return { err: `Blue vs Red starts with the teams on Monday ${BVR.start.slice(5).replace('-', '/')}.` };
+  await rollWeek(now).catch(e => console.error('bvr roll', e));
+  const wk = weekKey(now), W = await weekData(wk, now), k = W.Tm[me.id];
+  if (k !== 'B' && k !== 'R') return { err: "You're not on a team this week. Play a $5+ hand at a table game and you'll join one." };
+  const free = amt === 'free';
+  amt = free ? RIDE.free : r2(+amt);
+  if (!free && !(amt >= BVR.lo && amt <= BVR.hi)) return { err: `Pick ${money(BVR.lo)} to ${money(BVR.hi)}.` };
+  const [have] = await kv(['HEXISTS', 'bvr:on', me.id]);
+  if (+have) return { err: 'You already have a team ride this week.' };
+  const fw = freeKey();
+  let cp = null;
+  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "You already used this week's free ride. Next one comes at Thursday's payday." }; amt = cp.a; }
+  else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
+  const e = nowLp(W);
+  const r = { k, a: amt, e, wk, st: now, nm: clean(me.name), ...(free ? (cp.cp ? { f: 1, cp: cp.cp } : { f: 1, fw }) : {}) };
+  const [got] = await kv(['HSETNX', 'bvr:on', me.id, JSON.stringify(r)], ...(free ? [] : [['HINCRBYFLOAT', 'rd:held', me.id, amt]]));
+  if (!+got) {
+    if (free) await giveBack(me.id, r, fw); else await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HINCRBYFLOAT', 'rd:held', me.id, -amt]);
+    return { err: 'You already have a team ride this week.' };
+  }
+  say(`${DOT[k]} **${clean(me.name)}** is backing Team ${NAME[k]}${free ? ' on a free ride' : ` (${money(amt)})`}.`);
+  return { ok: true, k, at: (100 * Math.exp(e)).toFixed(2), amt, free };
+}
+
+/** Closes your team ride now (a free one is locked until the Monday close). */
+export async function stopTeam(me) {
+  const [raw] = await kv(['HGET', 'bvr:on', me.id]);
+  if (!raw) return { err: 'That ride already ended.' };
+  const r = JSON.parse(raw), now = Date.now();
+  if (r.wk !== weekKey(now)) { await rollWeek(now).catch(() => {}); return { err: 'The week closed. Your ride was settled.' }; }
+  if (r.f) return { err: '🔒 Free rides stay in until the Monday close.', lock: 1 };
+  const W = await weekData(r.wk, now);
+  const done = await settleRide(me.id, r, nowLp(W), 'stop');
+  return done ? { done } : { err: 'That ride already ended.' };
+}
+
+/** From sweepRides (~every 25 minutes): the Monday roll, then rugs. */
+export async function sweepTeams(now = Date.now()) {
+  if (!live(now)) return 0;
+  await rollWeek(now).catch(e => console.error('bvr roll', e));
+  const [raw] = await kv(['HGETALL', 'bvr:on']), all = list(raw), wk = weekKey(now);
+  if (!all.length) return 0;
+  const W = await weekData(wk, now), lp = nowLp(W);
+  let n = 0;
+  for (const [id, r] of all) if (r.wk === wk && payout(r, lp).v <= 0) { await settleRide(id, r, lp, 'bust').catch(e => console.error('bvr sweep', e)); n++; }
+  return n;
+}
+
+/** For the Board (from base() in _board.js, cached with it). T = sk:t, LP = this quarter's prices, N = names. Joins newcomers to the smaller
+ *  team and saves who counts. { soon } before the first week, else { wk, end, B, R, nB, nR, lp, m: [{ id, n, k, mv, h, c }], on: [rides], last }. */
+export async function teamView(T, LP, N, now = Date.now()) {
+  if (!live(now)) return { soon: Date.parse(BVR.start + 'T16:00:00Z') };
+  await rollWeek(now).catch(e => console.error('bvr roll', e));
+  const wk = weekKey(now), from = weekStart(now), q = quarterOf(now);
+  const [tRaw, oRaw, inRaw, onRaw, lastRaw] = await kv(['HGETALL', 'bvr:t:' + wk], ['HGETALL', 'bvr:o:' + wk], ['HGETALL', 'bvr:in:' + wk], ['HGETALL', 'bvr:on'], ['GET', 'bvr:last']);
+  const Tm = str(tRaw), oS = str(oRaw), q0 = oS['~q'] || q, O = num(oRaw), IN = num(inRaw);
+  delete O['~q']; delete Tm['~'];
+  let OLD = null;
+  if (q0 !== q) { const [old] = await kv(['HGETALL', 'sk:lp:' + q0]); OLD = num(old); }
+  // newcomers on the Board join the smaller team (their week starts now)
+  const cnt = { B: 0, R: 0 }; Object.values(Tm).forEach(k => { if (cnt[k] !== undefined) cnt[k]++; });
+  const add = [];
+  for (const id of Object.keys(T)) if (!Tm[id] && now - T[id] < BVR.list && T[id] >= from) {
+    const k = cnt.B < cnt.R ? 'B' : cnt.R < cnt.B ? 'R' : (Math.random() < 0.5 ? 'B' : 'R');
+    Tm[id] = k; cnt[k]++; O[id] = (OLD ? (+OLD[id] || 0) : 0) + (+LP[id] || 0); add.push(id);
+  }
+  if (add.length) await kv(...add.flatMap(id => [['HSETNX', 'bvr:t:' + wk, id, Tm[id]], ['HSETNX', 'bvr:o:' + wk, id, String(O[id])]])).catch(e => console.error('bvr join', e));
+  // who counts: only players who played since we last looked, and only until they reach BVR.min
+  const ids = Object.keys(Tm).filter(id => Tm[id] === 'B' || Tm[id] === 'R');
+  const look = ids.filter(id => !IN[id] && (+T[id] || 0) >= from && (seen.get(wk + ':' + id) || { at: -1 }).at !== +T[id]);
+  if (look.length) {
+    const c = await countHands(look, from, Infinity, [...new Set([q0, q])]);
+    const fresh = [];
+    for (const id of look) { seen.set(wk + ':' + id, { n: c[id], at: +T[id] }); if (c[id] >= BVR.min) { IN[id] = 1; fresh.push(id); } }
+    if (fresh.length) await kv(['HSET', 'bvr:in:' + wk, ...fresh.flatMap(id => [id, 1])], ['EXPIRE', 'bvr:in:' + wk, BVR.keep]).catch(e => console.error('bvr in', e));
+  }
+  const t = teamLps(Tm, O, LP, OLD, IN), lp = pairLpOf(t);
+  const m = ids.map(id => ({ id, n: clean(N[id]), k: Tm[id], mv: Math.round(moveOf(id, O, LP, OLD) * 1e6) / 1e6, c: IN[id] ? 1 : 0,
+    h: IN[id] ? BVR.min : (+T[id] || 0) >= from ? ((seen.get(wk + ':' + id) || {}).n || 0) : 0 }));
+  const on = list(onRaw).filter(([, r]) => r.wk === wk).map(([id, r]) => { const { net, v } = payout(r, lp); return { id, n: clean(r.nm), k: r.k, a: +r.a || 0, e: r.e, st: +r.st || 0, f: r.f ? 1 : 0, net, v }; });
+  let last = null; try { last = lastRaw ? JSON.parse(lastRaw) : null; } catch (e) {}
+  return { wk, end: from + WEEK, B: t.B, R: t.R, nB: t.nB, nR: t.nR, lp, m, on, last, cfg: { min: BVR.min, prize: BVR.prize, lev: BVR.lev, fee: BVR.fee, amts: BVR.amts, lo: BVR.lo, hi: BVR.hi, free: RIDE.free } };
+}
