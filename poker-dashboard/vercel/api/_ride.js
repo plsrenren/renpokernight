@@ -45,6 +45,7 @@ import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
 import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
+import { sweepTeams } from './_bluered.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
@@ -252,6 +253,7 @@ export async function sweepRides(now = Date.now()) {
   }
   if (tbl || +ses) await sweepTables(now).catch(e => console.error('table sweep', e));   // Tables (_tables.js): ~every 25 minutes
   if (tbl) await sweepPairs(now).catch(e => console.error('pair sweep', e));             // Pairs (_pairs.js): same ~25 minutes
+  if (tbl) await sweepTeams(now).catch(e => console.error('team sweep', e));             // Blue vs Red (_bluered.js): Monday roll + rugs
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);

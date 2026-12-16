@@ -39,6 +39,7 @@ import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { startTable, stopTable, myTables } from './_tables.js';
 import { startPair, stopPair } from './_pairs.js';
+import { startTeam, stopTeam } from './_bluered.js';
 
 const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -242,6 +243,8 @@ async function act(req, me) {
     case 'ix-ride': case 'ix-stop': { boardBust(); const r = b.a === 'ix-ride' ? await startTable(who, String(b.k || ''), +b.amt, !!b.fade, b.adv ? { lev: +b.lev, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}) : await stopTable(who, String(b.k || ''));   // Tables on the Board (_tables.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id), tables: await myTables(me.id) }); }
     case 'pr-open': case 'pr-stop': { boardBust(); const r = b.a === 'pr-open' ? await startPair(who, b.l, b.s, b.amt === 'free' ? 'free' : +b.amt, b.adv ? { lev: +b.lev, tp: +b.tp, sl: +b.sl } : {}) : await stopPair(who);   // Pairs on the Board (_pairs.js)
+      const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
+    case 'bvr-open': case 'bvr-stop': { boardBust(); const r = b.a === 'bvr-open' ? await startTeam(who, b.amt === 'free' ? 'free' : +b.amt) : await stopTeam(who);   // Blue vs Red team rides (_bluered.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'ride-stop': { boardBust(); const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby

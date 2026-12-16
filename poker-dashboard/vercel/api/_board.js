@@ -14,6 +14,7 @@ import { TABLE, tableMoney, myTables } from './_tables.js';
 import { DIV } from './_dividend.js';
 import { pairRows, pairCfg, startPair, stopPair, PAIR } from './_pairs.js';
 import { nextFree } from './_coupons.js';
+import { teamView } from './_bluered.js';
 
 const LIST_MS = 30 * 86400e3, CACHE_MS = 30e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
@@ -50,7 +51,8 @@ async function base(now) {
   });
   const feed = (wire || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
   let dv = null; try { dv = dvRaw ? JSON.parse(dvRaw) : null; } catch (e) {}
-  cache = { at: now, q, day, players, dv, wire: feed, pairs: pairRows(prOn, num(lpRaw)), rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn, num(ixLp)), h: ixH.list } };
+  const bvr = await teamView(T, num(lpRaw), N, now).catch(e => { console.error('bvr', e); return null; });   // Blue vs Red (_bluered.js)
+  cache = { at: now, q, day, players, dv, bvr, wire: feed, pairs: pairRows(prOn, num(lpRaw)), rode: new Set(pids), ix: { lp: num(ixLp), c: num(ixC), on: tableMoney(ixOn, num(ixLp)), h: ixH.list } };
   return cache;
 }
 
@@ -70,7 +72,7 @@ export async function boardWeb(req, me, out) {
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, j === 'eb' ? 2 : 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, fulls, pairs: { on: B.pairs, mine: me ? B.pairs.find(x => x.id === me.id) || null : null, ...pairCfg() }, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
-    rides: mine, tables, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands, hold: DIV.late / 3600e3 }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
+    rides: mine, tables, bvr: B.bvr, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands, hold: DIV.late / 3600e3 }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
     ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
 
