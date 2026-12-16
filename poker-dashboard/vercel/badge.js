@@ -145,7 +145,13 @@ window.SB = { bal(n) {
   host.querySelectorAll('.sb-bal, .sb-bal2').forEach(el => el.textContent = money(totOf(ME)));
   host.querySelectorAll('.sb-play').forEach(el => el.textContent = money(ME.bal));
   host.querySelectorAll('.sb-tb, .sbc-tb').forEach(el => el.style.setProperty('--p', pctOf(ME) + '%'));
+},
+/** after a Board trade opens or closes (chips move between "to play" and "in trades"): ask /api/me again so the total and bar are right at once */
+sync() {
+  if (!ME) return;
+  clearTimeout(syncT); syncT = setTimeout(async () => { const m = await ask(); if (m) draw(m); }, 300);
 } };
+let syncT = 0;
 
 async function start() {
   mount();

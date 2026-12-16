@@ -677,7 +677,7 @@ function rideBox(p) {
     let j = {}; try { const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'ride', p: p.id, amt: t.dataset.lamt, fade: f && t.dataset.lamt !== 'free' ? 1 : 0 }), credentials: 'same-origin' }); j = await r.json(); } catch (err) { j = { err: "Couldn't reach the casino. Try again." }; }
     p.busy = false;
     if (j.err) { p.msg = j.err; if (/already have a ride/.test(j.err)) rideOn.add(p.id); }
-    else { p.ok = true; rideOn.add(p.id); const r = (j.rides && j.rides.rides || []).find(x => x.pid === p.id); p.msg = `You're ${f ? 'fading' : 'backing'} ${p.name}${r ? `: ${money(r.p)} a hand, up to ${money(r.a)}` : ''}.`; if (typeof j.bal === 'number' && window.SB) window.SB.bal(j.bal); render(); }
+    else { p.ok = true; rideOn.add(p.id); const r = (j.rides && j.rides.rides || []).find(x => x.pid === p.id); p.msg = `You're ${f ? 'fading' : 'backing'} ${p.name}${r ? `: ${money(r.p)} a hand, up to ${money(r.a)}` : ''}.`; if (typeof j.bal === 'number' && window.SB) window.SB.bal(j.bal); if (window.SB && window.SB.sync) window.SB.sync(); render(); }
     rideBox(p);
   });
   document.body.append(d);
