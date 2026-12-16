@@ -97,6 +97,13 @@ poker-dashboard/
                        3/7/14 days; hash cp, api/_coupons.js: a free ride uses the weekly rd:free one first, then the extra coupon ending soonest; one that never moved comes back;
                        myRides .free = next free amount (0 = none) + .freeN), chips (new chips, books 'staff gift', not in the vs-house score/rakeback/titles), luck (one-shot lk).
                        Optional no-ping #casino post, log dk:log (last 50) with Undo (unused coupons, chips up to what they still have, unused luck).
+    money.html         Money flow (Dec 16 2026, Renato's "ship", mockup https://claude.ai/artifact/VQUjMrMnBNnUBEhjpnD2hb): OWNER-ONLY, unlisted, noindex. Three separate sources
+                       (Renato): Day job (/daily), Poker night (night rewards, RSVP, lottery) and the House (tables, Board, rakeback, jackpot paid, perks, staff gifts, /beg,
+                       poker free seats, team $25, packs); periods Today / This week / 14 days / All weeks; pies, house-by-day stacked chart, wallets, casino by game,
+                       Board open book (from the public GET /api/board), week by week. api/_money.js (GET /api/money = vercel.json rewrite into discord.js?web=money, OWNER only, 60s cache).
+                       Data: hs:wk:<week> (house books, unchanged) + mf:wk:<week> (flowCmds in _blackjack.js, players' side: 'day job' + 'day job #', 'payroll trouble',
+                       'night rewards', 'rsvp', 'lottery', 'team $25', 'packs' + 'packs #'; NOT in hs:wk so the vs-house score is untouched) + mf:snap (snapFlow from sweepRides in
+                       the hour after each reset: the ended day's week-so-far hs + mf + wallet/trade totals, ~6 cmds a day; a day = its row minus the day before). Nothing extra per hand.
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked

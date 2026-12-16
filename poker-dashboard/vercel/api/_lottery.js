@@ -5,7 +5,7 @@
 // the jackpot and the "Lucky Ticket" role until the next draw. Only players with a Discord ID on the Members tab are in the draw.
 // Redis keys: lt:draw:<quarter> (the draw, JSON, written once), lt:last (the latest drawn quarter), lt:lock.
 import { randomInt } from 'node:crypto';
-import { kv, FEED_KEEP } from './_blackjack.js';
+import { kv, FEED_KEEP, flowCmds } from './_blackjack.js';
 import { nightRows } from './_rewards.js';
 
 const SITE = 'https://www.thepoker.study';
@@ -78,7 +78,7 @@ export async function drawQuarter(csv, ids, q, rnd = randomInt) {
     if (!ok) return { err: `${q} was already drawn.` };
     await kv(['SET', 'lt:last', q], ['HINCRBYFLOAT', 'bj:bal', id, d.jackpot], ['HSETNX', 'bj:name', id, d.name],
       ['LPUSH', 'cas:feed', JSON.stringify({ id, name: d.name, game: 'lottery', why: `${q} lottery jackpot`, net: d.jackpot, src: 'night', at: Date.now() })],
-      ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ['HINCRBY', 'ac:n:' + id, 'lotto', 1], ['SADD', 'ac:dirty', id]); // ac:dirty: the next request gives them the Lucky Ticket sticker + lottery titles
+      ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ['HINCRBY', 'ac:n:' + id, 'lotto', 1], ['SADD', 'ac:dirty', id], ...flowCmds('lottery', d.jackpot)); // ac:dirty: the next request gives them the Lucky Ticket sticker + lottery titles
     return { d, id, board: b };
   } finally { await kv(['DEL', 'lt:lock']).catch(() => {}); }
 }

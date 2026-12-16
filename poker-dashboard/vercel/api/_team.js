@@ -16,7 +16,7 @@
 //     who played that week gets the Bank Run overall bar.
 //   - one #casino post with the result either way.
 // Keys: tm (hash: streak, best, last = last settled week, lastNet), tm:done:<week> (settles once).
-import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES, lastReset } from './_blackjack.js';
+import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES, lastReset, flowCmds } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
 export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card', 'side hustle', 'riding'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
@@ -135,6 +135,7 @@ export async function teamWeek(now = Date.now()) {
   // the team pot comes from the house (its own books line, not part of the score); the $25 for playing is new chips
   // Team Spirit buff (_buffs.js): +25% on /daily for the same players until next Monday's settle
   if (won && who.length) cmds.push(['SET', 'bf:team', JSON.stringify({ ids: who, until: to + WEEK, net: team }), 'PXAT', to + WEEK]);
+  cmds.push(...flowCmds('team $25', TEAM.playing * who.length));   // money flow (/money): the $25s are new chips, outside the house books
   if (potCost > 0) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + cur, 'team bonus', -potCost], ['EXPIRE', 'hs:wk:' + cur, KEEP], ['HINCRBYFLOAT', 'hs:all', 'team bonus', -potCost]);
   await kv(...cmds);
   let posted;

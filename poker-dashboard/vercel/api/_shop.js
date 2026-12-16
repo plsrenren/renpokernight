@@ -13,7 +13,7 @@
 // or the site picks it back up); once its sh:pk key runs out, whatever was still face down simply shows up.
 // Chips come off with one storage script (DEBIT) so two taps can never spend chips you don't have.
 import { randomBytes, randomInt } from 'node:crypto';
-import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, nameCmd, lastReset } from './_blackjack.js';
+import { kv, kvUrl, kvToken, money, json, quiet, whoIs, noStorage, feedCmds, DEBIT, nameCmd, lastReset, flowCmds } from './_blackjack.js';
 import { ITEMS, BY_ID, PRICE, REFUND, ODDS, TIERS, SLOT_NAMES, PACKS, rollPack, itemFor, tierRank, championsFrom, RETIRED } from '../loot.js';
 import { earnedIds } from './_accolades.js';
 import { tipKarma, karmaNote } from './_luck.js';
@@ -130,7 +130,7 @@ export async function buyPack(me) {
     const pack = { id: randomBytes(6).toString('hex'), uid: me.id, name: me.name, d: PACKS[randomInt(PACKS.length)].id, cards, f: [0, 0, 0], torn: false, back, at: Date.now() };
     const res = await kv(...cards.map(([id]) => ['HINCRBY', 'sh:own:' + me.id, id, 1]),
       ['HINCRBYFLOAT', 'bj:bal', me.id, back], ['HINCRBY', 'sh:packs', me.id, 1], ['DEL', 'sh:cnt'], nameCmd(me), ['HLEN', 'sh:own:' + me.id],
-      ...feedCmds(me, 'study cards', back - PRICE));
+      ...feedCmds(me, 'study cards', back - PRICE), ...flowCmds('packs', back - PRICE, 1));   // money flow (/money)
     pack.bal = +res[3]; pack.owned = +res[7];
     // sh:new:<id> = the last 20 new (not duplicate) pack cards with the time, for "Latest unlocks" on /trophy (face-down cards are filtered there)
     const fresh = cards.filter(([, dup]) => !dup).map(([id]) => JSON.stringify({ id, at: pack.at }));
