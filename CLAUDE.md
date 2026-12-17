@@ -103,8 +103,8 @@ poker-dashboard/
                        then = closed paid player rides/fades + Blue vs Red rides (hf:wk 'rides', booked when they close), liquidations ('liq': table rides (_tables.js) / paid pairs (_pairs.js)
                        at FUND.liq 20% close with $0, the fund keeps them in hf:pos:ix / hf:pos:pr and books what they pay at the sweep), the rakeback slice worked out LIVE (rakeOf: RAKE.fund 25% of
                        rakeSlice over rb:wk/rb:vol, from RAKE.fundFrom 2026-12-21; payRakeback no longer books it, players get rakeFor = 75%) and paid player rides still OPEN at what they're
-                       worth now (openMark: rd:act + rd:on, cached 20s). Members get m/(m+FUND.seed $2,000) of it, the house keeps FUND.cut 20% of a win, the price never falls below 90% of
-                       Monday's close (hf:p; house covers). Every buy-in / cash out / Monday close makes a new checkpoint (so a buy-in never moves anyone else's value) and books the members'
+                       worth now (openMark: rd:act + rd:on, cached 20s). Members get m/(m+FUND.seed $2,000) of it, the house keeps FUND.cut 20% of a win, NO floor since Dec 17 2026 (Renato: members can lose; was 90% of
+                       Monday's close), price only stops at FUND.minPx 0.01; hf:p = Monday's close (chart line). Every buy-in / cash out / Monday close makes a new checkpoint (so a buy-in never moves anyone else's value) and books the members'
                        gain since the last one as 'house fund' in hs:wk/hs:all (not in the vs-house score). Global lock hf:lk. LOTS hf:lots id -> [{t,u,c}], hf:m = units: buy in $25+ (no cap since Dec 17 2026, Renato) any
                        time, each lot locked FUND.lock 7 days; cash out any time (unlocked first), early exit = locked lots at max(2%, 10% x time left / 7d) penalty, which raises the price for the
                        members who stay. Page shows lots merged as two rows (Unlocked / Locked). Everyone with chips gets a FUND.start $25 lot once (hf:st; at the Monday close for all bj:bal, or

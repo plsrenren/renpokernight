@@ -5,7 +5,7 @@
 //     (hf:wk 'rides'), liquidations ('liq'), the rakeback slice worked out live from rb:wk/rb:vol (rakeOf, from RAKE.fundFrom), and paid player
 //     rides still open at what they're worth now (openMark, read like the Board does).
 //   - The house is always in with FUND.seed ($2,000): members get their share m/(m+seed) of each move, the house keeps FUND.cut (20%) of a win,
-//     and the price never falls below (1 - FUND.floor) of Monday's close (the house covers the rest).
+//     NO floor since Dec 17 2026 (Renato: members can lose); the price only stops at FUND.minPx (the house covers past wiping the members out).
 //   - CHECKPOINTS (hf:ck): the price is worked out from the last checkpoint (price p, units u, the totals then). Every buy-in, cash out and the
 //     Monday close folds what happened since into a new checkpoint, so a buy-in never changes what everyone else holds. The members' gain
 //     since the last checkpoint is booked as 'house fund' in hs:wk/hs:all then (minus = the house paid; not part of the vs-house score).
@@ -24,7 +24,7 @@
 import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, RAKE, flowCmds } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, floor: 0.10, cut: 0.20,
+export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20,
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
@@ -88,7 +88,7 @@ function price(L) {
   if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0 };
   const raw = dR * m / (m + FUND.seed), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
   let px = ck.p * (1 + cut / m);
-  const fl = L.mon * (1 - FUND.floor); if (px < fl) px = Math.min(fl, +ck.p);
+  if (px < FUND.minPx) px = Math.min(FUND.minPx, +ck.p);   // no weekly floor: only a wipe-out stops it
   const got = (px - ck.p) * ck.u;
   return { px: r6(px), dR, m: r2(m), raw: r2(raw), got: r2(got), house: r2(got - raw) };
 }
@@ -212,11 +212,11 @@ export async function fundState(me, now = Date.now()) {
   }
   const pts = (pxRaw || []).map(s => s.split('|').map(Number)).filter(x => x[0] >= weekStart(now) - 1).reverse();
   return {
-    price: Math.round(px * 1e4) / 1e4, mon: Math.round(L.mon * 1e4) / 1e4, floor: Math.round(L.mon * (1 - FUND.floor) * 1e4) / 1e4, size: M, members: list,
+    price: Math.round(px * 1e4) / 1e4, mon: Math.round(L.mon * 1e4) / 1e4, size: M, members: list,
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, open: L.mk.v, on: L.mk.n },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: (+nIx || 0) + (+nPr || 0),
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, floor: FUND.floor, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq }
+    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */
