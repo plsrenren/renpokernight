@@ -198,13 +198,13 @@ function draw() {
       + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`
       + `<div class="seg" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' ? 'on' : ''}">Buy in</button>${lots.length ? `<button data-s="out" class="${side === 'out' ? 'on' : ''}">Cash out</button>` : ''}</div>`;
     if (side === 'in' || !lots.length) {
-      const room = Math.max(0, c.max - mine), ch = [25, 50, 100, 250, 500].filter(a => a <= room);
+      const room = Math.max(0, +me.bal || 0), ch = [25, 50, 100, 250, 500, 1000].filter(a => a <= room);   // no cap (Renato, Dec 17 2026): up to your chips
       if (amt > room) amt = ch[ch.length - 1] || 0;
       y += room >= c.min ? `<div class="amt"><span class="seg">${ch.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">$${a}</button>`).join('')}</span></div>`
         + `<div class="amt"><input id="amt" type="number" inputmode="decimal" min="${c.min}" max="${Math.floor(room)}" step="1" value="${amt}" aria-label="Amount"></div>`
         + `<div class="row" style="margin-top:8px"><span>At the price now</span><span>${px.toFixed(2)}</span></div><div class="row"><span>Locked until</span><span>${fmtD(now + c.lock)} (7 days)</span></div>`
         + `<div class="amt"><button class="btn" data-do="hf-in">Buy in ${money(amt)}</button></div>`
-        : `<p class="note">You're at the ${short(c.max)} limit.</p>`;
+        : `<p class="note">You need at least ${short(c.min)} in chips to buy in.</p>`;
     } else {
       const pen = early ? lck.reduce((t, l) => t + l.v * l.pen, 0) : 0, gross = early ? mine : vU, get = gross - pen;
       y += (lck.length ? `<label class="chk"><input type="checkbox" id="earlyX" ${early ? 'checked' : ''}> Early exit: include locked chips (the penalty goes to the members who stay)</label>` : '')
@@ -235,7 +235,7 @@ function draw() {
     + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = [
-    `Buy in any time at the live price, up to ${short(c.max)} in all. Each buy-in is locked for 7 days.`,
+    `Buy in any time at the live price, as much as you like. Each buy-in is locked for 7 days.`,
     `Cash out any time once it's unlocked, paid right away at the price now. Early exit from locked chips costs 10% with 7 days left, sliding down to 2% near the end. The penalty goes to the members who stay in.`,
     `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), takes over table rides and pairs that fall to ${Math.round(c.liq * 100)}% of their stake, and gets 25% of everyone's rakeback.`,
     `The house is always in with ${short(c.seed)}. Floor: the price can't fall more than 10% below Monday's close, the house covers the rest. In a winning stretch the house keeps 20% of the members' win.`,
