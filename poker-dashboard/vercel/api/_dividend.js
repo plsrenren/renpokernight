@@ -13,6 +13,7 @@
 // (rd:done, dv: 1), the Board's wire gets a line, dv:last keeps the last payout for the Board strip.
 // Run by sweepRides (the 5-minute scheduler) during the first hour after the reset; one SET NX a check in that hour, nothing the rest of the day.
 import { kv, money, quarterOf, lastReset, weekKey, expOnce, KEEP_WEEKS, INDEX } from './_blackjack.js';
+import { riderOf, freshAdds } from './_edit.js';
 
 export const DIV = { pct: 0.02, player: 5, minHands: 10, late: 24 * 3600e3, luck: 1, playerLuck: 2, window: 3600e3 };
 const DAY = 864e5, r2 = n => Math.round(n * 100) / 100;
@@ -77,10 +78,10 @@ export async function payDividend(start, end) {
   if (p) {
     const back = Object.entries(pairs(pRaw)).map(([rid, raw]) => [rid, json(raw)]).filter(([, r]) => r && !r.d && (+r.s || 0) <= cut);
     // pairs long the top stock (pr:on, rider id -> { l long, s short, a, st start, q }), open the whole day
-    const prs = Object.entries(pairs(prRaw)).map(([rid, raw]) => [rid, json(raw)]).filter(([, r]) => r && r.l === p.id && r.q === quarterOf(start) && (+r.st || 0) <= cut);
+    const prs = Object.entries(pairs(prRaw)).map(([f, raw]) => [riderOf(f), json(raw)]).filter(([, r]) => r && r.l === p.id && r.q === quarterOf(start) && (+r.st || 0) <= cut);
     let sum = 0;
-    for (const [rid, r] of back) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, p.n, r.a); }
-    for (const [rid, r] of prs) { const amt = Math.max(0.01, r2(r.a * DIV.pct)); sum += amt; pay(rid, amt, `${clean(r.ln)} / ${clean(r.sn)}`, r.a); }
+    for (const [rid, r] of back) { const amt = Math.max(0.01, r2(Math.max(0, r.a - freshAdds(r, cut)) * DIV.pct)); sum += amt; pay(rid, amt, p.n, r.a); }
+    for (const [rid, r] of prs) { const amt = Math.max(0.01, r2(Math.max(0, r.a - freshAdds(r, cut)) * DIV.pct)); sum += amt; pay(rid, amt, `${clean(r.ln)} / ${clean(r.sn)}`, r.a); }
     back.push(...prs);
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, DIV.player], ['HINCRBY', 'lk:h', p.id, DIV.playerLuck]);
     p.backers = back.length; p.paid = r2(sum); total += sum + DIV.player;

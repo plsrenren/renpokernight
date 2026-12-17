@@ -68,7 +68,7 @@ poker-dashboard/
                        TP/SL; those close on the crossing hand via ix:trg (INDEX_LUA HMGETs it, kvHooks.onIndex -> checkTables). Table symbols = the lobby's game rows (VS ♠ ♦ 2× ♣ ♥).
                        Pair trades (Dec 15 2026, Renato's "finish pairs, ship", mockup https://claude.ai/artifact/AvHY9os5WYN5hDJXqpaKDX): PAIRS tab (PLAYERS|TABLES|PAIRS, bd:view2 'r'),
                        back one player + fade another as ONE price bet (_pairs.js): pair price = long price / short price x 100, value = amount x (1 + lev x move), lev 5 Quick / 2-20x Advanced,
-                       TP/SL, wins pay 95%, $0 = rugged; one pair a person, never yourself, both on the Board + one of them played in 7 days; closes on Close/TP/SL/$0/7 days neither plays/quarter close.
+                       TP/SL, wins pay 95%, $0 = rugged; up to PAIR.max 3 pairs a person (Dec 17 2026, Renato; pr:on field '<rider>|<long>|<short>', older ones just '<rider>', riderOf()), one per matchup, never both sides, never yourself, both on the Board + one of them played in 7 days; closes on Close/TP/SL/$0/7 days neither plays/quarter close.
                        Redis pr:on (rider id -> JSON). No extra Redis a hand: an open pair puts marker field '~pr' = 'pair' in rd:on:<player>, which feedCmds already reads, so onHand -> checkPairs.
                        The weekly free $25 (rd:free:<payday>) works on a player back OR a pair (never tables), locked 7 days, profit only, coupon back if the price never moved.
                        Left list = your pair, home-game rivals (sheet h2h, 3+ nights), hot vs cold, most traded; #pr-<long>-<short> opens one. POST /api/casino {a:'pr-open'|'pr-stop'}.
@@ -79,6 +79,12 @@ poker-dashboard/
                        Card on the PAIRS tab (#bvr, bvr() in board.html): scores, rosters, back YOUR team only, one ride a week ($5-500 or the free coupon, 5x, 95%, rugged at the sweep),
                        settles at the Monday close. Team pot (Dec 16 2026, Renato's pick B, volume without rewarding grinding): BVR.pot 1% of each counting player's week bets (rb:vol, counted up to BVR.potCap $2,500), pot max BVR.potMax $300; only the winning team's pot pays, split by counted bets (potsOf; +1 HGETALL rb:vol per Board read, nothing per hand). rollWeek (Monday cron + sweep fallback, bvr:lock) settles last week: winners' counting players $10 + their pot share (books 'blue vs red') + buff 'bvr' +2 luck,
                        MVP (best mover) buff 'mvp' +3 more (bf:bvr, 5th key of buffReads' MGET), then drafts + one #casino post. POST /api/casino {a:'bvr-open'|'bvr-stop'}. No extra Redis per hand.
+                       Editing open trades (Dec 17 2026, Renato's go on mockup https://claude.ai/artifact/T5dcTPf9pepTLpvTonTZX8): api/_edit.js. Pairs (editPair), table rides (editTable), player rides
+                       (editRide): add chips (price bets move the in price so worth now doesn't jump; rides keep their % a hand; $500 cap), take some off (that share settles now, wins 95%,
+                       $5 stays in), leverage 2x-20x / per hand 5-50% (worth now kept), TP/SL. Free trades not editable. Writes are compare-and-set (CAS Lua); pair + table settles read the
+                       trade with TAKE (get + delete), so closes pay the latest version; editRide re-checks a live player's ride ~0.7s later in case a hand wrote over it. Added chips
+                       (r.ad) wait DIV.late for the dividend (freshAdds). POST /api/casino {a:'edit', k:'pr|<l>:<s>'|'ix|<k>'|'rd|<pid>', op, x, lev, per, tp, sl}; Board EDIT popup in board.html.
+                       Discord: private trade views get +$25 / +$100 / Take half off / Change… (modal: moves or per hand + TP/SL), ids <pr|ix|rd>:ed|edm|eds:<key>. No ?setup=1. No Redis per hand.
                        Discord pairs (Dec 15 2026, mockup E + F): /board long:<name> short:<name> = pair card (pairCard in _board.js: price, both legs, poker night head to head from the sheet copy
                        in memory (homeH2H), who's in it) + Trade / Flip buttons; Trade = private picker (pairButton, ids pr:pick|go|flip|stop|ref) $10-$100 at 5x + the free coupon, then your
                        pair with Close + Refresh (free = 🔒, no Close). The market embed adds '🔀 Most traded pair'. Needs ?setup=1 (new options).

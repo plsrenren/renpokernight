@@ -34,13 +34,14 @@ import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
 import { hustleReads, hustleView, hustleSink } from './_hustle.js';
 import { rouletteWeb } from './_roulette.js';
-import { startRide, stopRide, myRides } from './_ride.js';
+import { startRide, stopRide, myRides, editRide } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { moneyWeb } from './_money.js';
 import { fundState, fundAction, fundMigrate, fundStartAll } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
-import { startTable, stopTable, myTables } from './_tables.js';
-import { startPair, stopPair } from './_pairs.js';
+import { startTable, stopTable, myTables, editTable } from './_tables.js';
+import { startPair, stopPair, editPair } from './_pairs.js';
+import { editOpts } from './_edit.js';
 import { startTeam, stopTeam } from './_bluered.js';
 
 const DAYS30 = 30 * 24 * 3600;
@@ -245,11 +246,14 @@ async function act(req, me) {
     case 'ride': { boardBust(); const r = await startRide(who, b.p, b.amt === 'free' ? 'free' : +b.amt, !!b.fade, b.adv ? { per: +b.per, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}); if (r.err) return out({ err: r.err }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ok: true, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); } // Back them (see _ride.js)
     case 'ix-ride': case 'ix-stop': { boardBust(); const r = b.a === 'ix-ride' ? await startTable(who, String(b.k || ''), +b.amt, !!b.fade, b.adv ? { lev: +b.lev, dur: b.dur, tp: +b.tp, sl: +b.sl } : {}) : await stopTable(who, String(b.k || ''));   // Tables on the Board (_tables.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id), tables: await myTables(me.id) }); }
-    case 'pr-open': case 'pr-stop': { boardBust(); const r = b.a === 'pr-open' ? await startPair(who, b.l, b.s, b.amt === 'free' ? 'free' : +b.amt, b.adv ? { lev: +b.lev, tp: +b.tp, sl: +b.sl } : {}) : await stopPair(who);   // Pairs on the Board (_pairs.js)
+    case 'pr-open': case 'pr-stop': { boardBust(); const r = b.a === 'pr-open' ? await startPair(who, b.l, b.s, b.amt === 'free' ? 'free' : +b.amt, b.adv ? { lev: +b.lev, tp: +b.tp, sl: +b.sl } : {}) : await stopPair(who, String(b.k || ''));   // Pairs on the Board (_pairs.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'bvr-open': case 'bvr-stop': { boardBust(); const r = b.a === 'bvr-open' ? await startTeam(who, b.amt === 'free' ? 'free' : +b.amt) : await stopTeam(who);   // Blue vs Red team rides (_bluered.js)
       const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
     case 'ride-stop': { boardBust(); const r = await stopRide(who, b.p); if (r.err) return out({ err: r.err, rides: await myRides(me.id) }); const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ done: r.done, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id) }); }
+    case 'edit': { boardBust(); const [kind, key] = String(b.k || '').split('|'), o = editOpts(b);   // edit an open trade (_edit.js): k = 'pr|<long>:<short>' | 'ix|<table>' | 'rd|<player>'
+      const r = kind === 'pr' ? await editPair(who, key, o) : kind === 'ix' ? await editTable(who, key, o) : kind === 'rd' ? await editRide(who, key, o) : { err: 'Pick a trade.' };
+      const [bal] = await kv(['HGET', 'bj:bal', me.id]); return out({ ...r, bal: Math.floor(+bal * 100) / 100, rides: await myRides(me.id), tables: await myTables(me.id) }); }
     case 'scratch': { const v = await scratchPunch(me.id, b.n); return v ? out({ punch: v }) : out({ err: 'No such punch.' }); } // punch card hole tapped in the lobby
     case 'daily': {
       await sweepDuels().catch(e => console.error('duel sweep', e)); // refunds rock paper scissors duels stuck for 30+ min
