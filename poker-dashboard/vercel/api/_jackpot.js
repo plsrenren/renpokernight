@@ -23,7 +23,7 @@ import { featuredGame, GOTW, GAME_INFO } from './_featured.js';
 
 export const JP = { cut: 0.02, seed: 500, cap: 2000, minBet: 5,
   early: { amt: 100, max: 1000 },          // early bird: an extra $100 drops before the pot reaches $1,000 (see the top of JACKPOT)
-  fresh: { fill: 2, every: 10, max: 3 } }; // fresh round: 2x fill, +1 luck per 10 hands, up to +3
+  fresh: { fill: 2, capCut: 0.04, every: 10, max: 3 } }; // fresh round: 2x fill capped at 4% of the loss (GOTW stays 4%, Dec 17 2026 Renato), +1 luck per 10 hands, up to +3
 const SITE = 'https://www.thepoker.study';
 
 // Fresh pot hooks (Dec 14 2026, Renato's "ship all", mockup https://claude.ai/artifact/UouresEWD1wny4Xzg7voLh): the drop point leans late,
@@ -40,7 +40,7 @@ const SITE = 'https://www.thepoker.study';
 // It reads all four fields in ONE HMGET, so it is a command cheaper than before (it used to HGET pot and HGET drop).
 // KEYS: jp, bj:bal, cas:feed, hs:wk:<week>, hs:all, jp:news, ac:n:<id>, ac:dirty (jackpot wins count toward the Mystery Machine / Struck Twice titles)
 // ARGV: 1 id, 2 slice, 3 qualifies (1/0), 4 seed, 5 cap, 6 random 0-1 (next drop point), 7 name, 8 game, 9 src, 10 now ms, 11 feed keep, 12 featured game (1/0, Comped title), 13 round buff ends (ms),
-//       14 random 0-1 (next early bird point), 15 early bird prize, 16 early bird max, 17 fresh round fill x
+//       14 random 0-1 (next early bird point), 15 early bird prize, 16 early bird max, 17 fresh round fill x, 18 fresh round slice cap (4% of the loss, so GOTW stays 4%)
 const JACKPOT = `
 local seed, cap, now = tonumber(ARGV[4]), tonumber(ARGV[5]), tonumber(ARGV[10])
 local ebMax = tonumber(ARGV[16])
@@ -56,7 +56,7 @@ local fr = tonumber(h[4] or '0')
 local eb
 if h[3] then eb = tonumber(h[3]) else eb = ebPoint(math.max(pot, seed), drop) redis.call('HSET', KEYS[1], 'eb', eb) end
 local add = tonumber(ARGV[2])
-if now < fr then add = add * tonumber(ARGV[17]) end
+if now < fr then add = math.min(add * tonumber(ARGV[17]), tonumber(ARGV[18])) end
 if add > 0 then pot = tonumber(redis.call('HINCRBYFLOAT', KEYS[1], 'pot', add)) books('jackpot', add) end
 local out = '0'
 if now < fr then out = '-' .. h[4] end
@@ -106,7 +106,7 @@ export function jackpotCmds(me, game, net, wager) {
   const feat = game === featuredGame(), slice = Math.round(-net * (feat ? GOTW.cut : JP.cut) * 100) / 100, wk = weekKey();
   return [['EVAL', JACKPOT, 8, 'jp', 'bj:bal', 'cas:feed', 'hs:wk:' + wk, 'hs:all', 'jp:news', 'ac:n:' + me.id, 'ac:dirty',
     me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, dropRandom(), me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0, roundEnds(),
-    randomInt(1e6) / 1e6, JP.early.amt, JP.early.max, JP.fresh.fill]];
+    randomInt(1e6) / 1e6, JP.early.amt, JP.early.max, JP.fresh.fill, Math.round(-net * JP.fresh.capCut * 100) / 100]];
 }
 
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
