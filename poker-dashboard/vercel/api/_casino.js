@@ -38,7 +38,7 @@ import { startRide, stopRide, myRides } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { moneyWeb } from './_money.js';
-import { fundState, fundAction, fundMigrate } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
+import { fundState, fundAction, fundMigrate, fundStartAll } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
 import { startTable, stopTable, myTables } from './_tables.js';
 import { startPair, stopPair } from './_pairs.js';
 import { startTeam, stopTeam } from './_bluered.js';
@@ -309,7 +309,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'money') return await moneyWeb(req, me, sheet, out); // owner-only money flow (/money), see _money.js
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
-    if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
+    if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); await fundStartAll().catch(e => console.error('fund start', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);

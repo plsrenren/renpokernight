@@ -116,8 +116,12 @@ async function grantStart(ids, px, now) {
   const fresh = ids.filter((id, k) => +got[k]);
   if (!fresh.length) return { cmds: [], du: 0, n: 0 };
   const lotsRaw = await kv(...fresh.map(id => ['HGET', 'hf:lots', id]));
+  const names = await kv(['HMGET', 'bj:name', ...fresh]).then(r => r[0] || []).catch(() => []);
   const cmds = [], u = FUND.start / px;
-  fresh.forEach((id, k) => cmds.push(...addLot(id, js(lotsRaw[k], []), u, FUND.start, now)));
+  fresh.forEach((id, k) => {
+    cmds.push(...addLot(id, js(lotsRaw[k], []), u, FUND.start, now));
+    if (names[k]) cmds.push(['HSETNX', 'hf:nm', id, clean(names[k])]);   // so the Who's in list has a name before they visit
+  });
   cmds.push(...flowCmds('fund start', FUND.start * fresh.length, fresh.length));   // new chips from the house (money flow, not the house books)
   return { cmds, du: u * fresh.length, n: fresh.length };
 }
@@ -260,6 +264,19 @@ export async function fundAction(me, b, now = Date.now()) {
 const say = text => postCasino({ content: text, allowed_mentions: { parse: [] } }).catch(e => console.error('fund say', e));
 
 /** One-time move from the Monday-only fund (chips waiting in hf:in, units in hf:m without lots). Run by GET /api/fund once (hf:v2). */
+/** One time (hf:sa): everyone with chips gets their starting lot now, not at the first Monday close (Renato, Dec 17 2026). */
+export async function fundStartAll(now = Date.now()) {
+  const [first] = await kv(['SET', 'hf:sa', String(now), 'NX']);
+  if (!first) return null;
+  if (!(await lockOn())) { await kv(['DEL', 'hf:sa']); return null; }
+  try {
+    const [ids] = await kv(['HKEYS', 'bj:bal']);
+    const L = await load(now), P = price(L), g = await grantStart(ids || [], P.px, now);
+    if (g.n) await kv(...g.cmds, ...checkpoint(L, P, g.du).cmds);
+    return { granted: g.n };
+  } finally { await lockOff(); }
+}
+
 export async function fundMigrate(now = Date.now()) {
   const [first] = await kv(['SET', 'hf:v2', String(now), 'NX']);
   if (!first) return null;
