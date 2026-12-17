@@ -105,7 +105,7 @@ poker-dashboard/
                        rakeSlice over rb:wk/rb:vol, from RAKE.fundFrom 2026-12-21; payRakeback no longer books it, players get rakeFor = 75%) and paid player rides still OPEN at what they're
                        worth now (openMark: rd:act + rd:on, cached 20s). Members get m/(m+FUND.seed $2,000) of it, the house keeps FUND.cut 20% of a win, the price never falls below 90% of
                        Monday's close (hf:p; house covers). Every buy-in / cash out / Monday close makes a new checkpoint (so a buy-in never moves anyone else's value) and books the members'
-                       gain since the last one as 'house fund' in hs:wk/hs:all (not in the vs-house score). Global lock hf:lk. LOTS hf:lots id -> [{t,u,c}], hf:m = units: buy in $25-$1,000 any
+                       gain since the last one as 'house fund' in hs:wk/hs:all (not in the vs-house score). Global lock hf:lk. LOTS hf:lots id -> [{t,u,c}], hf:m = units: buy in $25+ (no cap since Dec 17 2026, Renato) any
                        time, each lot locked FUND.lock 7 days; cash out any time (unlocked first), early exit = locked lots at max(2%, 10% x time left / 7d) penalty, which raises the price for the
                        members who stay. Page shows lots merged as two rows (Unlocked / Locked). Everyone with chips gets a FUND.start $25 lot once (hf:st; at the Monday close for all bj:bal, or
                        on the first /fund visit), a normal lot, NOT mentioned on the page (Renato); money flow 'fund start'. Profit switch hf:pay: the Monday close pays each lot's profit over
