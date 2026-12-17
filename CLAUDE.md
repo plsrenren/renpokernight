@@ -300,7 +300,7 @@ poker-dashboard/
                        fresh pot hooks (Dec 14 2026, Renato's "ship all", mockup https://claude.ai/artifact/UouresEWD1wny4Xzg7voLh): EARLY BIRD (JP.early) = a 2nd secret point
                        between the seed and min($1,000, drop point), picked with the drop point (jp field eb; -2 none, 0 taken; ebId/ebName/ebWin/ebAt/ebPot/ebGame); the losing $5+ hand
                        crossing it gets $100 NEW chips on top (pot untouched, once per pot), books 'jackpot paid' + 'jackpot early bird', jpw, feed + jp:news entry {eb:1} -> ebEmbed post.
-                       FRESH ROUND (JP.fresh) = from a hit until roundEnds (same as <winner>'s round, jp field fr): losing hands put 2x the slice in; every 10 $5+ house hands = +1 shown
+                       FRESH ROUND (JP.fresh) = from a hit until roundEnds (same as <winner>'s round, jp field fr): losing hands put 2x the slice in, capped at 4% of the loss (JP.fresh.capCut, Dec 17 2026 Renato: Game of the Week stays 4%, no 8%); every 10 $5+ house hands = +1 shown
                        luck (lk) up to +3, counted in hash jp:fr (DEL'd at each hit) by freshCmd in feedCmds ONLY while jpFresh.until (instance memory, learned from the JACKPOT answer
                        '-<fr>' or a hit) is in the future; kv() adds the lk point when HINCRBY jp:fr hits 10/20/30. JACKPOT answers: win amount | 'e<amt>' | '-<fr>' | '0'; reads pot/drop/eb/fr
                        in ONE HMGET (a command cheaper than before). Lobby card rows (jpExtras/ebTick in casino.html, J.fresh.mine = HGET jp:fr in the lobby trip), /jackpot fields, win post lines.
