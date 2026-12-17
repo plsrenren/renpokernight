@@ -96,7 +96,7 @@ svg{display:block;width:100%;height:auto}
     <div class="card">
       <h2>Fund price this week</h2>
       <svg id="chart" viewBox="0 0 600 230" role="img" aria-label="Fund price since Monday's close"></svg>
-      <div class="leg"><span><i style="background:var(--gold)"></i>Fund price</span><span><i style="background:var(--mu)"></i>Monday's close</span><span><i style="background:var(--dn)"></i>Floor (−10%)</span></div>
+      <div class="leg"><span><i style="background:var(--gold)"></i>Fund price</span><span><i style="background:var(--mu)"></i>Monday's close</span></div>
       <div class="parts" id="parts" style="margin-top:12px"></div>
       <div id="wk"></div>
     </div>
@@ -127,14 +127,12 @@ function chart() {
   const f = F, P0 = f.mon, px = f.price, now = Date.now(), MONC = f.week.start, NEXT = f.week.end;
   const pts = [[MONC, P0]].concat(f.pts.filter(p => p[0] > MONC && p[0] < now)).concat([[now, px]]);
   const vals = pts.map(p => p[1]), span = Math.max(1, (Math.max(...vals, P0) - Math.min(...vals, P0)) * 1.4);
-  const hi = Math.max(...vals, P0) + span * .35, lo = Math.max(f.floor, Math.min(...vals, P0) - span * .35);
+  const hi = Math.max(...vals, P0) + span * .35, lo = Math.max(0, Math.min(...vals, P0) - span * .35);
   const W = 600, H = 230, x = t => 46 + (t - MONC) / (NEXT - MONC) * (W - 66), Y = v => 14 + (hi - v) / (hi - lo) * (H - 46);
   const step = (hi - lo) / 3;
   let s = '';
   [lo + step * .5, lo + step * 1.5, lo + step * 2.5].forEach(v => s += `<line x1="46" x2="${W - 20}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3a3566"/><text x="40" y="${Y(v) + 4}" fill="#a49fd0" font-size="11" text-anchor="end">${v.toFixed(2)}</text>`);
   s += `<line x1="46" x2="${W - 20}" y1="${Y(P0)}" y2="${Y(P0)}" stroke="#a49fd0" stroke-dasharray="5 4"/><text x="${W - 24}" y="${Y(P0) - 6}" fill="#a49fd0" font-size="11" text-anchor="end">Monday close ${P0.toFixed(2)}</text>`;
-  const fy = f.floor >= lo ? Y(f.floor) : H - 32;
-  s += `<line x1="46" x2="${W - 20}" y1="${fy}" y2="${fy}" stroke="#ff6b7a" stroke-dasharray="2 4"/><text x="${W - 20}" y="${fy - 4}" fill="#ff6b7a" font-size="11" text-anchor="end">floor ${f.floor.toFixed(2)}${f.floor < lo ? ' (off the chart)' : ''}</text>`;
   const today = new Date(now).getUTCDay();
   ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'].forEach((d, i) => s += `<text x="${x(MONC + i * 864e5)}" y="${H - 8}" fill="${MONC + i * 864e5 <= now && now < MONC + (i + 1) * 864e5 ? '#ece9ff' : '#a49fd0'}" font-size="11" text-anchor="middle">${d}</text>`);
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
@@ -174,7 +172,7 @@ function draw() {
   $('wk').innerHTML = (w.l ? `<div class="row"><span>Rakeback slice</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
     + `<div class="row"><span>Fund result since the last buy-in or cash out</span><span class="${cls(e.R)}">${money(e.R, 1)}</span></div>`
     + (M > 0 ? `<div class="row"><span>Members' part (${Math.round(M / tot * 100)}% of the fund)</span><span class="${cls(e.raw)}">${money(e.raw, 1)}</span></div>`
-      + (Math.abs(e.house) >= 0.01 ? `<div class="row"><span>${e.house > 0 ? 'House floor covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '') : '')
+      + (Math.abs(e.house) >= 0.01 ? `<div class="row"><span>${e.house > 0 ? 'House covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '') : '')
     + `<div class="row"><span>Price: ${f.mon.toFixed(2)} → ${px.toFixed(2)}</span><span class="${cls(px - f.mon)}">${(px >= f.mon ? '+' : '') + (px / f.mon * 100 - 100).toFixed(2)}%</span></div>`
     + `<p class="note">Open rides count at what they're worth right now, so the price is what you'd really cash out at.</p>`;
 
@@ -238,7 +236,7 @@ function draw() {
     `Buy in any time at the live price, as much as you like. Each buy-in is locked for 7 days.`,
     `Cash out any time once it's unlocked, paid right away at the price now. Early exit from locked chips costs 10% with 7 days left, sliding down to 2% near the end. The penalty goes to the members who stay in.`,
     `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), takes over table rides and pairs that fall to ${Math.round(c.liq * 100)}% of their stake, and gets 25% of everyone's rakeback.`,
-    `The house is always in with ${short(c.seed)}. Floor: the price can't fall more than 10% below Monday's close, the house covers the rest. In a winning stretch the house keeps 20% of the members' win.`,
+    `The house is always in with ${short(c.seed)}. There's no floor: when the Board's riders win, the fund loses and so do you. In a winning stretch the house keeps 20% of the members' win.`,
     `Pay my profit out every Monday: on = your profit goes to your chips at the Monday close. Off = it stays in and keeps growing.`,
     `Being the house costs some luck: the more you hold in the fund during the week, the less lucky your dailies run.`,
     `Free rides, coupons, dividends, the 5% ride tip and Blue vs Red prizes stay on the house.`,
