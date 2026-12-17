@@ -49,6 +49,7 @@ import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 import { fundCmds, fundWeek, fundTick } from './_fund.js';
+import { CAS, EDIT, noteAdd, editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5,
@@ -235,6 +236,68 @@ export async function stopRide(me, pid) {
   return { done: await finish(pid, me.id, r, 'stop') };
 }
 
+/** Edits your ride on pid (Dec 17 2026, see _edit.js): o.op add (chips, keeps the % per hand) | take (chips back now, the rest keeps riding) |
+ *  per (5/10/20/50% a hand) | stop (tp / sl). { ok, msg } or { err }. Compare-and-set on rd:on:<pid>; onHand writes the whole ride JSON each hand
+ *  from what it read at the start of the hand, so when the player is mid-session we look again a moment later and put the edit back on top if a
+ *  hand wrote over it (a, p, tp, sl are the edit's; chips left move by the same amount). */
+export async function editRide(me, pid, o) {
+  pid = String(pid || '').replace(/\D/g, '');
+  const key = 'rd:on:' + pid, [raw] = await kv(['HGET', key, me.id]);
+  if (!raw) return { err: 'That ride already ended.' };
+  const r = JSON.parse(raw);
+  if (r.f) return { err: "Free rides are locked for 7 days and can't be changed." };
+  if (!r.v) return { err: 'This older ride can only be closed.' };
+  const pct = r.p / (r.a || 1), n = { ...r };
+  let cost = 0, pay = 0, net = 0, msg = '';
+  if (o.op === 'add') {
+    const x = o.x;
+    if (!(x >= EDIT.min)) return { err: `Add at least ${money(EDIT.min)}.` };
+    if (r.l + x > RIDE.hi + 0.001) return { err: `A ride holds ${money(RIDE.hi)} at most: you can add ${money(Math.max(0, RIDE.hi - r.l))}.` };
+    Object.assign(n, { a: r2(r.a + x), l: r2(r.l + x), ad: noteAdd(r, x) }); n.p = Math.max(RIDE.minPer, r2(n.a * pct)); cost = x;
+    msg = `Added ${money(x)} to your ${r.d ? 'fade' : 'ride'} on ${r.pn}: ${money(n.p)} a hand now.`;
+  } else if (o.op === 'take') {
+    const y = o.half ? r2(r.l / 2) : Math.min(o.x, r.l);
+    if (!(y > 0)) return { err: 'Pick how much to take off.' };
+    if (y >= r.l - 0.001) return { err: 'That is all of it: use Close.' };
+    if (r.l - y < EDIT.min) return { err: `Keep at least ${money(EDIT.min)} in, or close it.` };
+    const part = r2(r.a * y / r.l);
+    Object.assign(n, { a: r2(r.a - part), l: r2(r.l - y) }); n.p = Math.max(RIDE.minPer, r2(n.a * pct)); pay = y; net = r2(y - part);
+    msg = `${money(y)} back in your chips. ${money(n.l)} still riding on ${r.pn}.`;
+  } else if (o.op === 'per') {
+    if (!RIDE.pers.includes(o.per)) return { err: 'Pick a share per hand.' };
+    n.p = Math.max(RIDE.minPer, r2(r.a * o.per / 100));
+    if (n.p === r.p) return { err: `It already rides ${money(r.p)} a hand.` };
+    msg = `Now ${money(n.p)} a hand on ${r.pn}.`;
+  } else if (o.op === 'stop') {
+    if (o.tp) n.tp = o.tp; else delete n.tp; if (o.sl) n.sl = o.sl; else delete n.sl;
+    msg = `Auto-stop ${n.tp || n.sl ? [n.tp ? `+${money(n.tp)}` : '', n.sl ? `-${money(n.sl)}` : ''].filter(Boolean).join(' / ') : 'off'}.`;
+  } else return { err: 'Nothing to change.' };
+  if (cost) { const took = await takeChips(me.id, cost); if (took.short) return { err: took.had === null ? "You don't have any chips yet." : `You only have ${money(took.had)}.` }; }
+  const [ok] = await kv(['EVAL', CAS, 1, key, me.id, raw, JSON.stringify(n)]);
+  if (!+ok) { if (cost) await kv(['HINCRBYFLOAT', 'bj:bal', me.id, cost]); return { err: `${r.pn} just played a hand. Try again.` }; }
+  const cmds = [];
+  if (cost) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, cost]);
+  if (pay) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, -pay], ['HINCRBYFLOAT', 'bj:bal', me.id, pay], ...bookCmds(me.id, net, 0), ...fundCmds('rides', -net));
+  if (cmds.length) await kv(...cmds);
+  if (Date.now() - (+r.t || 0) < 2 * 60e3) await reapply(key, me.id, r, n).catch(e => console.error('ride edit recheck', e));
+  return { ok: true, msg };
+}
+/** A hand that started before the edit may have written its own copy of the ride over it: put the edit back on top (up to 3 tries). */
+async function reapply(key, rid, was, n) {
+  const dl = r2(n.l - was.l), mine = ['a', 'p', 'tp', 'sl', 'ad'];
+  for (let i = 0; i < 3; i++) {
+    await new Promise(res => setTimeout(res, 700));
+    const [raw] = await kv(['HGET', key, rid]);
+    if (!raw) return;   // closed meanwhile
+    const cur = JSON.parse(raw);
+    if (mine.every(k => JSON.stringify(cur[k]) === JSON.stringify(n[k]))) return;   // the edit is there
+    const fix = { ...cur, l: r2((+cur.l || 0) + dl) };
+    for (const k of mine) { if (n[k] === undefined) delete fix[k]; else fix[k] = n[k]; }
+    const [ok] = await kv(['EVAL', CAS, 1, key, rid, raw, JSON.stringify(fix)]);
+    if (+ok) return;
+  }
+}
+
 /** The 5-minute scheduler: ends rides whose player stopped playing (RIDE.idle for session rides, RIDE.week for no-end ones), and runs the
  *  quarter close once a new quarter starts. One pipeline (2 commands) when nothing is waiting. */
 // Dec 12 2026 (halves this check's Redis commands): sk:q is read only until this instance has seen it match the current quarter, and the
@@ -320,16 +383,35 @@ export async function myRides(id) {
 // ---------- Discord buttons: rd:pick:<player> (the picker, private), rd:go:<player>:<amt|free>[:f], rd:stop:<player> ----------
 const eph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
 const upd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
-const stopRow = pid => [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop', custom_id: `rd:stop:${pid}` }] }];
+const stopRow = (pid, free = false) => [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop', custom_id: `rd:stop:${pid}` }, { type: 2, style: 2, label: 'Refresh', custom_id: `rd:ref:${pid}` }] }, ...(free ? [] : [editRow('rd', pid)])];
+/** Your ride on pid, private: chips left, per hand, net + Stop / Refresh / edit buttons. null = none. */
+async function rideView(me, pid) {
+  const [raw] = await kv(['HGET', 'rd:on:' + pid, me.id]);
+  if (!raw) return null;
+  const r = JSON.parse(raw), net = r2(r.l - r.a), lk = lockedUntil(r);
+  const extra = [r.tp ? `take profit +${money(r.tp)}` : '', r.sl ? `stop loss -${money(r.sl)}` : ''].filter(Boolean).join(' · ');
+  return { r, content: `${r.d ? '🔻 Fading' : '🎯 Backing'} **${r.pn}**${r.f ? ' (free ride)' : ''} · ${net > 0 ? '+' : net < 0 ? '-' : ''}${money(Math.abs(net))}\n${money(r.l)} left · ${money(r.p)} a hand · ${r.n || 0} hand${r.n === 1 ? '' : 's'}${extra ? ' · ' + extra : ''}${lk > Date.now() ? `\n🔒 Locked · pays out by itself <t:${Math.floor(lk / 1000)}:D>` : ''}`,
+    components: stopRow(pid, !!r.f) };
+}
 /** me = { id, name } of whoever pressed. Returns the interaction response body. */
-export async function rideButton(me, customId) {
+export async function rideButton(me, customId, box = null) {
   const [, act, pid, amt, side] = String(customId).split(':');
+  if (act === 'ed' || act === 'edm' || act === 'eds') {   // edit your ride (_edit.js)
+    const e = editId(customId), v0 = await rideView(me, e.key);
+    if (!v0) return upd('That ride already ended.');
+    if (act === 'edm') return editModal('rd', e.key, v0.r, 'ride', `${v0.r.d ? 'Fading' : 'Backing'} ${v0.r.pn}`);
+    const fn = o => editRide(me, e.key, o);
+    const r = act === 'ed' ? await fn(editOpts({ op: e.op, x: e.x })) : await applyBox(boxFields(box), v0.r, fn);
+    const v = await rideView(me, e.key);
+    return v ? upd(`${r.err ? '⚠️ ' + r.err : '✅ ' + r.msg}\n\n${v.content}`, v.components) : upd(r.err || r.msg);
+  }
+  if (act === 'ref') { const v = await rideView(me, pid); return v ? upd(v.content, v.components) : upd('That ride already ended.'); }
   if (act === 'pick') {
     if (pid === me.id) return eph("That's you. Someone else has to tap Back to ride your hands.");
     const [name, freeUsed, already, cpRaw] = await kv(['HGET', 'bj:name', pid], ['SISMEMBER', freeKey(), me.id], ['HEXISTS', 'rd:on:' + pid, me.id], ['HGET', 'cp', me.id]);
     const fr = nextFree(freeUsed, cpRaw, RIDE.free);
     const nm = name || 'them';
-    if (+already) return eph(`You already have a ride on ${nm}.`, stopRow(pid));
+    if (+already) { const v = await rideView(me, pid); if (v) return eph(v.content, v.components); }
     const btn = (label, v, style = 2, f = '') => ({ type: 2, style, label, custom_id: `rd:go:${pid}:${v}${f}` });
     const amts = f => RIDE.amts.map(a => btn(money(a).replace('.00', ''), a, f ? 4 : a === 25 ? 1 : 2, f));
     return eph(`🎯 **Ride ${nm}?** A tenth of your pick goes on each of ${nm}'s hands until you press Stop (it closes by itself if ${nm} skips 7 days). More options on the Board: <https://www.thepoker.study/board>\n**Back** = same result as their main bet, ${nm} gets 5% of what you win.\n**Fade** = the opposite result, winning hands pay ${Math.round((1 - RIDE.fee) * 100)}%.`,
@@ -341,7 +423,7 @@ export async function rideButton(me, customId) {
     const fade = side === 'f', r = await startRide(me, pid, amt === 'free' ? 'free' : +amt, fade);
     if (r.err) return upd(r.err);
     return upd(fade ? `🔻 You're fading **${r.name}**: ${money(r.per)} against each of their hands, up to ${money(r.amt)}. \nIt runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`
-      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\n${r.free ? `Free rides are locked: it runs 7 days and pays out by itself (sooner if the ${money(r.amt).replace('.00', '')} is used up).` : `It runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`} Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid));
+      : `🎯 You're backing **${r.name}**${r.free ? ' on the house (free ride)' : ''}: ${money(r.per)} on each of their hands, up to ${money(r.amt)}. ${r.riders > 1 ? `${r.riders} people backing ${r.name} now.` : ''}\n${r.free ? `Free rides are locked: it runs 7 days and pays out by itself (sooner if the ${money(r.amt).replace('.00', '')} is used up).` : `It runs until you press Stop, or closes by itself if ${r.name} skips 7 days.`} Follow it on the Board: <https://www.thepoker.study/board>`, stopRow(pid, r.free));
   }
   if (act === 'stop') {
     const r = await stopRide(me, pid);

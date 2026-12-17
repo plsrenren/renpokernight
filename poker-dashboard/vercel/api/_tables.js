@@ -15,6 +15,7 @@
 import { kv, kvHooks, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds } from './_ride.js';
 import { FUND, fundCmds, takeOverCmds } from './_fund.js';
+import { CAS, TAKE, priceEdit, noteAdd, editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 
 // Same ticket as player rides (Renato, Dec 11 2026): Quick = $10-100, 5x, no end; Advanced = any $5-500, how much it moves (TABLE.levs, in the spot
 // player rides have "per hand"), ride for no end / session (closes after TABLE.idle with no hand at that table) / 10 / 20 / 40 of that table's hands,
@@ -89,9 +90,11 @@ export async function startTable(me, k, amt, fade = false, opt = {}) {
 
 /** Settles one table ride at log price lp. why = 'stop' | 'bust' | 'q' (quarter close) | 'tp' | 'sl' | 'hands' | 'idle'. HDEL first, so a ride pays once.
  *  Returns what the player sees (also kept in rd:done) or null when it was already settled. */
-async function settle(id, r, lp, why, quiet = false) {
-  const [gone] = await kv(['HDEL', 'ix:on', id + '|' + r.k]);
-  if (!+gone) return null;
+async function settle(id, r0, lp, why, quiet = false) {
+  const [got] = await kv(['EVAL', TAKE, 1, 'ix:on', id + '|' + r0.k]);   // get + delete: pays once, on the latest version (after any edit, _edit.js)
+  if (!got) return null;
+  let r = r0; try { r = JSON.parse(got); } catch (e) {}
+  if ((why === 'bust' || why === 'liq') && worth(r, lp) > r.a * FUND.liq) why = 'stop';
   const now = Date.now(), v = why === 'bust' || why === 'liq' ? 0 : worth(r, lp), gain = r2(v - r.a);
   const pay = gain > 0 ? r2(r.a + gain * (1 - TABLE.fee)) : v, net = r2(pay - r.a), t = INDEX.names[r.k];
   const cmds = [['HINCRBYFLOAT', 'rd:held', id, -r.a], ...bookCmds(id, net, r.a)];
@@ -120,6 +123,31 @@ export async function stopTable(me, k) {
   const r = JSON.parse(raw), [lp] = await kv(['HGET', 'ix:lp:' + r.q, r.k]);
   const done = await settle(me.id, r, +lp || 0, r.q !== quarterOf() ? 'q' : 'stop');
   return done ? { done } : { err: 'That ride already ended.' };
+}
+
+/** Edits your ride on table k: o = editOpts() from _edit.js (add / take / lev / stop). { ok, msg } or { err }. Compare-and-set like pairs. */
+export async function editTable(me, k, o) {
+  const f = me.id + '|' + k, [raw] = await kv(['HGET', 'ix:on', f]);
+  if (!raw) return { err: 'That ride already ended.' };
+  const r = JSON.parse(raw);
+  if (r.q !== quarterOf()) return { err: 'That ride is closing with the quarter.' };
+  const [lpRaw] = await kv(['HGET', 'ix:lp:' + r.q, r.k]), lp = +lpRaw || 0;
+  const ed = priceEdit(r, lp, r.f ? -1 : 1, o, { L: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, hi: TABLE.hi, liq: FUND.liq });
+  if (ed.err) return { err: ed.err };
+  if (ed.cost) { const took = await takeChips(me.id, ed.cost); if (took.short) return { err: took.had === null ? "You don't have any chips yet." : `You only have ${money(took.had)}.` }; }
+  const n = { ...ed.r, ...(ed.add ? { ad: noteAdd(r, ed.add) } : {}) };
+  const [ok] = await kv(['EVAL', CAS, 1, 'ix:on', f, raw, JSON.stringify(n)]);
+  if (!+ok) { if (ed.cost) await kv(['HINCRBYFLOAT', 'bj:bal', me.id, ed.cost]); return { err: 'That ride just changed. Try again.' }; }
+  const cmds = [];
+  if (ed.cost) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, ed.cost]);
+  if (ed.pay || ed.wager) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, -ed.wager], ['HINCRBYFLOAT', 'bj:bal', me.id, ed.pay], ...bookCmds(me.id, ed.net, ed.wager));
+  if (ed.net > 0 && r.k === 'all') cmds.push(['HINCRBYFLOAT', 'ac:n:' + me.id, r.f ? 'ixhouse' : 'ixteam', ed.net], ['SADD', 'ac:dirty', me.id]);
+  if (cmds.length) await kv(...cmds);
+  await refreshTrg().catch(e => console.error('table trg', e));   // the closing prices moved
+  const t = INDEX.names[k];
+  const msg = o.op === 'add' ? `Added ${money(ed.cost)} to ${t}: now ${money(n.a)} in at ${px(n.e)}.` : o.op === 'take' ? `${money(ed.pay)} back in your chips (${ed.net >= 0 ? '+' : '-'}${money(Math.abs(ed.net))}). ${money(n.a)} still in.`
+    : o.op === 'lev' ? `${t} now moves ${levOf(n)}x, in at ${px(n.e)}.` : `Auto-stop ${n.tp || n.sl ? [n.tp ? `+${money(n.tp)}` : '', n.sl ? `-${money(n.sl)}` : ''].filter(Boolean).join(' / ') : 'off'}.`;
+  return { ok: true, msg };
 }
 
 /** kv() hook: a hand at these tables crossed a ride's closing price (or a table has hands-limited rides). Closes what's due. */
@@ -252,13 +280,22 @@ async function rideView(me, k) {
   const end = mine.mx ? `Ends after ${mine.mx} table hands.` : mine.ses ? 'Ends after 10 quiet minutes at the table.' : 'Until you close it.';
   const extra = [mine.tp ? `take profit +${money(mine.tp)}` : '', mine.sl ? `stop loss -${money(mine.sl)}` : ''].filter(Boolean).join(' · ');
   return { content: `${mine.f ? '🔻 Fading' : '🎯 Backing'} **${t}** · ${mine.net > 0 ? '+' : mine.net < 0 ? '-' : ''}${money(Math.abs(mine.net))}\n${money(mine.a)} at ${mine.lev}x · in at ${px(mine.e)} · now ${px(+lp || 0)}${extra ? ' · ' + extra : ''}\n${end}`,
-    components: [{ type: 1, components: [ix(`ix:stop:${k}`, `Close · ${money(Math.max(0, mine.a + mine.net))} back`), ix(`ix:ref:${k}`, 'Refresh')] }] };
+    mine, components: [{ type: 1, components: [ix(`ix:stop:${k}`, `Close · ${money(Math.max(0, mine.a + mine.net))} back`), ix(`ix:ref:${k}`, 'Refresh')] }, editRow('ix', k)] };
 }
 /** me = { id, name } of whoever pressed. Returns the interaction response body. */
-export async function tableButton(me, customId) {
+export async function tableButton(me, customId, box = null) {
   const [, act, k, amt, side] = String(customId).split(':');
   if (!TABLE.keys.includes(k)) return eph('Unknown table.');
   const t = INDEX.names[k];
+  if (act === 'ed' || act === 'edm' || act === 'eds') {   // edit your ride (_edit.js)
+    const e = editId(customId), v0 = await rideView(me, k);
+    if (!v0) return upd(`Your ${t} ride already ended.`);
+    if (act === 'edm') return editModal('ix', k, v0.mine, 'price', `${v0.mine.f ? 'Fading' : 'Backing'} ${t}`);
+    const fn = o => editTable(me, k, o);
+    const r = act === 'ed' ? await fn(editOpts({ op: e.op, x: e.x })) : await applyBox(boxFields(box), v0.mine, fn);
+    const v = await rideView(me, k);
+    return v ? upd(`${r.err ? '⚠️ ' + r.err : '✅ ' + r.msg}\n\n${v.content}`, v.components) : upd(r.err || r.msg);
+  }
   if (act === 'pick') {
     const v = await rideView(me, k);
     if (v) return eph(v.content, v.components);

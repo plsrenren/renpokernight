@@ -237,14 +237,14 @@ async function answer(i) {
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('bg:')) { // /beg Give / Gamble / Toss / Nah
     try { return await begButton(i, cache.recs ? cache : null); } catch (e) { console.error('beg button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
-  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('ix:')) { // Tables on the Board: back / fade picker, close (see _tables.js)
-    try { return json(await tableButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('table button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('ix:')) { // Tables on the Board: back / fade picker, close (see _tables.js)
+    try { return json(await tableButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, i.data.components)); } catch (e) { console.error('table button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
-  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('pr:')) { // Pair trades on the Board: picker, close, flip (see _board.js)
-    try { return json(await pairButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, (sheet.peek() || {}).recs)); } catch (e) { console.error('pair button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('pr:')) { // Pair trades on the Board: picker, close, flip (see _board.js)
+    try { return json(await pairButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, (sheet.peek() || {}).recs, i.data.components)); } catch (e) { console.error('pair button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
-  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('rd:')) { // Back them: the amount picker, start, stop (see _ride.js)
-    try { return json(await rideButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('ride button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('rd:')) { // Back them: the amount picker, start, stop (see _ride.js)
+    try { return json(await rideButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, i.data.components)); } catch (e) { console.error('ride button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('sh:')) return shopInteraction(i, cache.recs ? cache : null); // Study Cards buttons and menus
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('seats:')) return json(reshuffle(i)); // /seats Reshuffle

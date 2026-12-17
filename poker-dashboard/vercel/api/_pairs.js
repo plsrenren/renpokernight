@@ -5,14 +5,14 @@
 //   - A PRICE BET like table rides: value = amount x (1 + lev x (pair move since you got in)), Quick = 5x, Advanced = PAIR.levs + take profit /
 //     stop loss. Profit pays PAIR.fee less (95%). Worth $0 = rugged. No end: closes when you close it, on TP / SL / $0, after PAIR.idle (7 days)
 //     with neither player playing, or at the quarter close (settled at the old quarter's last prices).
-//   - One pair at a time per person, never with yourself in it, two different players, both on the Board (a hand in 30 days) and at least one
+//   - Up to PAIR.max (3) pairs at once per person (Renato, Dec 17 2026; was one), one per matchup (never both sides of the same two), never with yourself in it, two different players, both on the Board (a hand in 30 days) and at least one
 //     with a hand in the last PAIR.recent (7 days) so nobody opens a dead pair.
 //   - Free ride (Renato, Dec 14 2026): the week's ONE free $25 coupon (rd:free:<payday>, shared with player backs, never tables) can go on a pair.
 //     Profit kept, a loss costs nothing, LOCKED for RIDE.lock (7 days): no Close, no TP / SL. A free pair whose price never moved gives the
 //     coupon back when it closes.
 //   - Books / rakeback like other rides (bookCmds 'riding'). Not counted for dividends, the 5% player tip, or ride luck.
 //   - Titles: Arbitrage (ac:n prwon, $250 won on pairs), Market Neutral (prneutral: win a pair where both players' prices fell).
-// Redis: pr:on hash rider id -> { l long id, s short id, ln, sn names, a amount, e pair log price in, la / sa their log prices in, q quarter,
+// Redis: pr:on hash '<rider id>|<long id>|<short id>' (older pairs: just the rider id) -> { l long id, s short id, ln, sn names, a amount, e pair log price in, la / sa their log prices in, q quarter,
 //   st start ms, nm rider name, lev, tp, sl, f 1 = free, fw coupon key }. rd:held counts paid amounts toward the chip leaders. rd:done gets
 //   finished pairs (pr: 1). Per-hand cost: a player in an open pair gets a '~pr' field in rd:on:<player> (value 'pair', not JSON, so every rd:on
 //   reader skips it). feedCmds already HGETALLs rd:on on every ridden-game hand, so the marker costs nothing extra; when it's there the ride hook
@@ -21,8 +21,10 @@ import { kv, money, takeChips, quarterOf, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
 import { takeCoupon, giveBack } from './_coupons.js';
 import { FUND, fundCmds, takeOverCmds } from './_fund.js';
+import { CAS, TAKE, priceEdit, noteAdd, riderOf } from './_edit.js';
+export { riderOf };
 
-export const PAIR = { lev: 5, levs: [2, 5, 10, 20], fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], idle: 7 * 86400e3, recent: 7 * 86400e3, list: 30 * 86400e3,
+export const PAIR = { max: 3, lev: 5, levs: [2, 5, 10, 20], fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], idle: 7 * 86400e3, recent: 7 * 86400e3, list: 30 * 86400e3,
   titles: { arbitrage: 250 } };
 export const MARK = '~pr';
 const r2 = n => Math.round(n * 100) / 100;
@@ -30,6 +32,7 @@ const clean = s => String(s || 'Someone').replace(/[*_~`|]/g, '');
 const px = lp => { const v = 100 * Math.exp(+lp || 0); return v.toFixed(v < 10 ? 3 : 2); };
 const levOf = r => +r.lev || PAIR.lev;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
+const fieldOf = (id, l, s) => `${id}|${l}|${s}`;
 const list = raw => { const o = []; for (let i = 0; i < (raw || []).length; i += 2) { try { o.push([String(raw[i]), JSON.parse(raw[i + 1])]); } catch (e) {} } return o; };
 /** The pair's log price from a { id: log price } map. */
 export const pairLp = (r, LP) => (+LP[r.l] || 0) - (+LP[r.s] || 0);
@@ -78,8 +81,11 @@ export async function startPair(me, l, s, amt, opt = {}) {
   if (!free && !(amt >= PAIR.lo && amt <= PAIR.hi)) return { err: `Pick ${money(PAIR.lo)} to ${money(PAIR.hi)}.` };
   if (free) opt = {};   // a free pair is a Quick pair: 5x, no take profit / stop loss (it's locked)
   const q = quarterOf(), now = Date.now();
-  const [have, ln, sn, tl, ts, la, sa] = await kv(['HEXISTS', 'pr:on', me.id], ['HGET', 'bj:name', l], ['HGET', 'bj:name', s], ['HGET', 'sk:t', l], ['HGET', 'sk:t', s], ['HGET', 'sk:lp:' + q, l], ['HGET', 'sk:lp:' + q, s]);
-  if (+have) return { err: 'You already have a pair open. Close it first.' };
+  const [allRaw, ln, sn, tl, ts, la, sa] = await kv(['HGETALL', 'pr:on'], ['HGET', 'bj:name', l], ['HGET', 'bj:name', s], ['HGET', 'sk:t', l], ['HGET', 'sk:t', s], ['HGET', 'sk:lp:' + q, l], ['HGET', 'sk:lp:' + q, s]);
+  const mine = list(allRaw).filter(([f]) => riderOf(f) === me.id).map(([, x]) => x);
+  if (mine.some(x => x.l === l && x.s === s)) return { err: 'You already have this pair. Edit it to add chips.' };
+  if (mine.some(x => x.l === s && x.s === l)) return { err: 'You already have the other side of this pair.' };
+  if (mine.length >= PAIR.max) return { err: `You can hold ${PAIR.max} pairs at once. Close one first.` };
   if (!ln || !sn || !(now - (+tl || 0) < PAIR.list) || !(now - (+ts || 0) < PAIR.list)) return { err: 'Both players need to be on the Board.' };
   if (!(now - Math.max(+tl || 0, +ts || 0) < PAIR.recent)) return { err: `Neither ${clean(ln)} nor ${clean(sn)} has played in the last 7 days. Pick someone active.` };
   const fw = freeKey();
@@ -90,21 +96,25 @@ export async function startPair(me, l, s, amt, opt = {}) {
   const tp = Math.min(100000, Math.max(0, r2(+opt.tp || 0))), sl = Math.min(100000, Math.max(0, r2(+opt.sl || 0)));
   const r = { l, s, ln: clean(ln), sn: clean(sn), a: amt, la: +la || 0, sa: +sa || 0, e: (+la || 0) - (+sa || 0), q, st: now, nm: me.name,
     ...(lev !== PAIR.lev ? { lev } : {}), ...(tp ? { tp } : {}), ...(sl ? { sl } : {}), ...(free ? (cp.cp ? { f: 1, cp: cp.cp } : { f: 1, fw }) : {}) };
-  const [got] = await kv(['HSETNX', 'pr:on', me.id, JSON.stringify(r)], ...(free ? [] : [['HINCRBYFLOAT', 'rd:held', me.id, amt]]));
+  const [got] = await kv(['HSETNX', 'pr:on', fieldOf(me.id, l, s), JSON.stringify(r)], ...(free ? [] : [['HINCRBYFLOAT', 'rd:held', me.id, amt]]));
   if (!+got) {
     if (free) await giveBack(me.id, r, fw); else await kv(['HINCRBYFLOAT', 'bj:bal', me.id, amt], ['HINCRBYFLOAT', 'rd:held', me.id, -amt]);
-    return { err: 'You already have a pair open. Close it first.' };
+    return { err: 'You already have this pair. Edit it to add chips.' };
   }
   await marks([l, s]).catch(e => console.error('pair marks', e));
   say(fill(pick(LINES[free ? 'free' : 'open']), { r: me.name, p: tag(r), l: r.ln, s: r.sn, a: money(amt) }));
   return { ok: true, ln: r.ln, sn: r.sn, at: px(r.e), amt, lev, free };
 }
 
-/** Settles one pair at pair log price lp (LP = { id: log price } for Market Neutral). why = stop | bust | tp | sl | idle7 | q.
- *  HDEL first, so a pair pays once. Returns what the rider sees (also kept in rd:done) or null when it was already settled. */
-async function settle(id, r, LP, why, quiet = false) {
-  const [gone] = await kv(['HDEL', 'pr:on', id]);
-  if (!+gone) return null;
+/** Settles one pair (field = its pr:on field) at its quarter's prices LP ({ id: log price }, also for Market Neutral). why = stop | bust | tp | sl | idle7 | q.
+ *  Takes the pair out first (get + delete in one step, _edit.js TAKE), so a pair pays once and on its latest version (after any edit).
+ *  Returns what the rider sees (also kept in rd:done) or null when it was already settled. */
+async function settle(field, r0, LP, why, quiet = false) {
+  const [got] = await kv(['EVAL', TAKE, 1, 'pr:on', field]);
+  if (!got) return null;
+  let r = r0; try { r = JSON.parse(got); } catch (e) {}
+  const id = riderOf(field);
+  if ((why === 'bust' || why === 'liq') && worth(r, pairLp(r, LP)) > r.a * FUND.liq) why = 'stop';   // an edit just before rescued it: pays what it's worth
   const now = Date.now(), lp = pairLp(r, LP), { pay, net, v } = payout(r, lp, why === 'bust' || why === 'liq');
   const moved = Math.abs(lp - r.e) > 1e-9;
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
@@ -130,15 +140,52 @@ async function settle(id, r, LP, why, quiet = false) {
 }
 const prices = async q => { const [lp] = await kv(['HGETALL', 'sk:lp:' + q]); return num(lp); };
 
-/** The rider closes their pair. { done } or { err }. */
-export async function stopPair(me) {
-  const [raw] = await kv(['HGET', 'pr:on', me.id]);
-  if (!raw) return { err: 'That pair already ended.' };
-  const r = JSON.parse(raw), LP = await prices(r.q);
+/** Your open pairs: [[field, ride], ...]. raw = HGETALL pr:on (read when left out). */
+export async function myPairs(id, raw = null) {
+  if (!raw) [raw] = await kv(['HGETALL', 'pr:on']);
+  return list(raw).filter(([f]) => riderOf(f) === id);
+}
+/** Finds one of your pairs by its key '<long>:<short>' (left out = your only pair, for old Discord buttons). [field, ride] or null. */
+async function findPair(id, k) {
+  const mine = await myPairs(id);
+  if (!k) return mine.length === 1 ? mine[0] : null;
+  const [l, s] = String(k).split(':');
+  return mine.find(([, r]) => r.l === l && r.s === s) || null;
+}
+/** The rider closes one of their pairs (k = '<long>:<short>'). { done } or { err }. */
+export async function stopPair(me, k = '') {
+  const got = await findPair(me.id, k);
+  if (!got) return { err: k ? 'That pair already ended.' : 'Pick which pair to close on the Board.' };
+  const [field, r] = got, LP = await prices(r.q);
   const lk = lockedUntil(r), moved = Math.abs(pairLp(r, LP) - r.e) > 1e-9;
   if (lk > Date.now() && moved && r.q === quarterOf()) { const h = Math.ceil((lk - Date.now()) / 3600e3); return { err: `🔒 Free rides run 7 days and close by themselves. This one pays out in ${h > 48 ? Math.ceil(h / 24) + ' days' : h + ' hours'}.`, lock: 1 }; }
-  const done = await settle(me.id, r, LP, r.q !== quarterOf() ? 'q' : 'stop');
+  const done = await settle(field, r, LP, r.q !== quarterOf() ? 'q' : 'stop');
   return done ? { done } : { err: 'That pair already ended.' };
+}
+
+/** Edits one of your open pairs (k = '<long>:<short>'): o = editOpts() from _edit.js (add / take / lev / stop).
+ *  { ok, msg, pair } or { err }. Compare-and-set: if the pair changed (or closed) while we worked it out, nothing happens and chips come back. */
+export async function editPair(me, k, o) {
+  const got = await findPair(me.id, k);
+  if (!got) return { err: 'That pair already ended.' };
+  const [field, r] = got, raw = JSON.stringify(r);
+  if (r.f) return { err: "Free pairs are locked for 7 days and can't be changed." };
+  if (r.q !== quarterOf()) return { err: 'That pair is closing with the quarter.' };
+  const LP = await prices(r.q), lp = pairLp(r, LP);
+  const ed = priceEdit(r, lp, 1, o, { L: PAIR.lev, levs: PAIR.levs, fee: PAIR.fee, hi: PAIR.hi, liq: FUND.liq });
+  if (ed.err) return { err: ed.err };
+  if (ed.cost) { const took = await takeChips(me.id, ed.cost); if (took.short) return { err: took.had === null ? "You don't have any chips yet." : `You only have ${money(took.had)}.` }; }
+  const n = { ...ed.r, ...(ed.add ? { ad: noteAdd(r, ed.add) } : {}) };
+  const [ok] = await kv(['EVAL', CAS, 1, 'pr:on', field, raw, JSON.stringify(n)]);
+  if (!+ok) { if (ed.cost) await kv(['HINCRBYFLOAT', 'bj:bal', me.id, ed.cost]); return { err: 'That pair just changed. Try again.' }; }
+  const cmds = [];
+  if (ed.cost) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, ed.cost]);
+  if (ed.pay || ed.wager) cmds.push(['HINCRBYFLOAT', 'rd:held', me.id, -ed.wager], ['HINCRBYFLOAT', 'bj:bal', me.id, ed.pay], ...bookCmds(me.id, ed.net, ed.wager));
+  if (ed.net > 0) cmds.push(['HINCRBYFLOAT', 'ac:n:' + me.id, 'prwon', ed.net], ['SADD', 'ac:dirty', me.id]);
+  if (cmds.length) await kv(...cmds);
+  const msg = o.op === 'add' ? `Added ${money(ed.cost)}: now ${money(n.a)} in at ${px(n.e)}.` : o.op === 'take' ? `${money(ed.pay)} back in your chips (${ed.net >= 0 ? '+' : '-'}${money(Math.abs(ed.net))}). ${money(n.a)} still in.`
+    : o.op === 'lev' ? `Now ${levOf(n)}x, in at ${px(n.e)}.` : `Auto-stop ${n.tp || n.sl ? [n.tp ? `+${money(n.tp)}` : '', n.sl ? `-${money(n.sl)}` : ''].filter(Boolean).join(' / ') : 'off'}.`;
+  return { ok: true, msg, pair: pairRows([field, JSON.stringify(n)], LP)[0] };
 }
 
 /** Ride hook (from onHand in _ride.js): pid just played a hand and is in at least one pair. Closes what's due (TP, SL, $0). */
@@ -209,10 +256,10 @@ export async function closePairs(old) {
 }
 
 /** For the Board: every open pair (public open trades) + yours. raw = HGETALL pr:on, LP = this quarter's prices.
- *  [{ id, n, l, s, ln, sn, a, lev, e, st, f, net, v, tp, sl, lk }] */
+ *  [{ id (rider), k '<long>:<short>', n, l, s, ln, sn, a, lev, e, st, f, net, v, tp, sl, lk }] */
 export function pairRows(raw, LP) {
-  return list(raw).map(([id, r]) => { const { net, v } = payout(r, pairLp(r, LP));
-    return { id, n: clean(r.nm), l: r.l, s: r.s, ln: r.ln, sn: r.sn, a: +r.a || 0, lev: levOf(r), e: +r.e || 0, st: +r.st || 0, f: r.f ? 1 : 0, net, v, tp: +r.tp || 0, sl: +r.sl || 0, lk: lockedUntil(r) }; });
+  return list(raw).map(([f, r]) => { const { net, v } = payout(r, pairLp(r, LP)), id = riderOf(f);
+    return { id, k: r.l + ':' + r.s, n: clean(r.nm), l: r.l, s: r.s, ln: r.ln, sn: r.sn, a: +r.a || 0, lev: levOf(r), e: +r.e || 0, st: +r.st || 0, f: r.f ? 1 : 0, net, v, tp: +r.tp || 0, sl: +r.sl || 0, lk: lockedUntil(r) }; });
 }
 // a function, not a constant: _ride.js imports this file, so RIDE isn't ready while this module loads
-export const pairCfg = () => ({ lev: PAIR.lev, levs: PAIR.levs, fee: PAIR.fee, lo: PAIR.lo, hi: PAIR.hi, amts: PAIR.amts, recent: PAIR.recent, free: RIDE.free });
+export const pairCfg = () => ({ max: PAIR.max, lev: PAIR.lev, levs: PAIR.levs, fee: PAIR.fee, lo: PAIR.lo, hi: PAIR.hi, amts: PAIR.amts, recent: PAIR.recent, free: RIDE.free });

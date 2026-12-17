@@ -12,7 +12,8 @@ import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_bl
 import { myRides, RIDE, freeKey } from './_ride.js';
 import { TABLE, tableMoney, myTables } from './_tables.js';
 import { DIV } from './_dividend.js';
-import { pairRows, pairCfg, startPair, stopPair, PAIR } from './_pairs.js';
+import { pairRows, pairCfg, startPair, stopPair, editPair, myPairs, PAIR } from './_pairs.js';
+import { editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 import { nextFree } from './_coupons.js';
 import { teamView } from './_bluered.js';
 
@@ -71,7 +72,7 @@ export async function boardWeb(req, me, out) {
   const [bal, ...lists] = await kv(['HGET', 'bj:bal', me ? me.id : '-'], ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, fulls.includes(id) ? STOCK.keep : SPARK - 1]));
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, j === 'eb' ? 2 : 1] : [+t, +lp, +x, g]; }); });
-  return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, fulls, pairs: { on: B.pairs, mine: me ? B.pairs.find(x => x.id === me.id) || null : null, ...pairCfg() }, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
+  return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, fulls, pairs: { on: B.pairs, mines: me ? B.pairs.filter(x => x.id === me.id) : [], ...pairCfg() }, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
     rides: mine, tables, bvr: B.bvr, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands, hold: DIV.late / 3600e3 }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
     ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
@@ -228,11 +229,14 @@ function pairCard(B, l, s, me, recs, now) {
 const peph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
 const pupd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
 const pbtn = (id, label, style = 2) => ({ type: 2, style, label, custom_id: id });
-/** Your open pair, private: worth now + Close / Refresh (🔒 for a free pair). null = none. */
-async function pairView(me) {
-  const q = quarterOf(), [raw, lpRaw] = await kv(['HGET', 'pr:on', me.id], ['HGETALL', 'sk:lp:' + q]);
-  if (!raw) return null;
-  const LP = num(lpRaw), r = pairRows([me.id, raw], LP)[0];
+/** One of your open pairs (k = '<long>:<short>', left out = your only one), private: worth now + Close / Refresh + edit buttons
+ *  (🔒 for a free pair, no edits). null = none. */
+async function pairView(me, k = '') {
+  const q = quarterOf(), [all, lpRaw] = await kv(['HGETALL', 'pr:on'], ['HGETALL', 'sk:lp:' + q]);
+  const mine = await myPairs(me.id, all), [l0, s0] = String(k).split(':');
+  const hit = k ? mine.find(([, x]) => x.l === l0 && x.s === s0) : mine.length === 1 ? mine[0] : null;
+  if (!hit) return null;
+  const LP = num(lpRaw), r = pairRows([hit[0], JSON.stringify(hit[1])], LP)[0];
   if (!r) return null;
   const now = px((+LP[r.l] || 0) - (+LP[r.s] || 0)), net = r.net, sign = net > 0 ? '+' : net < 0 ? '-' : '';
   const locked = r.f && r.lk > Date.now();
@@ -241,28 +245,47 @@ async function pairView(me) {
   const line = `${money(r.a)}${r.f ? ' free' : ''} at ${r.lev}x · in at ${px(r.e)} · now ${now}${extra ? ' · ' + extra : ''}`;
   const end = locked ? `🔒 Locked · pays out by itself <t:${Math.floor(r.lk / 1000)}:D> · you keep the profit` : 'Closes if neither plays for 7 days.';
   const back = r.f ? Math.max(0, net) : Math.max(0, r.a + net);
-  return { content: `${head}\n${line}\n${end}`, components: [{ type: 1, components: [...(locked ? [] : [pbtn('pr:stop', `Close · ${money(back)} back`)]), pbtn('pr:ref', 'Refresh')] }] };
+  const key = r.l + ':' + r.s;
+  return { r, content: `${head}\n${line}\n${end}`, components: [{ type: 1, components: [...(locked ? [] : [pbtn(`pr:stop:${key}`, `Close · ${money(back)} back`)]), pbtn(`pr:ref:${key}`, 'Refresh')] }, ...(r.f ? [] : [editRow('pr', key)])] };
+}
+/** Your open pairs as one line each (the picker when you're at the limit). */
+async function pairList(me) {
+  const mine = await myPairs(me.id);
+  return mine.map(([, x]) => `🔀 **${x.ln}** over **${x.sn}** · ${money(x.a)}${x.f ? ' free' : ''}`).join('\n');
 }
 /** Pair buttons. me = { id, name } of whoever pressed; recs = the sheet records (Flip redraws the card). */
-export async function pairButton(me, customId, recs = null) {
+export async function pairButton(me, customId, recs = null, box = null) {
   const [, act, l, s, amt] = String(customId).split(':');
+  if (act === 'ed' || act === 'edm' || act === 'eds') {   // edit an open pair (_edit.js)
+    const e = editId(customId), v0 = await pairView(me, e.key);
+    if (!v0) return pupd('That pair already ended.');
+    if (act === 'edm') return editModal('pr', e.key, v0.r, 'price', `${v0.r.ln} over ${v0.r.sn}`);
+    const fn = o => editPair(me, e.key, o);
+    const r = act === 'ed' ? await fn(editOpts({ op: e.op, x: e.x })) : await applyBox(boxFields(box), v0.r, fn);
+    if (!r.err) boardBust();
+    const v = await pairView(me, e.key);
+    return v ? pupd(`${r.err ? '⚠️ ' + r.err : '✅ ' + r.msg}\n\n${v.content}`, v.components) : pupd(r.err || r.msg);
+  }
   if (act === 'flip') {
     const B = await base(Date.now()), L = B.players.find(p => p.id === l), S = B.players.find(p => p.id === s);
     if (!L || !S) return peph("One of them isn't on the Board any more.");
     return { type: 4, data: { ...pairCard(B, L, S, me.id, recs, Date.now()), flags: 64 } };
   }
-  if (act === 'ref') { const v = await pairView(me); return v ? pupd(v.content, v.components) : pupd('Your pair already ended.'); }
+  if (act === 'ref') { const v = await pairView(me, l && s ? l + ':' + s : ''); return v ? pupd(v.content, v.components) : pupd('Your pair already ended.'); }
   if (act === 'stop') {
-    const r = await stopPair(me);
+    const r = await stopPair(me, l && s ? l + ':' + s : '');
     if (r.err) return r.lock ? peph(r.err) : pupd(r.err);
     boardBust();
     const d = r.done;
     return pupd(`🔀 Closed **${d.pn.replace(' / ', '** over **')}** (${d.in} → ${d.out}): ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}` : 'even'}. ${money(d.back)} back in your chips.`);
   }
   if (act === 'pick') {
-    const v = await pairView(me);
-    if (v) return peph(`You already have a pair open (one at a time).\n\n${v.content}`, v.components);
+    const v = await pairView(me, l + ':' + s);
+    if (v) return peph(v.content, v.components);   // you're already in this one
     if (l === me.id || s === me.id) return peph("You can't be in your own pair.");
+    const open = await myPairs(me.id);
+    if (open.some(([, x]) => x.l === s && x.s === l)) return peph('You already have the other side of this pair. Flip it to see that one.');
+    if (open.length >= PAIR.max) return peph(`You have ${PAIR.max} pairs open, the most at once. Close one on the Board first: <${SITE}/board>\n${await pairList(me)}`);
     const [ln, sn, lpl, lps, freeUsed, cpRaw] = await kv(['HGET', 'bj:name', l], ['HGET', 'bj:name', s], ['HGET', 'sk:lp:' + quarterOf(), l], ['HGET', 'sk:lp:' + quarterOf(), s], ['SISMEMBER', freeKey(), me.id], ['HGET', 'cp', me.id]);
     const fr = nextFree(freeUsed, cpRaw, RIDE.free);
     const a = String(ln || 'them').replace(/[*_~`|]/g, ''), b = String(sn || 'them').replace(/[*_~`|]/g, '');
@@ -274,9 +297,9 @@ export async function pairButton(me, customId, recs = null) {
   if (act === 'go') {
     if (amt !== 'free' && !PAIR.amts.includes(+amt)) return pupd('Pick an amount.');
     const r = await startPair(me, l, s, amt === 'free' ? 'free' : +amt);
-    if (r.err) { const v = await pairView(me); return v ? pupd(`${r.err}\n\n${v.content}`, v.components) : pupd(r.err); }
+    if (r.err) { const v = await pairView(me, l + ':' + s); return v ? pupd(`${r.err}\n\n${v.content}`, v.components) : pupd(r.err); }
     boardBust();
-    const v = await pairView(me);
+    const v = await pairView(me, l + ':' + s);
     return v ? pupd(v.content, v.components) : pupd(`🔀 **${r.ln}** over **${r.sn}** at ${r.at} (${money(r.amt)}).`);
   }
   return peph('Unknown button.');

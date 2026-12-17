@@ -262,6 +262,34 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 .legs .sw{height:38px;background:var(--card2);border:1px solid var(--line);color:var(--gold);font-size:18px;cursor:pointer}
 .win{font-size:12.5px;margin:6px 0 2px;color:var(--mu);line-height:1.45}.win b{color:var(--tx)}
 .bdg.p{background:var(--vio);color:#15132a}
+/* edit an open trade (_edit.js) */
+html .pos .m .bt{display:flex;gap:4px;flex:none}
+html .edrow{display:grid;grid-template-columns:92px 1fr;gap:8px}html .edrow .go{font-size:17px}
+html .go.ed{background:none;color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+html .pcn{margin:6px 0 0}.pcn b{color:var(--gold)}
+html .edo{position:fixed;inset:0;background:rgba(8,6,20,.72);z-index:20;display:flex;align-items:center;justify-content:center;padding:16px}
+html .edm{background:var(--card,#1b1838);border:1px solid var(--gold);width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:16px 18px 18px;position:relative}
+html .edm h2{margin:0 0 2px;font:400 26px var(--title);letter-spacing:.06em}
+html .edm .x{position:absolute;right:10px;top:8px;background:none;border:0;color:var(--mu);font-size:22px;cursor:pointer}
+html .edm .sub2{color:var(--mu);font-size:12px;font-family:var(--mono);margin-bottom:10px}
+html .edm .et{display:flex;gap:4px;margin:6px 0 12px}
+html .edm .et button{flex:1;font:400 14px var(--title);letter-spacing:.08em;padding:7px 0 5px;background:none;border:1px solid var(--line);color:var(--mu);cursor:pointer}
+html .edm .et button.on{border-color:var(--gold);color:var(--gold);background:rgba(240,196,90,.08)}
+html .edm .ch{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+html .edm .ch button{font:600 12px var(--mono);padding:6px 10px;background:none;border:1px solid var(--line);color:var(--tx);cursor:pointer}
+html .edm .ch button.on{border-color:var(--gold);color:var(--gold)}
+html .edm .in{display:flex;align-items:center;gap:6px;border:1px solid var(--line);padding:6px 10px;font:600 18px var(--mono)}
+html .edm .in input{background:none;border:0;color:var(--tx);font:inherit;width:100%;outline:0}
+html .edm .two2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+html .edm .lb{font-size:11px;color:var(--mu);letter-spacing:.08em;margin:10px 0 4px}
+html .edm table{width:100%;border-collapse:collapse;margin-top:12px;font:12px var(--mono)}
+html .edm th{font:400 12px var(--title);letter-spacing:.08em;color:var(--mu);text-align:right;padding:0 0 4px}
+html .edm th:first-child,html .edm td:first-child{text-align:left;font-family:var(--body,inherit);color:var(--mu)}
+html .edm td{padding:4px 0;border-top:1px solid var(--line);text-align:right}
+html .edm td.ch2{color:var(--gold);font-weight:600}
+html .edm .hint{font-size:12px;color:var(--mu);margin:10px 0 0}
+html .edm .er{color:var(--pink);font-size:12px;min-height:16px;margin-top:6px}
+html .edm .rk{color:var(--pink);font-size:12px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -302,8 +330,9 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:8px 0 0}
 <li>Back or fade with $5-$500. A slice rides on each of their hands until you close it, or 7 days with no play.</li>
 <li>Max 3 rides at once. Every ride settles and prices reset at the quarter close.</li>
 <li>Tables: $STUDY moves 0.15% with every $5+ hand anyone plays, $BJ $FREE $MAD $UTH $BAC only with their own game. A table ride moves 5x the price from where you got in (Advanced: 2x to 20x; at 20x a 5% move the wrong way wipes it out). Fade = bet on the house. Wins pay 95%.</li>
-<li>Pairs: back one player and fade another in one ride. The pair price is their prices divided (both start at 100), so you win when your player runs better, even if both lose. Moves 5x the pair (Advanced: 2x to 20x), one pair at a time, wins pay 95%. Closes after 7 days with neither playing.</li>
+<li>Pairs: back one player and fade another in one ride. The pair price is their prices divided (both start at 100), so you win when your player runs better, even if both lose. Moves 5x the pair (Advanced: 2x to 20x), up to 3 pairs at once, wins pay 95%. Closes after 7 days with neither playing.</li>
 <li>Blue vs Red: every Monday the players on the Board are split into Team Blue and Team Red. A team's price is the average move this week of its players with 10+ hands of $5+. Back your own team (5x the team pair, wins pay 95%), it settles at the Monday close. The better team's players get $10 and +2 luck on /daily all week, its MVP +3 more.</li>
+<li>Edit any open trade: add chips (pairs and tables average your in price, so what it's worth doesn't jump), take some off (that part pays out now), change how much it moves or the share per hand, or set take profit / stop loss. Added chips count for the dividend after 24 hours. Free rides can't be edited.</li>
 <li>Free ride: one $25 a week from Thursday payday, on a player, a pair or your team. Keep the profit, a loss costs nothing. It's locked and pays out by itself after 7 days.</li></ul></details>
 </div>
 <div class="toast" id="toast"></div>
@@ -362,7 +391,7 @@ function mergeIx(j, inc) {
 }
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
-  mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null;
+  mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null; if (D.pairs && !D.pairs.mines) D.pairs.mines = D.pairs.mine ? [D.pairs.mine] : [];
   D.bvr = j.bvr || null; D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
@@ -377,7 +406,7 @@ function merge(j, inc) {
   for (const id of [...P.keys()]) if (!seen.has(id)) P.delete(id);
   if (!sel || !cur()) pickFirst();
 }
-function pickFirst() { if (view === 't' && T.size) { sel = 'ix:all'; return; } if (view === 'r') { const m = D.pairs && D.pairs.mine, s1 = suggest()[0]; sel = m ? `pr:${m.l}:${m.s}` : s1 ? `pr:${s1[0]}:${s1[1]}` : null; if (sel) return; } const l = sorted(); sel = l.length ? l[0].id : T.size ? 'ix:all' : null; }
+function pickFirst() { if (view === 't' && T.size) { sel = 'ix:all'; return; } if (view === 'r') { const m = D.pairs && D.pairs.mines && D.pairs.mines[0], s1 = suggest()[0]; sel = m ? `pr:${m.l}:${m.s}` : s1 ? `pr:${s1[0]}:${s1[1]}` : null; if (sel) return; } const l = sorted(); sel = l.length ? l[0].id : T.size ? 'ix:all' : null; }
 async function load(full) {
   const q = new URLSearchParams(); if (D.at && !full) q.set('since', D.at);
   if (full && sel) { q.set('p', sel.startsWith('pr:') ? sel.slice(3).replace(':', ',') : sel); q.set('full', '1'); if (D.at) q.set('since', D.at); }
@@ -497,10 +526,10 @@ function rivalRows() {
   return out.sort((x, y) => y[4] - x[4]).slice(0, 3);
 }
 function pairList() {
-  const on = D.pairs ? D.pairs.on : [], m = D.pairs && D.pairs.mine, cnt = {};
+  const on = D.pairs ? D.pairs.on : [], ms = (D.pairs && D.pairs.mines) || [], cnt = {};
   for (const x of on) { const k = x.l + ':' + x.s; cnt[k] = (cnt[k] || 0) + 1; }
   const traded = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => [...k.split(':'), `${n} open pair${n > 1 ? 's' : ''}`]);
-  const G = [...(m ? [['YOUR PAIR', [[m.l, m.s, `${money(m.a)} · ${m.lev}x`]]]] : []), ['HOME GAME RIVALS', rivalRows()], ['HOT VS COLD', suggest()], ['MOST TRADED', traded]].filter(g => g[1].length);
+  const G = [...(ms.length ? [[`YOUR PAIRS · ${ms.length} OF ${pmax()}`, ms.map(m => [m.l, m.s, `${money(m.a)} · ${m.lev}x${m.f ? ' · 🎟' : ''}`])]] : []), ['HOME GAME RIVALS', rivalRows()], ['HOT VS COLD', suggest()], ['MOST TRADED', traded]].filter(g => g[1].length);
   const row = ([a, b, why]) => { const A = P.get(a), B = P.get(b); if (!A || !B) return ''; const id = pid2(a, b), c = (Math.exp((A.lp - B.lp) - (A.o - B.o)) - 1) * 100;
     return `<div class="rv${id === sel ? ' on' : ''}" data-p="${esc(id)}"><div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div></div>`; };
   const cp = cur(), pick = cp && cp.pr && !G.some(g => g[1].some(r => pid2(r[0], r[1]) === sel)) ? [['PICKED', [[cp.A.id, cp.B.id, 'Your pick']]]] : [];
@@ -642,28 +671,31 @@ const ixLev = () => (IX && IX.levs) || [2, 5, 10];
 // Quick keeps its own natural height (Renato, Dec 11 2026: "revert the quick options to its original view").
 const stack = (shown, ghost, quick) => quick ? shown : `<div class="stk"><div class="lay">${shown}</div><div class="lay gh" aria-hidden="true" inert>${ghost.replace(/ id="[^"]*"/g, '')}</div></div>`;
 // Pairs ticket: pick the two legs, then Quick ($10-100 at 5x, or the week's free ride) or Advanced (amount, 2x-20x, TP / SL).
+const pmax = () => (D.pairs && D.pairs.max) || 3;
 function tradePair(p) {
-  const el = $('trade'), C = D.pairs || { lev: 5, fee: .05, amts: [10, 25, 50, 100] }, m = C.mine, fee = Math.round((1 - (C.fee || .05)) * 100);
+  const el = $('trade'), C = D.pairs || { lev: 5, fee: .05, amts: [10, 25, 50, 100] }, ms = C.mines || [], m = ms.find(x => x.l === p.A.id && x.s === p.B.id), flip = ms.find(x => x.l === p.B.id && x.s === p.A.id), fee = Math.round((1 - (C.fee || .05)) * 100);
   const opts = id => [...P.values()].filter(x => !D.me || x.id !== D.me.id).sort((a, b) => a.n.localeCompare(b.n)).map(x => `<option value="${esc(x.id)}"${x.id === id ? ' selected' : ''}>${esc(x.n)}</option>`).join('');
   const legs = `<div class="legs"><div class="L"><label for="pL">BACK (LONG)</label><select id="pL">${opts(p.A.id)}</select></div><button class="sw" data-sw="1" title="Swap sides" aria-label="Swap sides">⇄</button><div class="S"><label for="pS">FADE (SHORT)</label><select id="pS">${opts(p.B.id)}</select></div></div>
     <div class="win">You win if <b>${esc(p.A.n)}</b> runs better than <b>${esc(p.B.n)}</b>, even if both lose.</div>`;
   const sent = sentPair(p);
   if (!D.me) { el.innerHTML = `<h2>Pair ${esc(p.A.n)} vs ${esc(p.B.n)}</h2><a class="go" style="display:block;text-align:center;text-decoration:none" href="/api/login?to=board">SIGN IN WITH DISCORD</a>` + sent; return; }
   const top = `<div class="tt"><button data-tab="quick" class="${tab === 'quick' ? 'on' : ''}">QUICK</button><button data-tab="adv" class="${tab === 'adv' ? 'on' : ''}">ADVANCED</button></div>`;
-  if (m && m.l === p.A.id && m.s === p.B.id) {
+  if (m) {
     const lk = m.lk > Date.now() && Math.abs((p.A.lp - p.B.lp) - m.e) > 1e-9;
     el.innerHTML = `<h2 style="margin-bottom:2px">Your pair</h2><div class="tv ${m.net > 0 ? 'up' : m.net < 0 ? 'dn' : ''}">${m.net >= 0 ? '+' : '-'}${money(Math.abs(m.net))}</div>
       <p class="note" style="margin-top:0">${m.f ? '🎟 Free ride · ' : ''}${money(m.a)} at ${m.lev}x on ${esc(p.A.n)} over ${esc(p.B.n)}, in at ${fmt(pxOf(m.e))}, now ${fmt(last(p))}${m.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p>
-      ${lk ? `<p class="note">🔒 Free rides run 7 days: pays out in ${left(m.lk - Date.now())}.</p>` : `<button class="go" data-pc="1"${busy ? ' disabled' : ''}>CLOSE · ${money(m.f ? Math.max(0, m.net) : Math.max(0, m.a + m.net))} BACK</button>`}` + sent; return;
+      ${lk || m.f ? `<p class="note">🔒 Free rides run 7 days: pays out in ${left(m.lk - Date.now())}. Free trades can't be changed.</p>` : `<div class="edrow"><button class="go ed" data-ed="pr|${esc(m.l + ':' + m.s)}">EDIT</button><button class="go" data-pc="${esc(m.l + ':' + m.s)}"${busy ? ' disabled' : ''}>CLOSE · ${money(m.f ? Math.max(0, m.net) : Math.max(0, m.a + m.net))} BACK</button></div>`}` + sent; return;
   }
-  if (m) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">One pair at a time. Close your <b data-p="${esc(pid2(m.l, m.s))}" style="cursor:pointer;color:var(--tx)">${esc(m.ln)} / ${esc(m.sn)}</b> pair first.</p>` + sent; return; }
+  if (flip) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">You already have the other side: <b data-p="${esc(pid2(flip.l, flip.s))}" style="cursor:pointer;color:var(--tx)">${esc(flip.ln)} over ${esc(flip.sn)}</b>. Close it or take some off first.</p>` + sent; return; }
+  if (ms.length >= pmax()) { el.innerHTML = top.replace(/data-tab/g, 'disabled data-tab') + legs + `<p class="note">You have ${pmax()} pairs open, the most at once. Close one first: ${ms.map(x => `<b data-p="${esc(pid2(x.l, x.s))}" style="cursor:pointer;color:var(--tx)">${esc(x.ln)} / ${esc(x.sn)}</b>`).join(', ')}.</p>` + sent; return; }
+  const cnt = ms.length ? `<p class="note pcn">Pairs open: <b>${ms.length} of ${pmax()}</b></p>` : '';
   if (tab === 'quick') {
-    el.innerHTML = top + legs + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
+    el.innerHTML = top + legs + cnt + `<div class="fl"><span>AMOUNT</span><b>${C.lev || 5}x the pair</b></div><div class="am">${(C.amts || [10, 25, 50, 100]).map(a => `<button data-pa="${a}"${busy ? ' disabled' : ''}>$${a}</button>`).join('')}</div>
       ${R().free ? `<span class="cpw" style="display:block"><button class="cpb" data-pa="free"${busy ? ' disabled' : ''}><span class="e">🎟</span><span><b>Use free ${money(R().free).replace('.00', '')} pair</b><small>Keep what you win · pays out in 7 days${R().freeN > 1 ? ` · ${R().freeN} waiting` : ''}</small></span><span class="ar">›</span></button></span>` : ''}
       <p class="note">One tap opens it. No end, close any time. Wins pay ${fee}%. One free ride a week: use it on a player or a pair.</p>` + sent;
     return;
   }
-  el.innerHTML = top + legs + advHtml(p);
+  el.innerHTML = top + legs + cnt + advHtml(p);
   const bind = (id, k, fn) => { const i = $(id); if (i) i.addEventListener('input', () => { ord[k] = i.value; if (fn) fn(); summary(); }); };
   bind('oAmt', 'amt', () => { $('oRng').value = Math.min(D.ride.hi, +ord.amt || D.ride.lo); }); bind('oTp', 'tp'); bind('oSl', 'sl');
   $('oRng').addEventListener('input', e => { ord.amt = +e.target.value; $('oAmt').value = ord.amt; summary(); });
@@ -689,10 +721,10 @@ function trade() {
   if (ix) {
     const have = myT(p.k);
     if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.f ? 'var(--pink)' : 'var(--gold)'};margin-bottom:2px">${have.f ? 'Fading' : 'Backing'} ${esc(p.tk)}</h2><div class="tv ${have.net > 0 ? 'up' : have.net < 0 ? 'dn' : ''}">${have.net >= 0 ? '+' : '-'}${money(Math.abs(have.net))}</div>
-      <p class="note" style="margin-top:0">${money(have.a)} at ${have.lev}x, in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button>` + sentHtml, advHtml(p), tab === 'quick'); return; }
+      <p class="note" style="margin-top:0">${money(have.a)} at ${have.lev}x, in at ${fmt(pxOf(have.e))}, now ${fmt(last(p))}${have.net > 0 ? ` · after the ${100 - fee}% fee` : ''}.</p><div class="edrow"><button class="go ed" data-ed="ix|${esc(p.k)}">EDIT</button><button class="go${have.f ? ' f' : ''}" data-cx="${esc(p.k)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.a + have.net))} BACK</button></div>` + sentHtml, advHtml(p), tab === 'quick'); return; }
   } else {
     const have = mineOn(p.id);
-    if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'}.</p>` + sentHtml, advHtml(p), tab === 'quick'); return; }
+    if (have) { el.innerHTML = top + stack(`<h2 style="color:${have.d ? 'var(--pink)' : 'var(--gold)'}">${have.d ? 'Fading' : 'Backing'} ${esc(p.n)}</h2><p class="note">${have.net >= 0 ? '+' : ''}${money(have.net)} after ${have.n} hand${have.n === 1 ? '' : 's'} · ${money(have.p)} a hand · ${money(have.l)} left in it.</p>${have.f ? `<p class="note">🔒 Free rides can't be changed.</p>` : `<div class="edrow"><button class="go ed" data-ed="rd|${esc(p.id)}">EDIT</button><button class="go${have.d ? ' f' : ''}" data-cl="${esc(p.id)}"${busy ? ' disabled' : ''}>CLOSE · ${money(Math.max(0, have.l))} BACK</button></div>`}` + sentHtml, advHtml(p), tab === 'quick'); return; }
   }
   if (tab === 'quick') {
     const who = p.k === 'all' ? 'the players' : ix ? esc(p.n.toLowerCase()) + ' players' : '';
@@ -773,17 +805,17 @@ function posCard() {
   const L = allTrades(), onBoard = L.reduce((t, x) => t + x.a, 0);
   const sumTag = v => `<span class="mono" style="font-size:12px;color:var(--mu);letter-spacing:0">${v}</span>`;
   if (!D.me) { el.innerHTML = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">Open trades${onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : ''}</h2><div class="stk pb"><div class="lay">${allBody(L)}</div></div>`; return; }
-  const X = R(), open = X.rides, tb = D.tables || [], mp = D.pairs && D.pairs.mine, held = X.held + tb.reduce((t, x) => t + x.a, 0) + (mp && !mp.f ? mp.a : 0);
-  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">${ptab === 'all' ? 'Open trades' : 'Your rides'}${ptab === 'all' ? (onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : '') : held ? sumTag(`in rides <b style="color:var(--tx)">${money(held)}</b>`) : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length + (mp ? 1 : 0) || ''}</button><button data-pt="all" class="${ptab === 'all' ? 'on' : ''}">EVERYONE ${L.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
+  const X = R(), open = X.rides, tb = D.tables || [], mps = (D.pairs && D.pairs.mines) || [], held = X.held + tb.reduce((t, x) => t + x.a, 0) + mps.reduce((t, x) => t + (x.f ? 0 : x.a), 0);
+  const tabs = `<h2 style="display:flex;justify-content:space-between;align-items:baseline">${ptab === 'all' ? 'Open trades' : 'Your rides'}${ptab === 'all' ? (onBoard ? sumTag(`on the board <b style="color:var(--tx)">${money(onBoard)}</b>`) : '') : held ? sumTag(`in rides <b style="color:var(--tx)">${money(held)}</b>`) : ''}</h2><div class="pt"><button data-pt="open" class="${ptab === 'open' ? 'on' : ''}">OPEN ${open.length + tb.length + mps.length || ''}</button><button data-pt="all" class="${ptab === 'all' ? 'on' : ''}">EVERYONE ${L.length || ''}</button><button data-pt="hist" class="${ptab === 'hist' ? 'on' : ''}">HISTORY</button></div>`;
   let body = '';
   const tRows = tb.map(x => { const p = T.get('ix:' + x.k); return `<div class="pos"><div class="t"><span class="bdg ${x.f ? 'f' : 'b'}">${x.f ? 'FADE' : 'BACK'}</span><b data-p="ix:${esc(x.k)}" style="cursor:pointer">${esc(x.t)}</b><span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net))}</span></div>
-    <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></div></div>`; }).join('');
-  const pRow = !mp ? '' : (() => { const A = P.get(mp.l), B = P.get(mp.s), now = A && B ? A.lp - B.lp : mp.e, lk = mp.lk > Date.now() && Math.abs(now - mp.e) > 1e-9;
+    <div class="m"><span>${money(x.a)} · ${x.lev}x · in ${fmt(pxOf(x.e))}${p ? ` · now ${fmt(last(p))}` : ''}${x.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(x.e) * (1 + (x.f ? 1 : -1) / x.lev))}</span>` : ''}${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}<br>${x.mx ? `ends after ${x.mx} table hands` : x.ses ? 'ends after 10 quiet min' : 'until you close it'}</span><span class="bt"><button data-ed="ix|${esc(x.k)}">EDIT</button><button data-cx="${esc(x.k)}"${busy ? ' disabled' : ''}>CLOSE</button></span></div></div>`; }).join('');
+  const pRow = mps.map(mp => (() => { const A = P.get(mp.l), B = P.get(mp.s), now = A && B ? A.lp - B.lp : mp.e, lk = mp.lk > Date.now() && Math.abs(now - mp.e) > 1e-9;
     return `<div class="pos"><div class="t"><span class="bdg p">PAIR</span><b data-p="${esc(pid2(mp.l, mp.s))}" style="cursor:pointer">${esc(mp.ln)} / ${esc(mp.sn)}</b>${mp.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${mp.net > 0 ? 'up' : mp.net < 0 ? 'dn' : ''}">${mp.net >= 0 ? '+' : '-'}${money(Math.abs(mp.net))}</span></div>
-    <div class="m"><span>${money(mp.a)} · ${mp.lev}x · in ${fmt(pxOf(mp.e))} · now ${fmt(pxOf(now))}${mp.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(mp.e) * (1 - 1 / mp.lev))}</span>` : ''}${mp.tp ? ` · TP +${money(mp.tp)}` : ''}${mp.sl ? ` · SL -${money(mp.sl)}` : ''}<br>until you close it</span>${lk ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(mp.lk - Date.now())}</span>` : `<button data-pc="1"${busy ? ' disabled' : ''}>CLOSE</button>`}</div></div>`; })();
+    <div class="m"><span>${money(mp.a)} · ${mp.lev}x · in ${fmt(pxOf(mp.e))} · now ${fmt(pxOf(now))}${mp.lev >= 10 ? ` · <span class="dn">rug ${fmt(pxOf(mp.e) * (1 - 1 / mp.lev))}</span>` : ''}${mp.tp ? ` · TP +${money(mp.tp)}` : ''}${mp.sl ? ` · SL -${money(mp.sl)}` : ''}<br>until you close it</span>${lk ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(mp.lk - Date.now())}</span>` : `<span class="bt"><button data-ed="pr|${esc(mp.l + ':' + mp.s)}">EDIT</button><button data-pc="${esc(mp.l + ':' + mp.s)}"${busy ? ' disabled' : ''}>CLOSE</button></span>`}</div></div>`; })()).join('');
   body = pRow + tRows + (open.length ? open.map(x => { const p = P.get(x.pid), live = p ? isLive(p) : Date.now() - x.t < LIVE_MS;
     return `<div class="pos"><div class="t"><span class="bdg ${x.d ? 'f' : 'b'}">${x.d ? 'FADE' : 'BACK'}</span><b data-p="${esc(x.pid)}" style="cursor:pointer">${esc(x.pn)}</b>${x.f ? ' <span class="mu">🎟 free</span>' : ''}<span class="v ${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net >= 0 ? '+' : '-'}${money(Math.abs(x.net)).replace('-', '')}</span></div>
-    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span>${x.lk > Date.now() ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(x.lk - Date.now())}</span>` : `<button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button>`}</div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
+    <div class="m"><span>${money(x.p)}/hand · ${x.n}${x.mx ? '/' + x.mx : ''} hands${x.tp ? ` · TP +${money(x.tp)}` : ''}${x.sl ? ` · SL -${money(x.sl)}` : ''}${x.jp ? ` · 💥` : ''}<br>${live ? '<span class="up">● playing</span>' : `idle · closes in ${left(x.closes - Date.now())}`}</span>${x.lk > Date.now() ? `<span title="Free rides run 7 days, then pay out">🔒 ${left(x.lk - Date.now())}</span>` : (x.f ? `<span title="Free rides run 7 days, then pay out">🔒</span>` : `<span class="bt"><button data-ed="rd|${esc(x.pid)}">EDIT</button><button data-cl="${esc(x.pid)}"${busy ? ' disabled' : ''}>CLOSE</button></span>`)}</div>${x.mx ? `<div class="pg"><i style="width:${Math.min(100, x.n / x.mx * 100)}%"></i></div>` : ''}</div>`; }).join('')
     : tRows || pRow ? '' : '<p class="note">No open rides.</p>');
   const openBody = body;
   body = X.done.length ? X.done.map(x => x.dv ? `<div class="pos"><div class="t"><span class="bdg b">DIVIDEND</span><b>${esc(x.pn)}</b><span class="v up">+${money(x.profit)}</span></div><div class="m"><span>${Math.round((D.div ? D.div.pct : .02) * 100)}% of your ${money(x.a)} ride · top ${x.ix ? 'table' : 'stock'} · ${ago(x.at)}</span></div></div>` : `<div class="pos"><div class="t"><span class="bdg ${x.pr ? 'p' : x.d ? 'f' : 'b'}">${x.pr ? 'PAIR' : x.d ? 'FADE' : 'BACK'}</span><b>${esc(x.pn)}</b><span class="v ${x.profit > 0 ? 'up' : x.profit < 0 ? 'dn' : ''}">${x.profit >= 0 ? '+' : '-'}${money(Math.abs(x.profit)).replace('-', '')}</span></div><div class="m"><span>${x.ix || x.pr ? `${esc(x.in)} → ${esc(x.out)}` : `${x.n} hand${x.n === 1 ? '' : 's'}`} · ${WHY[x.why] || 'ended'} · ${ago(x.at)}${x.f && x.profit < 0 ? ' · free ride' : ''}</span></div></div>`).join('')
@@ -886,7 +918,7 @@ document.addEventListener('click', async e => {
   // pairs (api/_pairs.js)
   if (t.dataset.sw) { const p = cur(); if (p && p.pr) { sel = pid2(p.B.id, p.A.id); all(); } return; }
   if (t.dataset.pc) {
-    const j = await post({ a: 'pr-stop' });
+    const j = await post({ a: 'pr-stop', k: t.dataset.pc });
     if (j.err) toast(j.err); else if (j.done) { const d = j.done; toast(`Closed ${d.pn}: ${d.profit > 0 ? '+' + money(d.profit) : d.profit < 0 ? money(d.profit) : 'even'}. ${money(d.back)} back in your chips.`); }
     D.at = 0; return load();
   }
@@ -934,6 +966,108 @@ document.addEventListener('click', async e => {
     D.at = 0; return load();
   }
 });
+// ---------- edit an open trade (Dec 17 2026, api/_edit.js; mockup https://claude.ai/artifact/T5dcTPf9pepTLpvTonTZX8) ----------
+// Edit an open trade (mockup). Price bets (pairs, tables): add chips (your "in at" price averages so what it's worth now doesn't jump),
+// take some off (that share pays out now, wins less 5%), change how much it moves (worth now stays the same), auto-stop.
+// Player rides (a slice of each hand): add chips, take some off, change the share per hand, auto-stop.
+{
+const r2 = n => Math.round(n * 100) / 100;
+const ED = { k: '', op: 'add', x: '', tp: '', sl: '', lev: 5, per: 10, err: '' };
+const $$ = s => document.querySelector(s);
+function info() {
+  const [kind, key] = ED.k.split('|');
+  if (kind === 'pr') { const r = (D.pairs.mines || []).find(x => x.l + ':' + x.s === key); if (!r) return null; const A = P.get(r.l), Bq = P.get(r.s); return { kind, r, s: 1, lp: A && Bq ? A.lp - Bq.lp : r.e, name: `${r.ln} over ${r.sn}`, tag: 'PAIR', price: true }; }
+  if (kind === 'ix') { const r = (D.tables || []).find(x => x.k === key); if (!r) return null; return { kind, r, s: r.f ? -1 : 1, lp: T.has('ix:' + key) ? T.get('ix:' + key).lp : r.e, name: `${r.f ? 'Fading' : 'Backing'} ${r.t}`, tag: r.f ? 'FADE' : 'BACK', price: true }; }
+  const r = ((D.rides && D.rides.rides) || []).find(x => x.pid === key); if (!r) return null; return { kind, r, name: `${r.d ? 'Fading' : 'Backing'} ${r.pn}`, tag: r.d ? 'FADE' : 'BACK', price: false };
+}
+const px = lp => 100 * Math.exp(lp), FEE_E = .05;
+const pvOf = (r, lp, s = 1) => Math.max(0, Math.round(r.a * (1 + (r.lev || 5) * s * (Math.exp(lp - r.e) - 1)) * 100) / 100);
+const netOfE = (r, v) => { const g = v - r.a; return g > 0 ? Math.round(g * (1 - FEE_E) * 100) / 100 : Math.round(g * 100) / 100; };
+const f2 = n => fmt(n), m$ = n => money(n);
+// what the trade looks like after the change: { rows: [[label, before, after]], pay, err, warn }
+function preview(I) {
+  const r = I.r, bal = D.bal || 0, x = r2(+ED.x || 0);
+  if (I.price) {
+    const v = pvOf(r, I.lp, I.s), net = netOfE(r, v), rug = (e, L) => px(e) * (1 - I.s / L);
+    const B = { a: r.a, e: r.e, lev: r.lev, v, net, tp: r.tp, sl: r.sl };
+    let A = { ...B }, pay = 0, err = '', warn = '';
+    if (ED.op === 'add') { if (x && x < 5) err = 'Add at least $5.'; else if (x > bal) err = `You only have ${m$(bal)}.`; else if (r.a + x > 500) err = `A trade holds $500 at most: you can add ${m$(500 - r.a)}.`;
+      if (x && !err) { const a2 = r.a + x, k = 1 + ((v + x) / a2 - 1) / (r.lev * I.s); A = { ...B, a: a2, e: I.lp - Math.log(k), v: v + x, net }; } }
+    if (ED.op === 'take') { if (x > v) err = `It's worth ${m$(v)} now.`; else if (x && r.a * (1 - x / v) < 5 && x < v - .005) err = 'Keep at least $5 in, or close it.';
+      if (x && !err) { const f = x / v, gain = (v - r.a) * f; pay = r2(x - (gain > 0 ? gain * FEE_E : 0)); A = { ...B, a: r.a * (1 - f), v: v - x, net: r2(net * (1 - f)) }; } }
+    if (ED.op === 'lev') { const k = 1 + (v / r.a - 1) / (ED.lev * I.s); if (!(k > .02)) err = 'That would rug it right away. Pick less.'; else A = { ...B, lev: ED.lev, e: I.lp - Math.log(k) }; if (ED.lev >= 20) warn = 'High risk: every 1% move is 20% of your trade.'; }
+    if (ED.op === 'stop') { const tp = +ED.tp || 0, sl = +ED.sl || 0; if ((ED.tp !== '' && !(tp > 0)) || (ED.sl !== '' && !(sl > 0))) err = 'TP and SL need a dollar amount.'; A = { ...B, tp, sl }; }
+    const st = o => (o.tp ? '+' + m$(o.tp) : '') + (o.tp && o.sl ? ' / ' : '') + (o.sl ? '-' + m$(o.sl) : '') || 'none';
+    return { err, warn, pay, rows: [['At risk', m$(B.a), m$(A.a)], ['In at', f2(px(B.e)), f2(px(A.e))], ['Now', f2(px(I.lp)), f2(px(I.lp))], ['Moves', B.lev + 'x', A.lev + 'x'],
+      [`Rugged at`, f2(rug(B.e, B.lev)), f2(rug(A.e, A.lev))], ['Worth now', m$(B.v), m$(A.v)], ['Net now', (B.net >= 0 ? '+' : '') + m$(B.net), (A.net >= 0 ? '+' : '') + m$(A.net)], ['Auto-stop', st(B), st(A)]] };
+  }
+  const pct = r.p / r.a, B = { a: r.a, l: r.l, p: r.p, net: r2(r.l - r.a), tp: r.tp, sl: r.sl };
+  let A = { ...B }, pay = 0, err = '', warn = '';
+  if (ED.op === 'add') { if (x && x < 5) err = 'Add at least $5.'; else if (x > bal) err = `You only have ${m$(bal)}.`; else if (r.l + x > 500) err = `A ride holds $500 at most: you can add ${m$(500 - r.l)}.`;
+    if (x && !err) A = { ...B, a: r.a + x, l: r.l + x, p: Math.max(.5, r2((r.a + x) * pct)) }; }
+  if (ED.op === 'take') { if (x > r.l) err = `${m$(r.l)} is left in it.`; else if (x && r.l - x < 5 && x < r.l) err = 'Keep at least $5 in, or close it.';
+    if (x && !err) { const f = x / r.l; pay = x; A = { ...B, a: r.a * (1 - f), l: r.l - x, p: Math.max(.5, r2(r.a * (1 - f) * pct)), net: r2(B.net * (1 - f)) }; } }
+  if (ED.op === 'per') A = { ...B, p: Math.max(.5, r2(r.a * ED.per / 100)) };
+  if (ED.op === 'stop') { const tp = +ED.tp || 0, sl = +ED.sl || 0; if ((ED.tp !== '' && !(tp > 0)) || (ED.sl !== '' && !(sl > 0))) err = 'TP and SL need a dollar amount.'; A = { ...B, tp, sl }; }
+  const st = o => (o.tp ? '+' + m$(o.tp) : '') + (o.tp && o.sl ? ' / ' : '') + (o.sl ? '-' + m$(o.sl) : '') || 'none';
+  return { err, warn, pay, rows: [['Left in it', m$(B.l), m$(A.l)], ['Per hand', m$(B.p), m$(A.p)], ['Net so far', (B.net >= 0 ? '+' : '') + m$(B.net), (A.net >= 0 ? '+' : '') + m$(A.net)], ['Auto-stop', st(B), st(A)]] };
+}
+function draw() {
+  let o = $$('.edo'); const I = info();
+  if (!I) { if (o) o.remove(); return; }
+  if (!o) { o = document.createElement('div'); o.className = 'edo'; document.body.appendChild(o); }
+  const r = I.r;
+  if (r.f) { o.innerHTML = `<div class="edm"><button class="x" data-ex>×</button><h2>${esc(I.name)}</h2><p class="hint">🔒 This is a free ride. Free trades run 7 days and can't be changed. You can open a paid trade next to it.</p></div>`; return; }
+  const ops = I.price ? [['add', 'ADD'], ['take', 'TAKE OFF'], ['lev', 'MOVES'], ['stop', 'AUTO-STOP']] : [['add', 'ADD'], ['take', 'TAKE OFF'], ['per', 'PER HAND'], ['stop', 'AUTO-STOP']];
+  const P = preview(I), bal = D.bal || 0;
+  const v = I.price ? pvOf(r, I.lp, I.s) : r.l;
+  let body = '';
+  if (ED.op === 'add') body = `<div class="lb">ADD CHIPS · you have ${m$(bal)}</div><div class="in"><span>$</span><input id="edX" inputmode="decimal" placeholder="0" value="${ED.x}"></div><div class="ch">${[10, 25, 50, 100].map(a => `<button data-ex2="${a}">+$${a}</button>`).join('')}</div>
+    <p class="hint">${I.price ? 'Your "in at" price averages with today\'s, so what it\'s worth now doesn\'t jump. Wins still pay 95% when it closes.' : 'The share per hand stays the same %, so each hand rides a bit more.'} Added chips count for the daily dividend after 24 hours.</p>`;
+  if (ED.op === 'take') body = `<div class="lb">TAKE OFF · worth ${m$(v)} now</div><div class="in"><span>$</span><input id="edX" inputmode="decimal" placeholder="0" value="${ED.x}"></div><div class="ch">${[25, 50, 75].map(p => `<button data-ex3="${p}">${p}%</button>`).join('')}</div>
+    <p class="hint">${I.price ? 'That share closes now: its win pays 95%, a loss is locked in. The rest keeps riding at the same price.' : 'Chips come straight back. The rest keeps riding.'}</p>`;
+  if (ED.op === 'lev') body = `<div class="lb">HOW MUCH IT MOVES</div><div class="ch">${[2, 5, 10, 20].map(l => `<button data-ex4="${l}" class="${ED.lev === l ? 'on' : ''}">${l}x</button>`).join('')}</div>
+    <p class="hint">What it's worth now stays the same. Your rug price moves.</p>`;
+  if (ED.op === 'per') body = `<div class="lb">SHARE OF EACH HAND</div><div class="ch">${[5, 10, 20, 50].map(l => `<button data-ex5="${l}" class="${ED.per === l ? 'on' : ''}">${l}%</button>`).join('')}</div>
+    <p class="hint">Starts with ${esc(r.pn)}'s next hand.</p>`;
+  if (ED.op === 'stop') body = `<div class="two2"><div><div class="lb">TAKE PROFIT</div><div class="in"><span>+$</span><input id="edTp" inputmode="decimal" placeholder="none" value="${ED.tp}"></div></div><div><div class="lb">STOP LOSS</div><div class="in"><span>-$</span><input id="edSl" inputmode="decimal" placeholder="none" value="${ED.sl}"></div></div></div>
+    <p class="hint">On the trade's net. Clear a box to remove it. Free to change any time.</p>`;
+  const chg = P.rows.map(([k, b, a]) => `<tr><td>${k}</td><td>${b}</td><td class="${a !== b ? 'ch2' : ''}">${a}</td></tr>`).join('');
+  const go = ED.op === 'add' ? `ADD ${+ED.x ? m$(+ED.x) : ''}` : ED.op === 'take' ? `TAKE OFF${P.pay ? ' · ' + m$(P.pay) + ' BACK' : ''}` : 'SAVE';
+  const dis = P.err || ((ED.op === 'add' || ED.op === 'take') && !(+ED.x > 0));
+  o.innerHTML = `<div class="edm"><button class="x" data-ex>×</button><h2>${esc(I.name)}</h2>
+    <div class="sub2">${I.tag} · ${m$(r.a)}${I.price ? ' · ' + r.lev + 'x' : ''} · opened ${new Date(r.st || r.s || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
+    <div class="et">${ops.map(([k, l]) => `<button data-eo="${k}" class="${ED.op === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${body}<table><tr><th></th><th>NOW</th><th>AFTER</th></tr>${chg}</table>${P.warn ? `<div class="rk">${P.warn}</div>` : ''}<div class="er">${P.err}</div>
+    <button class="go" data-edgo${dis ? ' disabled' : ''}>${go}</button></div>`;
+  const keep = id => { const i = $$('#' + id); if (i) { i.addEventListener('input', () => { if (id === 'edX') ED.x = i.value; if (id === 'edTp') ED.tp = i.value; if (id === 'edSl') ED.sl = i.value; draw(); const j = $$('#' + id); j.focus(); j.setSelectionRange(j.value.length, j.value.length); }); } };
+  keep('edX'); keep('edTp'); keep('edSl');
+}
+function open(k) {
+  ED.k = k; ED.op = 'add'; ED.x = ''; const I = info(); if (!I) return;
+  ED.tp = I.r.tp ? String(I.r.tp) : ''; ED.sl = I.r.sl ? String(I.r.sl) : ''; ED.lev = I.r.lev || 5; ED.per = I.price ? 10 : Math.round(I.r.p / I.r.a * 100);
+  draw();
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-ed],[data-ex],[data-eo],[data-ex2],[data-ex3],[data-ex4],[data-ex5],[data-edgo]');
+  if (!t) { if (e.target.classList && e.target.classList.contains('edo')) { e.target.remove(); } return; }
+  if (t.dataset.ed) { open(t.dataset.ed); return; }
+  if (t.hasAttribute('data-ex')) { $$('.edo').remove(); return; }
+  if (t.dataset.eo) { ED.op = t.dataset.eo; ED.x = ''; draw(); return; }
+  if (t.dataset.ex2) { ED.x = String((+ED.x || 0) + +t.dataset.ex2); draw(); return; }
+  if (t.dataset.ex3) { const I = info(), v = I.price ? pvOf(I.r, I.lp, I.s) : I.r.l; ED.x = (Math.floor(v * t.dataset.ex3) / 100).toFixed(2); draw(); return; }
+  if (t.dataset.ex4) { ED.lev = +t.dataset.ex4; draw(); return; }
+  if (t.dataset.ex5) { ED.per = +t.dataset.ex5; draw(); return; }
+  if (t.hasAttribute('data-edgo') && !t.disabled) {
+    t.disabled = true;
+    const j = await post({ a: 'edit', k: ED.k, op: ED.op, x: ED.x, tp: ED.tp, sl: ED.sl, lev: ED.lev, per: ED.per });
+    if (j.err) { toast(j.err); draw(); return; }
+    toast(j.msg || 'Saved.');
+    D.at = 0; await load(); ED.x = ''; draw();
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $$('.edo')) $$('.edo').remove(); });
+}
 // the two leg pickers (pairs ticket)
 document.addEventListener('change', e => {
   if (!['pL', 'pS'].includes(e.target.id)) return; const p = cur(); if (!p || !p.pr) return;
