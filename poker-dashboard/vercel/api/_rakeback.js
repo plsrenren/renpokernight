@@ -5,7 +5,6 @@
 // never what they lost (Renato's call). Nets and bets are counted as hands finish (houseCmds in _blackjack.js).
 // Run by the Vercel cron (vercel.json -> /api/roles?rakeback=1). Safe to call any time: each finished week pays once.
 import { kv, money, FEED_KEEP, weekStart, weekKey, rakeFor, rakeSlice, RAKE, RAKE_DAY } from './_blackjack.js';
-import { fundCmds } from './_fund.js';
 import { postCasino } from './_rewards.js';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -40,7 +39,7 @@ export async function payRakeback(now = Date.now()) {
   const people = rakeList(netRaw, volRaw, wk), nm = pairs(names);
   if (!people.length) return { week: wk, paid: [] };
   const total = Math.round(people.reduce((s, p) => s + p.amt, 0) * 100) / 100, slice = Math.round(people.reduce((s, p) => s + p.hf, 0) * 100) / 100;
-  const cmds = [...fundCmds('rake', slice)];   // the House Fund's slice lands in this week's fund result (0 before RAKE.fundFrom)
+  const cmds = [];   // the House Fund's slice (slice) is counted live in the fund's price and settled at the Monday close (rakeOf in _fund.js), so nothing to book here
   for (const p of people) {
     cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, p.amt], ['HSET', 'rb:paid:' + wk, p.id, p.amt],
       ['LPUSH', 'cas:feed', JSON.stringify({ id: p.id, name: nm[p.id] || 'Someone', game: 'rakeback', why: `${day(from)} to ${day(to)}`, net: p.amt, src: 'night', at: now })]);

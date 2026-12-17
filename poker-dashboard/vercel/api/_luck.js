@@ -86,6 +86,19 @@ export function diceFor(played, id, day) {
 /** Dice reached so far by the steps alone (no bonus die roll), for /luck. The claim may land on a different day's ±25%, so it's a guide. */
 export const diceSteps = (played, id, day) => played > 0 ? jitter(id, day).filter(x => played >= x).length : 0;
 export const rollDice = n => Array.from({ length: n }, () => 1 + randomInt(0, 6));
+// House Fund luck (Dec 17 2026, Renato's picks: rolled, from the most held this week, hidden): bf:hf = { ids: { id: biggest $ held this week }, until },
+// the 6th answer of buffReads' MGET. Each claim rolls a 10% chance of -1 for every $25 of it, down to -3. Only Discord /luck names it.
+export const FUND_LUCK = { per: 25, odds: 10, max: 3 };
+/** $ the player held in the House Fund this week (0 = not in), from the buffReads MGET answer. */
+export function fundHeld(rsRaw, id, at = Date.now()) {
+  const raw = Array.isArray(rsRaw) ? rsRaw[5] : null; if (!raw || !id) return 0;
+  try { const hf = JSON.parse(raw); return hf && +hf.until > at && hf.ids ? Math.max(0, +hf.ids[id] || 0) : 0; } catch (e) { return 0; }
+}
+/** The claim's roll: 0 down to -FUND_LUCK.max. */
+export function fundLuckRoll(held) {
+  let n = 0; for (let k = Math.floor((+held || 0) / FUND_LUCK.per); k > 0 && n < FUND_LUCK.max; k--) if (randomInt(0, 100) < FUND_LUCK.odds) n++;
+  return -n;
+}
 /** Reads for the claim: [lk one-shots, lk:v snapshot, this week's bets, last week's bets, this week's net, last week's net]. */
 export const luckReads = (id, wk, prevWk) => [['HGET', 'lk', id], ['HGET', 'lk:v', id], ['HGET', 'rb:vol:' + wk, id], ['HGET', 'rb:vol:' + prevWk, id],
   ['HGET', 'rb:wk:' + wk, id], ['HGET', 'rb:wk:' + prevWk, id]];

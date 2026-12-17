@@ -35,7 +35,7 @@ export const BUFFS = {
   head: { name: 'Headliner', icon: '⭐', luck: 4 },              // last week's Game of the Week winner, for the whole next week (bf:head)
   bvr: { name: 'Team won', icon: '🏆', luck: 2 },               // Blue vs Red (_bluered.js): last week's winning team, shown as "Team Blue won" (bf:bvr)
   mvp: { name: 'Team MVP', icon: '🏅', luck: 3 },               // the best mover on that team, on top (Renato, Dec 15 2026: +3 luck on MVP)
-  fund: { name: 'House Fund', icon: '🏦', luck: -1 },          // NEGATIVE: members of the House Fund (_fund.js), -1 per $250 in, max -3 (bf:hf, written at the Monday close)
+  fund: { name: 'House Fund', icon: '🏦', luck: -1 },          // unused since Dec 17 2026: House Fund luck is hidden and rolled at the claim (_luck.js fundLuckRoll)
 };
 export const FULL = 8;   // players at one night for Full House
 export const AURA = 4;   // buffs running at once on a claim for the Aura Farmer title (Nov 27 2026)
@@ -105,8 +105,7 @@ export function activeBuffs(raw, rsvpRaw, id, at = Date.now()) {
     add('bvr', +bv.until, `Team ${tn} won last week's Blue vs Red`, { name: `Team ${tn} won`, icon: bv.team === 'R' ? '🔴' : '🔵' });
     if (bv.mvp === id) add('mvp', +bv.until, `Best mover on Team ${tn} last week`);
   }
-  // House Fund members play with less luck (-1 per $250 in, down to -3), until the next Monday close
-  if (hf && id && hf.ids && +hf.ids[id] < 0 && +hf.until) add('fund', +hf.until, "You're in the House Fund", { luck: +hf.ids[id] });
+  // House Fund luck is hidden now (Dec 17 2026): rolled at the claim from bf:hf (fundHeld / fundLuckRoll in _luck.js), only Discord /luck names it
   // RSVP turns into Showed Up: once you have a Showed Up from a night since the invite went out, the RSVP one stops
   const showSince = b.show && Date.UTC(...b.show.split('-').map((v, k) => k === 1 ? v - 1 : +v)) >= (rs ? rs.at : 0) - DAY;
   if (rs && id && (rs.ids || []).includes(id) && !showSince) add('rsvp', rs.end, "RSVP'd to the next game");

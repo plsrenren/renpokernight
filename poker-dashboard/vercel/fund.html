@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<!-- The House Fund (Dec 16 2026, Renato's "looks good, ship" of mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5): players buy into the
-     house's seat on the Board and split the week's result at the Monday close. Server: api/_fund.js (GET /api/fund = state,
-     POST /api/fund {a:'hf-in'|'hf-undo'|'hf-out'|'hf-stay'}). Linked from the Board's view tabs + the Casino menu. -->
+<!-- The House Fund (Dec 16 2026, reworked Dec 17 2026 to work like a trade: Renato's "looks good, do $25" of the page preview
+     https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx). Live price, buy in / cash out any time, 7-day lock per buy-in shown as two rows
+     (Unlocked / Locked), early exit penalty, Monday profit switch, two pies. Luck numbers are never shown here (hidden, Discord /luck only).
+     Server: api/_fund.js (GET /api/fund = state, POST /api/fund {a:'hf-in'|'hf-out'|'hf-pay'}). Linked from the Board's view tabs + the Casino menu. -->
 <title>House Fund · The Study</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
@@ -68,125 +69,197 @@ td:first-child{font-size:14px;white-space:normal}
 .scroll{overflow-x:auto}
 .empty{color:var(--mu);font-size:14px;padding:8px 0}
 a{color:var(--gold)}
+.lock{font:400 14px/1 var(--t);letter-spacing:.08em;padding:4px 7px 2px;background:var(--card2);color:var(--mu)}
+.lock.ok{background:#1d3b2c;color:var(--up)}
+.tog{display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;margin-top:12px}
+.tog input{width:22px;height:22px;accent-color:var(--gold)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer;margin-top:10px}
+.chk input{width:20px;height:20px;accent-color:var(--pink)}
+svg{display:block;width:100%;height:auto}
+.leg{display:flex;gap:14px;font-size:12.5px;color:var(--mu);margin-top:4px}.leg i{display:inline-block;width:14px;height:3px;vertical-align:3px;margin-right:5px}
+.pies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.pies{grid-template-columns:minmax(0,1fr)}}
+.pie{display:flex;gap:14px;align-items:center}.pie svg{width:150px;flex:none}@media(max-width:500px){.pie svg{width:112px}}
+.pie h3{font:400 20px/1 var(--t);letter-spacing:.05em;margin:0 0 6px}
+.pk{font-size:13px;display:flex;align-items:center;gap:6px;margin:3px 0}.pk i{width:10px;height:10px;flex:none}.pk b{margin-left:auto;font:600 12.5px var(--m)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. Members sit on the other side of the rides, take over trades about to rug, and get a slice of everyone's rakeback. It all settles every Monday.</p></div>
+    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. The fund sits on the other side of the rides, takes over trades about to rug, and gets a slice of everyone's rakeback. The price moves all week: buy in or cash out any time.</p></div>
     <a class="back" href="/board">‹ The Board</a>
   </div>
   <div class="kpis" id="kpis"></div>
   <div class="g2">
     <div class="card" id="you"></div>
     <div class="card">
-      <h2>This week so far</h2>
-      <div class="parts" id="parts"></div>
+      <h2>Fund price this week</h2>
+      <svg id="chart" viewBox="0 0 600 230" role="img" aria-label="Fund price since Monday's close"></svg>
+      <div class="leg"><span><i style="background:var(--gold)"></i>Fund price</span><span><i style="background:var(--mu)"></i>Monday's close</span><span><i style="background:var(--dn)"></i>Floor (−10%)</span></div>
+      <div class="parts" id="parts" style="margin-top:12px"></div>
       <div id="wk"></div>
     </div>
   </div>
+  <div class="card"><h2>The fund at a glance</h2><div class="pies" id="pies"></div></div>
+  <div class="card" id="stakeCard"><h2>Your stake</h2><div class="scroll" id="lots"></div>
+    <label class="tog" id="payL"><input type="checkbox" id="payX"> <b>Pay my profit out every Monday</b></label><div id="mon" class="note"></div>
+  </div>
   <div class="g2">
-    <div class="card"><h2>Who's in</h2><div id="mem"></div></div>
+    <div class="card"><h2>Who's in</h2><div class="scroll" id="mem"></div></div>
     <div class="card"><h2>Past weeks</h2><div class="scroll" id="hist"></div></div>
   </div>
-  <div class="card">
-    <h2>How it works</h2>
-    <ul class="rules" id="rules"></ul>
-  </div>
+  <div class="card"><h2>How it works</h2><ul class="rules" id="rules"></ul></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const money = (n, sign) => { n = +n || 0; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
-const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const money = (n, sign) => { n = Math.round((+n || 0) * 100) / 100; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
+const cls = n => n > 0.004 ? 'pos' : n < -0.004 ? 'neg' : '';
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = wk => { const d = new Date(wk + 'T16:00:00Z'); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
-let F = null, side = 'in', amt = 250, busy = false, note = null;
+const fmtD = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return d ? `${d}d ${h}h` : `${h}h ${m}m`; };
+const short = n => money(n).replace(/\.\d\d$/, '');
+let F = null, side = 'in', amt = 100, early = false, busy = false, note = null;
 
-const left = ms => { ms = Math.max(0, ms - Date.now()); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return d ? `${d}d ${h}h` : `${h}h ${m}m`; };
+function chart() {
+  const f = F, P0 = f.mon, px = f.price, now = Date.now(), MONC = f.week.start, NEXT = f.week.end;
+  const pts = [[MONC, P0]].concat(f.pts.filter(p => p[0] > MONC && p[0] < now)).concat([[now, px]]);
+  const vals = pts.map(p => p[1]), span = Math.max(1, (Math.max(...vals, P0) - Math.min(...vals, P0)) * 1.4);
+  const hi = Math.max(...vals, P0) + span * .35, lo = Math.max(f.floor, Math.min(...vals, P0) - span * .35);
+  const W = 600, H = 230, x = t => 46 + (t - MONC) / (NEXT - MONC) * (W - 66), Y = v => 14 + (hi - v) / (hi - lo) * (H - 46);
+  const step = (hi - lo) / 3;
+  let s = '';
+  [lo + step * .5, lo + step * 1.5, lo + step * 2.5].forEach(v => s += `<line x1="46" x2="${W - 20}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3a3566"/><text x="40" y="${Y(v) + 4}" fill="#a49fd0" font-size="11" text-anchor="end">${v.toFixed(2)}</text>`);
+  s += `<line x1="46" x2="${W - 20}" y1="${Y(P0)}" y2="${Y(P0)}" stroke="#a49fd0" stroke-dasharray="5 4"/><text x="${W - 24}" y="${Y(P0) - 6}" fill="#a49fd0" font-size="11" text-anchor="end">Monday close ${P0.toFixed(2)}</text>`;
+  const fy = f.floor >= lo ? Y(f.floor) : H - 32;
+  s += `<line x1="46" x2="${W - 20}" y1="${fy}" y2="${fy}" stroke="#ff6b7a" stroke-dasharray="2 4"/><text x="${W - 20}" y="${fy - 4}" fill="#ff6b7a" font-size="11" text-anchor="end">floor ${f.floor.toFixed(2)}${f.floor < lo ? ' (off the chart)' : ''}</text>`;
+  const today = new Date(now).getUTCDay();
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'].forEach((d, i) => s += `<text x="${x(MONC + i * 864e5)}" y="${H - 8}" fill="${MONC + i * 864e5 <= now && now < MONC + (i + 1) * 864e5 ? '#ece9ff' : '#a49fd0'}" font-size="11" text-anchor="middle">${d}</text>`);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+  s += `<path d="${d}L${x(now)},${Y(lo)}L${x(MONC)},${Y(lo)}Z" fill="rgba(242,193,78,.12)"/><path d="${d}" fill="none" stroke="#f2c14e" stroke-width="3"/>`;
+  const lx = x(now) > W - 120;
+  s += `<circle cx="${x(now)}" cy="${Y(px)}" r="6" fill="#f2c14e"/><text x="${x(now) + (lx ? -10 : 10)}" y="${Y(px) + (lx ? -10 : 4)}" fill="#ece9ff" font-size="13" text-anchor="${lx ? 'end' : 'start'}">${px.toFixed(2)} now</text>`;
+  $('chart').innerHTML = s;
+}
+const PAL = ['#f2c14e', '#e0507f', '#4fd18b', '#6fd6e8', '#ff9f5a', '#8f78f0'];
+function donut(title, parts, mid, sub) {
+  const T = parts.reduce((t, p) => t + p[1], 0) || 1; let a = -Math.PI / 2, arcs = '';
+  const R = 60, r = 38, c = 75;
+  parts.forEach(p => { const f = p[1] / T, b = a + f * 2 * Math.PI, big = f > .5 ? 1 : 0, P = (ang, rad) => `${(c + rad * Math.cos(ang)).toFixed(2)},${(c + rad * Math.sin(ang)).toFixed(2)}`;
+    if (f > .999) arcs += `<circle cx="${c}" cy="${c}" r="${(R + r) / 2}" fill="none" stroke="${p[2]}" stroke-width="${R - r}"><title>${esc(p[0])}: ${money(p[1])}</title></circle>`;
+    else if (f > 0) arcs += `<path d="M${P(a, R)}A${R},${R} 0 ${big} 1 ${P(b, R)}L${P(b, r)}A${r},${r} 0 ${big} 0 ${P(a, r)}Z" fill="${p[2]}" stroke="#1f1c3b" stroke-width="2"><title>${esc(p[0])}: ${money(p[1])}</title></path>`; a = b; });
+  arcs += `<text x="${c}" y="${c + 2}" fill="#ece9ff" font-size="17" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif">${mid}</text><text x="${c}" y="${c + 17}" fill="#a49fd0" font-size="10" text-anchor="middle">${sub}</text>`;
+  return `<div class="pie"><svg viewBox="0 0 150 150" role="img" aria-label="${esc(title)}">${arcs}</svg><div style="flex:1"><h3>${esc(title)}</h3>${parts.map(p => `<div class="pk"><i style="background:${p[2]}"></i>${esc(p[0])}<b>${(p[1] / T * 100).toFixed(1)}%</b></div>`).join('')}</div></div>`;
+}
 
 function draw() {
-  const f = F, c = f.cfg, M = f.size, tot = M + c.seed, me = f.me, w = f.week;
+  const f = F, c = f.cfg, M = f.size, tot = M + c.seed, me = f.me, w = f.week, now = Date.now(), px = f.price;
+  const lots = me ? me.lots : [], unl = lots.filter(l => l.ends <= now), lck = lots.filter(l => l.ends > now);
+  const vU = unl.reduce((t, l) => t + l.v, 0), vL = lck.reduce((t, l) => t + l.v, 0);
   $('kpis').innerHTML = [
-    ['Fund price', f.price.toFixed(2), 'started at 100.00', 'g'],
-    ['Members in', money(M), `${f.members.length} member${f.members.length === 1 ? '' : 's'}${f.pending ? ` · ${money(f.pending)} joining Monday` : ''}`],
+    ['Fund price now', px.toFixed(2), `${px >= f.mon ? '+' : ''}${(px / f.mon * 100 - 100).toFixed(2)}% since Monday's close`, 'g'],
+    ['Members in', money(M), `${f.members.length} member${f.members.length === 1 ? '' : 's'}`],
     ['The house', money(c.seed), 'always in as a partner'],
-    ['Settles in', left(w.end), 'Monday 16:00 UTC'],
+    ['Week closes in', left(w.end - now), 'Monday 16:00 UTC'],
   ].map(k => `<div class="kpi ${k[3] || ''}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${esc(k[2])}</div></div>`).join('');
-
+  chart();
   $('parts').innerHTML = [
-    ['Rides', w.rides, `${w.n} ride${w.n === 1 ? '' : 's'} closed`],
-    ['Liquidations', w.liq, `${w.l} taken over${f.held ? ` · ${f.held} held now` : ''}`],
-    ['Rakeback slice', w.rake, 'paid Wednesdays'],
+    ['Closed rides', w.rides, `${w.n} closed this week`],
+    ['Open rides now', w.open, `${w.on} open, worth now`],
+    [w.l ? 'Liquidations' : 'Rakeback slice', w.l ? w.liq : w.rake, w.l ? `${w.l} taken over${f.held ? ` · ${f.held} held now` : ''}` : 'grows as people play'],
   ].map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
-  const e = w.est;
-  $('wk').innerHTML = `<div class="row"><span>Fund result</span><span class="${cls(w.R)}">${money(w.R, 1)}</span></div>`
+  const e = f.est;
+  $('wk').innerHTML = (w.l ? `<div class="row"><span>Rakeback slice</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
+    + `<div class="row"><span>Fund result since the last buy-in or cash out</span><span class="${cls(e.R)}">${money(e.R, 1)}</span></div>`
     + (M > 0 ? `<div class="row"><span>Members' part (${Math.round(M / tot * 100)}% of the fund)</span><span class="${cls(e.raw)}">${money(e.raw, 1)}</span></div>`
-      + (e.house ? `<div class="row"><span>${e.house > 0 ? 'House floor covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '')
-      + `<div class="row"><span>Members get if it ended now</span><span class="${cls(e.got)}">${money(e.got, 1)} (${M ? (e.got / M * 100 >= 0 ? '+' : '') + (e.got / M * 100).toFixed(1) : '0.0'}%)</span></div>` : '')
-    + `<p class="note">Only closed trades count. Trades still open land in the week they close.</p>`;
+      + (Math.abs(e.house) >= 0.01 ? `<div class="row"><span>${e.house > 0 ? 'House floor covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '') : '')
+    + `<div class="row"><span>Price: ${f.mon.toFixed(2)} → ${px.toFixed(2)}</span><span class="${cls(px - f.mon)}">${(px >= f.mon ? '+' : '') + (px / f.mon * 100 - 100).toFixed(2)}%</span></div>`
+    + `<p class="note">Open rides count at what they're worth right now, so the price is what you'd really cash out at.</p>`;
 
-  // you
+  // pies: who owns it + your stake
+  const mem = f.members.map(m => [me && m.id === meId ? m.n + ' (you)' : m.n, m.v]);
+  const top = mem.slice(0, 4).map((m, i) => [m[0], m[1], PAL[i]]), rest = mem.slice(4).reduce((t, m) => t + m[1], 0);
+  const own = top.concat(rest ? [[`${mem.length - 4} others`, rest, '#9a95c4']] : []).concat([['The house', c.seed, '#5a5488']]);
+  $('pies').innerHTML = donut('Who owns it', own, short(tot), 'whole fund')
+    + (me && lots.length ? donut('Your stake', [['Unlocked', vU, '#4fd18b'], ['Locked', vL, '#f2c14e']], short(vU + vL), 'worth now') : `<div class="pie"><p class="empty">${me ? 'Buy in and your stake shows here.' : 'Sign in to see your stake.'}</p></div>`);
+
+  // your spot
   let y = '';
   if (!me) y = `<h2>Your spot</h2><p class="sub">Sign in with Discord to buy in.</p><p><a class="btn" href="/api/login?to=fund" style="display:inline-block;text-decoration:none">Sign in</a></p>`;
   else {
-    const have = me.v + me.in, room = Math.max(0, c.max - have), share = M > 0 && me.v ? me.v / tot : 0;
-    y = `<h2>Your spot${me.out ? '<span class="tag p">CASHING OUT</span>' : ''}</h2>`
-      + `<div class="row"><span>In the fund</span><span>${money(me.v)}</span></div>`
-      + (me.in ? `<div class="row"><span>Joining at the Monday close</span><span>${money(me.in)}</span></div>` : '')
-      + (me.v ? `<div class="row"><span>Your share of the fund</span><span>${(share * 100).toFixed(1)}%</span></div>` : '')
-      + `<div class="row"><span>Luck while you're in</span><span>${me.v + me.in >= c.luckPer ? '−' + Math.min(c.luckMax, Math.floor((me.v + me.in) / c.luckPer)) + ' on dailies' : 'none'}</span></div>`
-      + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`;
-    if (me.out) y += `<p class="note">You'll get ${me.out === 'all' ? 'all of it' : money(+me.out)} back at the Monday close, at that week's price.</p><div class="amt"><button class="btn dk" data-do="hf-stay">Stay in</button></div>`;
-    else {
-      y += `<div class="seg" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' ? 'on' : ''}">Buy in</button>${me.v ? `<button data-s="out" class="${side === 'out' ? 'on' : ''}">Cash out</button>` : ''}</div>`;
-      if (side === 'in' || !me.v) {
-        y += room >= c.min ? `<div class="amt"><span class="seg">${[50, 100, 250, 500, 1000].filter(a => a <= room).map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">$${a.toLocaleString()}</button>`).join('')}</span></div>`
-          + `<div class="amt"><input id="amt" type="number" inputmode="decimal" min="${c.min}" max="${room}" step="1" value="${Math.min(amt, room)}" aria-label="Amount"><button class="btn" data-do="hf-in">Buy in ${money(Math.min(amt, room))}</button></div>`
-          + `<p class="note">${money(c.min)} to ${money(c.max)} in all. Chips come out of your balance now and join at the Monday close.</p>`
-          : `<p class="note">You're at the ${money(c.max)} limit.</p>`;
-        if (me.in) y += `<div class="amt"><button class="btn dk" data-do="hf-undo">Take back the ${money(me.in)} joining</button></div>`;
-      } else y += `<div class="amt"><button class="btn pk" data-do="hf-out" data-all="1">Cash out all</button><input id="out" type="number" inputmode="decimal" min="1" max="${me.v}" step="1" placeholder="or an amount" aria-label="Cash out amount"><button class="btn dk" data-do="hf-out">Cash out that</button></div>`
-        + `<p class="note">Paid at the Monday close at that week's price. You stay in until then.</p>`;
+    const mine = vU + vL;
+    y = `<h2>Your spot</h2>`
+      + `<div class="row"><span>Worth now</span><span>${money(mine)}${lots.length ? ` <span class="${cls(mine - me.c)}">(${money(mine - me.c, 1)})</span>` : ''}</span></div>`
+      + `<div class="row"><span>Unlocked</span><span>${money(vU)}</span></div>`
+      + `<div class="row"><span>Your share of the fund</span><span>${(mine / tot * 100).toFixed(1)}%</span></div>`
+      + `<div class="row"><span>Luck while you're in</span><span>${mine > 0 ? 'a bit less' : 'normal'}</span></div>`
+      + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`
+      + `<div class="seg" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' ? 'on' : ''}">Buy in</button>${lots.length ? `<button data-s="out" class="${side === 'out' ? 'on' : ''}">Cash out</button>` : ''}</div>`;
+    if (side === 'in' || !lots.length) {
+      const room = Math.max(0, c.max - mine), ch = [25, 50, 100, 250, 500].filter(a => a <= room);
+      if (amt > room) amt = ch[ch.length - 1] || 0;
+      y += room >= c.min ? `<div class="amt"><span class="seg">${ch.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">$${a}</button>`).join('')}</span></div>`
+        + `<div class="amt"><input id="amt" type="number" inputmode="decimal" min="${c.min}" max="${Math.floor(room)}" step="1" value="${amt}" aria-label="Amount"></div>`
+        + `<div class="row" style="margin-top:8px"><span>At the price now</span><span>${px.toFixed(2)}</span></div><div class="row"><span>Locked until</span><span>${fmtD(now + c.lock)} (7 days)</span></div>`
+        + `<div class="amt"><button class="btn" data-do="hf-in">Buy in ${money(amt)}</button></div>`
+        : `<p class="note">You're at the ${short(c.max)} limit.</p>`;
+    } else {
+      const pen = early ? lck.reduce((t, l) => t + l.v * l.pen, 0) : 0, gross = early ? mine : vU, get = gross - pen;
+      y += (lck.length ? `<label class="chk"><input type="checkbox" id="earlyX" ${early ? 'checked' : ''}> Early exit: include locked chips (the penalty goes to the members who stay)</label>` : '')
+        + `<div class="row" style="margin-top:8px"><span>Cashing out</span><span>${money(gross)}</span></div>`
+        + (pen ? `<div class="row"><span>Early exit penalty</span><span class="neg">${money(-pen)}</span></div>` : '')
+        + `<div class="row"><span>You get, right away</span><span><b>${money(get)}</b></span></div>`
+        + `<div class="amt"><button class="btn pk" data-do="hf-out" ${get > 0 ? '' : 'disabled'}>${get > 0 ? 'Cash out ' + money(get) : 'Nothing unlocked yet'}</button></div>`
+        + `<p class="note">Cashes out all of it. Unlocked chips first${early ? ', then locked ones' : ''}.</p>`;
     }
   }
   $('you').innerHTML = y + `<div class="msg ${note ? note.k : ''}" role="status">${note ? esc(note.t) : ''}</div>`;
 
-  $('mem').innerHTML = f.members.length || f.joining ? `<table><thead><tr><th>Member</th><th>In</th><th>Share</th><th>Luck</th></tr></thead><tbody>`
-    + f.members.map(m => `<tr><td>${esc(m.n)}</td><td>${money(m.v)}</td><td>${(m.v / tot * 100).toFixed(1)}%</td><td>${m.lk || '–'}</td></tr>`).join('')
-    + `<tr><td>The house</td><td>${money(c.seed)}</td><td>${(c.seed / tot * 100).toFixed(1)}%</td><td>–</td></tr></tbody></table>`
-    + (f.joining ? `<p class="note">${f.joining} more joining at the Monday close (${money(f.pending)}).</p>` : '')
-    : `<p class="empty">Nobody's in yet. The first members join at the next Monday close.</p>`;
+  // your stake: two rows at most
+  $('stakeCard').style.display = me ? '' : 'none';
+  if (me) {
+    const row = (n, ls) => { if (!ls.length) return ''; const inA = ls.reduce((t, l) => t + l.c, 0), v = ls.reduce((t, l) => t + l.v, 0), ends = ls.map(l => l.ends - now).sort((a, b) => a - b), pen = ls.reduce((t, l) => t + l.v * l.pen, 0);
+      return `<tr><td>${n}</td><td>${money(inA)}</td><td>${money(v)}</td><td class="${cls(v - inA)}">${money(v - inA, 1)}</td><td>${n === 'Unlocked' ? '<span class="lock ok">CASH OUT ANY TIME</span>' : `<span class="lock">🔒 ${ends.length > 1 && ends[ends.length - 1] - ends[0] > 36e5 ? 'next in ' + left(ends[0]) + ', all in ' + left(ends[ends.length - 1]) : left(ends[0])}</span>`}</td><td>${n === 'Unlocked' ? '–' : `−${(pen / v * 100).toFixed(1)}% (${money(-pen)})`}</td></tr>`; };
+    $('lots').innerHTML = lots.length ? `<table><thead><tr><th></th><th>In</th><th>Worth now</th><th>Up / down</th><th>Lock</th><th>Early exit now</th></tr></thead><tbody>${row('Unlocked', unl)}${row('Locked', lck)}</tbody></table><p class="note">Each buy-in is locked 7 days, then moves into Unlocked.</p>` : `<p class="empty">Nothing in yet. Buy in any time.</p>`;
+    $('payX').checked = !!me.pay; $('payX').disabled = false;
+    const prof = lots.reduce((t, l) => t + Math.max(0, l.v - l.c), 0);
+    $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund and keeps growing. Turn on to get it paid into your chips every Monday.';
+  }
 
-  $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Rides</th><th>Liq.</th><th>Rake</th><th>Members</th><th>Price</th></tr></thead><tbody>`
-    + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.got)}">${h.M > 0 ? (h.pct > 0 ? '+' : '') + h.pct.toFixed(1) + '%' : '–'}</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
-    : `<p class="empty">The first week settles at the next Monday close.</p>`;
-
+  $('mem').innerHTML = `<table><thead><tr><th>Member</th><th>Worth now</th><th>Share</th></tr></thead><tbody>`
+    + f.members.map(m => `<tr><td>${esc(m.n)}${me && m.id === meId ? ' (you)' : ''}</td><td>${money(m.v)}</td><td>${(m.v / tot * 100).toFixed(1)}%</td></tr>`).join('')
+    + `<tr><td>The house</td><td>${money(c.seed)}</td><td>${(c.seed / tot * 100).toFixed(1)}%</td></tr></tbody></table>`;
+  $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Rides</th><th>Liq.</th><th>Rake</th><th>Members</th><th>Close</th></tr></thead><tbody>`
+    + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
+    : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = [
-    `Buy in ${money(c.min)} to ${money(c.max)}. Chips join at the next Monday close (16:00 UTC) and stay in for the week. Cash out at any Monday close.`,
-    `Rides: the fund is the other side of every paid back, fade and Blue vs Red ride. When a rider wins, the fund pays; when they lose, it collects. Counted when the ride closes.`,
-    `Liquidations: a table ride or pair that falls to ${Math.round(c.liq * 100)}% of its stake is closed with nothing back. The fund takes it over and gets what it's worth 7 days later (or at $0, or the quarter close).`,
-    `Rakeback slice: from the week of Dec 21, 25% of everyone's weekly rakeback goes into the fund, paid with Wednesday's rakeback.`,
-    `The house is always in with ${money(c.seed)}, so members get their share of the result. Floor: members never lose more than ${Math.round(c.floor * 100)}% in a week, the house covers the rest. In a winning week the house keeps ${Math.round(c.cut * 100)}% of the members' win.`,
-    `Members play with less luck: −1 on dailies for every ${money(c.luckPer)} in, down to −${c.luckMax}.`,
+    `Buy in any time at the live price, up to ${short(c.max)} in all. Each buy-in is locked for 7 days.`,
+    `Cash out any time once it's unlocked, paid right away at the price now. Early exit from locked chips costs 10% with 7 days left, sliding down to 2% near the end. The penalty goes to the members who stay in.`,
+    `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), takes over table rides and pairs that fall to ${Math.round(c.liq * 100)}% of their stake, and gets 25% of everyone's rakeback.`,
+    `The house is always in with ${short(c.seed)}. Floor: the price can't fall more than 10% below Monday's close, the house covers the rest. In a winning stretch the house keeps 20% of the members' win.`,
+    `Pay my profit out every Monday: on = your profit goes to your chips at the Monday close. Off = it stays in and keeps growing.`,
+    `Being the house costs some luck: the more you hold in the fund during the week, the less lucky your dailies run.`,
     `Free rides, coupons, dividends, the 5% ride tip and Blue vs Red prizes stay on the house.`,
   ].map(t => `<li>${esc(t)}</li>`).join('');
 }
-
+let meId = null;
 async function load() {
   try { const r = await fetch('/api/fund', { cache: 'no-store' }); F = await r.json(); } catch (e) { F = null; }
   if (!F || F.err) { $('kpis').innerHTML = `<p class="empty">${esc((F && F.err) || "Couldn't load the fund. Try again in a moment.")}</p>`; return; }
+  meId = F.me ? F.me.id : null;
   draw();
 }
 async function act(a, extra = {}) {
   if (busy) return; busy = true; note = null;
-  document.querySelectorAll('#you button').forEach(b => b.disabled = true);
+  document.querySelectorAll('#you button, #payX').forEach(b => b.disabled = true);
   let j; try { const r = await fetch('/api/fund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...extra }) }); j = await r.json(); } catch (e) { j = { err: 'Something went wrong.' }; }
   busy = false;
   if (j.fund) F = j.fund;
-  note = j.err ? { k: 'err', t: j.err } : { k: 'ok', t: a === 'hf-in' ? "You're in. Your chips join at the Monday close." : a === 'hf-undo' ? 'Chips are back in your balance.' : a === 'hf-out' ? "Done. You'll be paid at the Monday close." : "You're staying in." };
-  if (a === 'hf-out' && !j.err) side = 'in';
-  if (F && F.me && window.SB && typeof F.me.bal === 'number') window.SB.bal(F.me.bal);
+  note = j.err ? { k: 'err', t: j.err } : { k: 'ok', t: j.msg || 'Done.' };
+  if (a === 'hf-out' && !j.err) { side = 'in'; early = false; }
+  if (window.SB && typeof j.bal === 'number') window.SB.bal(j.bal);
   if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // fund chips count as in trades: refresh the badge total
   draw();
 }
@@ -195,12 +268,12 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-a]'); if (a) { amt = +a.dataset.a; note = null; draw(); return; }
   const d = e.target.closest('[data-do]'); if (!d) return;
   if (d.dataset.do === 'hf-in') act('hf-in', { amt: +($('amt') ? $('amt').value : amt) });
-  else if (d.dataset.do === 'hf-out') act('hf-out', { amt: d.dataset.all ? 'all' : +($('out').value || 0) });
-  else act(d.dataset.do);
+  else if (d.dataset.do === 'hf-out') act('hf-out', { amt: 'all', early });
 });
+document.addEventListener('change', e => { if (e.target.id === 'earlyX') { early = e.target.checked; draw(); } if (e.target.id === 'payX') act('hf-pay', { on: e.target.checked }); });
 document.addEventListener('input', e => { if (e.target.id === 'amt') { amt = +e.target.value || 0; const b = document.querySelector('[data-do="hf-in"]'); if (b) b.textContent = 'Buy in ' + money(amt); } });
 load();
-setInterval(() => { if (!document.hidden && !busy) load(); }, 120e3);
+setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
 </script>
 <script type="module" src="/badge.js"></script>
 </body>

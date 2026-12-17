@@ -38,7 +38,7 @@ import { startRide, stopRide, myRides } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { moneyWeb } from './_money.js';
-import { fundState, fundAction } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
+import { fundState, fundAction, fundMigrate } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
 import { startTable, stopTable, myTables } from './_tables.js';
 import { startPair, stopPair } from './_pairs.js';
 import { startTeam, stopTeam } from './_bluered.js';
@@ -82,6 +82,7 @@ async function appId() {
 }
 const originOf = req => { const u = new URL(req.url); return `https://${req.headers.get('x-forwarded-host') || u.host}`; };
 
+let fundMoved = false;   // the House Fund's one-time move to lots (fundMigrate), checked once per warm instance
 const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk', 'money', 'fund'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
@@ -308,7 +309,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'money') return await moneyWeb(req, me, sheet, out); // owner-only money flow (/money), see _money.js
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
-    if (what === 'fund' && req.method === 'GET') return out(await fundState(me)); // the House Fund (/fund), see _fund.js
+    if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
@@ -331,9 +332,9 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'poker') return await pokerWeb(req, me, sheet, out);
     if (what === 'live') return await liveWeb(req, me, out);
     if (what === 'trophy') return await trophyWeb(req, me, sheet, out);
-    if (what === 'fund') { // House Fund buttons (hf-in / hf-undo / hf-out / hf-stay); a short lock so a double tap can't buy in twice
+    if (what === 'fund') { // House Fund buttons (hf-in / hf-out / hf-pay); a short lock so a double tap can't buy in twice
       const b = await req.json().catch(() => ({}));
-      const [got] = await kv(['SET', 'hf:lock:' + me.id, '1', 'NX', 'PX', 1500]);
+      const [got] = b.a === 'hf-pay' ? [1] : await kv(['SET', 'hf:lock:' + me.id, '1', 'NX', 'PX', 1500]);   // the profit switch needs no lock
       if (!got) return out({ err: 'One moment…' });
       const r = await fundAction(me, b);
       return out(r.err ? r : { ...r, fund: await fundState(me) });

@@ -97,17 +97,23 @@ poker-dashboard/
                        3/7/14 days; hash cp, api/_coupons.js: a free ride uses the weekly rd:free one first, then the extra coupon ending soonest; one that never moved comes back;
                        myRides .free = next free amount (0 = none) + .freeN), chips (new chips, books 'staff gift', not in the vs-house score/rakeback/titles), luck (one-shot lk).
                        Optional no-ping #casino post, log dk:log (last 50) with Undo (unused coupons, chips up to what they still have, unused luck).
-    fund.html          House Fund (Dec 16 2026, Renato's "looks good, ship", mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5): players buy into the house's seat on the
-                       Board, api/_fund.js (GET /api/fund = vercel.json rewrite into discord.js?web=fund; POST /api/fund {a:'hf-in'|'hf-undo'|'hf-out'|'hf-stay'}). $50-$1,000 a person,
-                       chips taken at once (hf:in + rd:held), join / cash out at the Monday close (fundWeek: roles.js ?weekly=1 + sweepRides fallback, hf:done:<week>). Fund week
-                       hf:wk:<week> (+ = fund won): 'rides' = minus every finished PAID player ride/fade (_ride.js finish) + Blue vs Red ride (_bluered.js), counted when they close;
-                       'liq' = table rides (_tables.js) and paid pairs (_pairs.js) that fall to FUND.liq 20% of the stake close with $0 (why 'liq'), the fund keeps them in
-                       hf:pos:ix / hf:pos:pr and books what they pay (wins less the 5% fee) when the sweep closes them 7 days later / at $0 / quarter close (sweepFundIx/sweepFundPr);
-                       'rake' = RAKE.fund 25% of everyone's rakeback from the week of RAKE.fundFrom 2026-12-21 (rakeFor = players' 75%, rakeSlice = fund; booked by payRakeback).
-                       House always in with FUND.seed $2,000: members get R x M/(M+2000), floor -10%/week (house covers), house keeps 20% of a win (membersPart). Members' part
-                       moves hf:p (price, starts 100) + rd:held, booked 'house fund' in hs:wk/hs:all (not in the vs-house score; /money Board line). Member luck = NEGATIVE buff
-                       'fund' (-1 per $250, max -3) from bf:hf (6th key of buffReads' MGET), written at the close; Aura Farmer counts only positive buffs. Monday #casino post
-                       (fund numbers only). Board view strip has a 🏦 FUND link, Casino menu 'House Fund'. No ?setup=1.
+    fund.html          House Fund (Dec 16 2026, mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5; REWORKED Dec 17 2026 to work like a trade, Renato's "looks good, do $25"
+                       of the page preview https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx): players own the house's seat on the Board. api/_fund.js (GET /api/fund = vercel.json rewrite
+                       into discord.js?web=fund; POST /api/fund {a:'hf-in'|'hf-out' (amt 'all', early)|'hf-pay' (on)}). LIVE PRICE from the last checkpoint hf:ck {p,u,wk,b,mk,mon}: fund result since
+                       then = closed paid player rides/fades + Blue vs Red rides (hf:wk 'rides', booked when they close), liquidations ('liq': table rides (_tables.js) / paid pairs (_pairs.js)
+                       at FUND.liq 20% close with $0, the fund keeps them in hf:pos:ix / hf:pos:pr and books what they pay at the sweep), the rakeback slice worked out LIVE (rakeOf: RAKE.fund 25% of
+                       rakeSlice over rb:wk/rb:vol, from RAKE.fundFrom 2026-12-21; payRakeback no longer books it, players get rakeFor = 75%) and paid player rides still OPEN at what they're
+                       worth now (openMark: rd:act + rd:on, cached 20s). Members get m/(m+FUND.seed $2,000) of it, the house keeps FUND.cut 20% of a win, the price never falls below 90% of
+                       Monday's close (hf:p; house covers). Every buy-in / cash out / Monday close makes a new checkpoint (so a buy-in never moves anyone else's value) and books the members'
+                       gain since the last one as 'house fund' in hs:wk/hs:all (not in the vs-house score). Global lock hf:lk. LOTS hf:lots id -> [{t,u,c}], hf:m = units: buy in $25-$1,000 any
+                       time, each lot locked FUND.lock 7 days; cash out any time (unlocked first), early exit = locked lots at max(2%, 10% x time left / 7d) penalty, which raises the price for the
+                       members who stay. Page shows lots merged as two rows (Unlocked / Locked). Everyone with chips gets a FUND.start $25 lot once (hf:st; at the Monday close for all bj:bal, or
+                       on the first /fund visit), a normal lot, NOT mentioned on the page (Renato); money flow 'fund start'. Profit switch hf:pay: the Monday close pays each lot's profit over
+                       cost into chips. rd:held follows fund chips via hf:hd (set on buy/cash out, brought up to value at the close). LUCK is HIDDEN (Renato's picks): bf:hf {ids: {id: most $ held
+                       this week less the $25 start}, until}, written at the close and raised on a buy-in; claimDaily rolls fundLuckRoll (_luck.js: 10% chance of -1 per $25, down to -3); only
+                       Discord /luck shows a 🏦 line; the old shown 'fund' buff is gone. Page: never shows luck numbers ("a bit less"). Chart points hf:px (fundTick from the sweep every 2h + each
+                       close). Monday close fundWeek (roles.js ?weekly=1 + sweepRides fallback, hf:done:<week>): checkpoint, new hf:p, profit payouts, starting lots, luck, hf:hist row, #casino post.
+                       fundMigrate (once, hf:v2) moved the old Monday-only hf:in chips into unlocked lots. Board view strip 🏦 FUND link, Casino menu 'House Fund'. No ?setup=1.
     money.html         Money flow (Dec 16 2026, Renato's "ship", mockup https://claude.ai/artifact/VQUjMrMnBNnUBEhjpnD2hb): OWNER-ONLY, unlisted, noindex. Three separate sources
                        (Renato): Day job (/daily), Poker night (night rewards, RSVP, lottery) and the House (tables, Board, rakeback, jackpot paid, perks, staff gifts, /beg,
                        poker free seats, team $25, packs); periods Today / This week / 14 days / All weeks; pies, house-by-day stacked chart, wallets, casino by game,
