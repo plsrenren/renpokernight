@@ -26,7 +26,7 @@ import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
 import { hustleCmds, HUSTLE_LUA, hustleSeen, hustleEvBj } from './_hustle.js';
 import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
-import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, diceSteps, rollDice, DIE_LUCK, shownLuck, LUCK_MIN } from './_luck.js';
+import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, diceSteps, rollDice, DIE_LUCK, shownLuck, LUCK_MIN, fundHeld, fundLuckRoll, FUND_LUCK } from './_luck.js';
 export const MAX_BET = 2000;
 /** Most hands one deal can be split into (both games). */
 export const MAX_HANDS = 6;
@@ -538,7 +538,9 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
   // bad day luck: down $100+ at the house games since the last claim = +1..+5, hidden too
   const rough = badDayLuck(netSince(snap, netNow, netPrev, wk, prevWk));
-  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0) + (+divLuck || 0) + rough, L = Math.max(LUCK_MIN, luck + hidden);
+  // House Fund luck: a hidden roll from the most held in the fund this week (_luck.js)
+  const fundL = fundLuckRoll(fundHeld(rsRaw, me.id, now));
+  const hidden = dice.reduce((a, f) => a + DIE_LUCK[f], 0) + (+divLuck || 0) + rough + fundL, L = Math.max(LUCK_MIN, luck + hidden);
   const weekly = claimAmt(last, now) === WEEKLY_CLAIM, env = rollEnvelope(L);
   const base = env.amt * (weekly ? 2 : 1), trouble = rollTrouble(+balNow || 0, env, weekly ? 2 : 1, L);
   // trouble takes a share of today's envelope (never the back pay) and, for the IRS, back taxes off the balance; all of it goes into the jackpot pot
@@ -684,6 +686,8 @@ async function luckCmd(i, opts, s) {
   if (d.one) rows.push(d.one > 0 ? `🍀 **Good luck** +${d.one} · from /beg or tipping, used up by your next envelope` : `🐈‍⬛ **Bad luck** ${d.one} · from /beg, used up by your next envelope`);
   if (div) rows.push(`📈 **Dividend luck** +${div} · from the daily dividend, used up by your next envelope`);
   if (rough) rows.push(`🩹 **Rough day** +${rough} · down at the house games since your last envelope`);
+  const hfHeld = fundHeld(rs, me.id, now);
+  if (hfHeld >= FUND_LUCK.per) rows.push(`🏦 **House Fund** · ${money(hfHeld)} held this week: each envelope can lose up to ${Math.min(FUND_LUCK.max, Math.floor(hfHeld / FUND_LUCK.per))} luck (rolled when you open it)`);
   if (dice) rows.push(`🎲 **Lucky dice** ×${dice} · from your bets since your last envelope, rolled when you open it (each 0 to +2)`);
   const odds = ['thin', 'pay', 'bonus', 'fat', 'gold'].filter(k => o[k] > 0).map(k => `${{ thin: 'Thin', pay: 'Pay', bonus: 'Bonus', fat: 'Fat', gold: 'Golden' }[k]} ${Math.round(o[k] * 10) / 10}%`).join(' · ');
   return json({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] }, embeds: [{ color: L > 0 ? 0xf1c75b : L < 0 ? 0x5a5390 : 0x8f78f0,

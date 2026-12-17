@@ -48,7 +48,7 @@ import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
-import { fundCmds, fundWeek } from './_fund.js';
+import { fundCmds, fundWeek, fundTick } from './_fund.js';
 
 export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, idle: 10 * 60e3, max: 3, tip: 0.05, cap: 4,
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5,
@@ -259,6 +259,7 @@ export async function sweepRides(now = Date.now()) {
   if (tbl) await sweepPairs(now).catch(e => console.error('pair sweep', e));             // Pairs (_pairs.js): same ~25 minutes
   if (tbl) await sweepTeams(now).catch(e => console.error('team sweep', e));             // Blue vs Red (_bluered.js): Monday roll + rugs
   if (tbl && now - weekStart(now) < 2 * 864e5) await fundWeek(now).catch(e => console.error('fund week', e));   // House Fund (_fund.js): fallback for the Monday close
+  if (tbl) await fundTick(now).catch(e => console.error('fund tick', e));   // House Fund price point for the chart, every 2 hours
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);
