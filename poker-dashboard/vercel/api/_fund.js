@@ -1,7 +1,7 @@
 // The House Fund (/fund). First built Dec 16 2026 (mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5) as a Monday-only pool; reworked
 // Dec 17 2026 (Renato's "looks good, do $25", page preview https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx) so it works like a trade:
-//   - LIVE PRICE. The fund sits on the other side of every paid player ride/fade and Blue vs Red ride, takes over table rides + pairs that fall
-//     to FUND.liq of their stake, and gets RAKE.fund (25%) of everyone's rakeback. The price moves with all of it as it happens: closed rides
+//   - LIVE PRICE. The fund sits on the other side of every paid player ride/fade and Blue vs Red ride, immediately books the leftover value
+//     when table rides + pairs liquidate at FUND.liq (20%) of their stake, and gets RAKE.fund (25%) of everyone's rakeback. The price moves with all of it as it happens: closed rides
 //     (hf:wk 'rides'), liquidations ('liq'), the rakeback slice worked out live from rb:wk/rb:vol (rakeOf, from RAKE.fundFrom), and paid player
 //     rides still open at what they're worth now (openMark, read like the Board does).
 //   - The house is always in with FUND.seed ($2,000): members get their share m/(m+seed) of each move, the house keeps FUND.cut (20%) of a win,
@@ -37,8 +37,6 @@ const day = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.
 /** Commands that add to this week's fund (field rides | liq, + = the fund won); n bumps '<field> #'. */
 export const fundCmds = (field, amt, n = 0) => { amt = r2(amt); if (!amt && !n) return []; const k = 'hf:wk:' + weekKey();
   return [...(amt ? [['HINCRBYFLOAT', k, field, amt]] : []), ...(n ? [['HINCRBY', k, field + ' #', n]] : []), ...expOnce(k, KEEP_WEEKS)]; };
-/** A liquidated trade the fund takes over: kind 'ix' (table ride) or 'pr' (pair). key = unique id, r = the ride JSON. */
-export const takeOverCmds = (kind, key, r, now = Date.now()) => [['HSET', 'hf:pos:' + kind, key, JSON.stringify({ ...r, hfAt: now })], ...fundCmds('liq', 0, 1)];
 /** Early exit penalty for a lot right now (0 once unlocked). */
 export const penOf = (lot, now = Date.now()) => { const left = (+lot.t || 0) + FUND.lock - now; return left <= 0 ? 0 : Math.max(FUND.penMin, FUND.pen * left / FUND.lock); };
 
@@ -200,8 +198,8 @@ export async function fundState(me, now = Date.now()) {
     }
   }
   const id = me ? me.id : '-', L = await load(now), P = price(L);
-  const [mRaw, nmRaw, hist, nIx, nPr, lotsRaw, payRaw, bal, pxRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:nm'], ['LRANGE', 'hf:hist', 0, 11],
-    ['HLEN', 'hf:pos:ix'], ['HLEN', 'hf:pos:pr'], ['HGET', 'hf:lots', id], ['HGET', 'hf:pay', id], ['HGET', 'bj:bal', id], ['LRANGE', 'hf:px', 0, 120]);
+  const [mRaw, nmRaw, hist, lotsRaw, payRaw, bal, pxRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:nm'], ['LRANGE', 'hf:hist', 0, 11],
+    ['HGET', 'hf:lots', id], ['HGET', 'hf:pay', id], ['HGET', 'bj:bal', id], ['LRANGE', 'hf:px', 0, 120]);
   const px = P.px, U = num(mRaw), nm = str(nmRaw);
   const list = Object.entries(U).filter(([, u]) => u > 1e-9).map(([mid, u]) => ({ id: mid, n: clean(nm[mid]), v: r2(u * px) })).sort((a, b) => b.v - a.v);
   const M = r2(list.reduce((t, x) => t + x.v, 0));
@@ -214,7 +212,7 @@ export async function fundState(me, now = Date.now()) {
   return {
     price: Math.round(px * 1e4) / 1e4, mon: Math.round(L.mon * 1e4) / 1e4, size: M, members: list,
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, open: L.mk.v, on: L.mk.n },
-    est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: (+nIx || 0) + (+nPr || 0),
+    est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
     cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq }
   };

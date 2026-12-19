@@ -14,7 +14,7 @@
 //   ix:wk 'quarter|log price' of $STUDY at the last Monday cron (Bull Run); ix:sw (old 25-minute sweep gate, unused since Dec 12 2026: the sweep now goes by the clock).
 import { kv, kvHooks, money, takeChips, quarterOf, INDEX, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds } from './_ride.js';
-import { FUND, fundCmds, takeOverCmds } from './_fund.js';
+import { FUND, fundCmds } from './_fund.js';
 import { CAS, TAKE, priceEdit, noteAdd, editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 
 // Same ticket as player rides (Renato, Dec 11 2026): Quick = $10-100, 5x, no end; Advanced = any $5-500, how much it moves (TABLE.levs, in the spot
@@ -94,12 +94,13 @@ async function settle(id, r0, lp, why, quiet = false) {
   const [got] = await kv(['EVAL', TAKE, 1, 'ix:on', id + '|' + r0.k]);   // get + delete: pays once, on the latest version (after any edit, _edit.js)
   if (!got) return null;
   let r = r0; try { r = JSON.parse(got); } catch (e) {}
-  if ((why === 'bust' || why === 'liq') && worth(r, lp) > r.a * FUND.liq) why = 'stop';
-  const now = Date.now(), v = why === 'bust' || why === 'liq' ? 0 : worth(r, lp), gain = r2(v - r.a);
+  const rawV = worth(r, lp);
+  if ((why === 'bust' || why === 'liq') && rawV > r.a * FUND.liq) why = 'stop';
+  const now = Date.now(), v = why === 'bust' || why === 'liq' ? 0 : rawV, gain = r2(v - r.a);
   const pay = gain > 0 ? r2(r.a + gain * (1 - TABLE.fee)) : v, net = r2(pay - r.a), t = INDEX.names[r.k];
   const cmds = [['HINCRBYFLOAT', 'rd:held', id, -r.a], ...bookCmds(id, net, r.a)];
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
-  if (why === 'liq') cmds.push(...takeOverCmds('ix', id + '|' + r.k + '|' + r.s, r, now));   // the House Fund keeps the position (sweepFundIx)
+  if (why === 'liq') cmds.push(...fundCmds('liq', rawV, 1));   // House Fund books the leftover <=20% value immediately
   const n = [];
   if (r.k === 'all' && net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, r.f ? 'ixhouse' : 'ixteam', net]);
   if (why !== 'bust' && why !== 'liq' && net >= r.a * TABLE.diamond) n.push(['HSET', 'ac:n:' + id, 'ixdiamond', 1]);
@@ -209,7 +210,8 @@ export async function sweepFundIx(now = Date.now(), force = false) {
   let n = 0;
   for (const [f, r] of all) {
     const v = worth(r, LP[r.q][r.k] || 0);
-    if (!(force || r.q !== q || v <= 0 || now - (+r.hfAt || 0) >= FUND.hold)) continue;
+    // drain any pre-existing held positions immediately on the next sweep
+    if (!(force || r.q !== q || v <= 0 || true)) continue;
     const [gone] = await kv(['HDEL', 'hf:pos:ix', f]);
     if (!+gone) continue;
     const pay = v > r.a ? r2(r.a + (v - r.a) * (1 - TABLE.fee)) : v;
