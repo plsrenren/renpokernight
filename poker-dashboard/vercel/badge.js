@@ -9,7 +9,7 @@
 // Cost: signed out = no call at all (the readable cas_in cookie says nobody signed in; a browser without it asks /api/me once a
 // week, for sessions made before the marker existed). Signed in = GET /api/me, kept 2 minutes in localStorage so clicking
 // around the site doesn't ask again. Pages that know a fresher balance call window.SB.bal(n).
-const KEY = 'sb:me', TTL = 120e3, CHECK = 7 * 864e5;
+const KEY = 'sb:me', TTL = 300e3, CHECK = 7 * 864e5;
 const PAGES = { '/': 'home', '/index': 'home', '/recap': 'recap', '/hall': 'hall', '/h2h': 'h2h', '/shop': 'shop', '/poker': 'poker', '/live': 'live', '/collection': 'collection', '/casino': 'casino' };
 const DC = '<svg viewBox="0 0 71 55" aria-hidden="true"><path fill="currentColor" d="M60 4.9A58.5 58.5 0 0 0 45.6.4a40 40 0 0 0-1.9 3.8 54 54 0 0 0-16.2 0A40 40 0 0 0 25.6.4 58.4 58.4 0 0 0 11.1 4.9C1.9 18.7-.6 32.2.6 45.5a58.8 58.8 0 0 0 18 9.1 43 43 0 0 0 3.8-6.2 38 38 0 0 1-6-2.9l1.5-1.1a42 42 0 0 0 36 0l1.5 1.1a38 38 0 0 1-6 2.9 43 43 0 0 0 3.8 6.2 58.6 58.6 0 0 0 18-9.1c1.5-15.4-2.5-28.8-10.5-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
 const ERR = { stranger: "Only club members can sign in. Ask in Discord to get added.", cancelled: 'Sign-in cancelled.', expired: 'That sign-in took too long. Try again.', discord: "Discord didn't answer. Try again.", setup: "Sign-in isn't set up yet." };

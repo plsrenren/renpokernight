@@ -84,6 +84,8 @@ async function appId() {
 const originOf = req => { const u = new URL(req.url); return `https://${req.headers.get('x-forwarded-host') || u.host}`; };
 
 let fundMoved = false;   // the House Fund's one-time move to lots (fundMigrate), checked once per warm instance
+let jpCache = { at: 0, v: null }, vsCache = { at: 0, wk: '', raw: null };   // 30s warm cache for lobby ?jp=1 / ?jp=1&vs=1 polls
+const JP_CACHE_MS = 30e3;
 const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk', 'money', 'fund'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
@@ -320,9 +322,25 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'live' && req.method === 'GET') return await liveWeb(req, me, out);
     if (req.method === 'GET') await Promise.all([jpBackfill(), rakeUncap()]); // one-time catch-ups (see _team.js, _rakeback.js) // one-time: this week's jackpot wins from before 'jackpot paid' (see _team.js)
     if (req.method === 'GET' && new URL(req.url).searchParams.get('jp')) { // the lobby banner's live refresh (once a minute); &vs=1 (every 5th) also redraws Vs the house
-      if (!new URL(req.url).searchParams.get('vs')) return out({ jackpot: await readJackpot() });
-      const wk = weekKey(), [jp, hs, net, vol, tm, jpw] = await kv(['HGETALL', 'jp'], ['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm'], ['HGET', 'jpw:' + wk, me ? me.id : '-']);
-      return out({ jackpot: jackpotView(jp), vs: teamView(hs, net, vol, tm, me ? me.id : null, Date.now(), jpw) });
+      const now = Date.now();
+      if (!new URL(req.url).searchParams.get('vs')) {
+        if (!jpCache.v || now - jpCache.at >= JP_CACHE_MS) jpCache = { at: now, v: await readJackpot() };
+        return out({ jackpot: jpCache.v }, 200, { 'Cache-Control': 'public, max-age=15, s-maxage=30' });
+      }
+      const wk = weekKey();
+      let raw = vsCache.raw && vsCache.wk === wk && now - vsCache.at < JP_CACHE_MS ? vsCache.raw : null;
+      let jpw = null;
+      if (raw) {
+        if (me) [jpw] = await kv(['HGET', 'jpw:' + wk, me.id]);
+      } else {
+        const res = await kv(['HGETALL', 'jp'], ['HGETALL', 'hs:wk:' + wk], ['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'tm'], ...(me ? [['HGET', 'jpw:' + wk, me.id]] : []));
+        raw = res.slice(0, 5);
+        vsCache = { at: now, wk, raw };
+        jpCache = { at: now, v: jackpotView(raw[0]) };
+        jpw = me ? res[5] : null;
+      }
+      const [jp, hs, net, vol, tm] = raw;
+      return out({ jackpot: jackpotView(jp), vs: teamView(hs, net, vol, tm, me ? me.id : null, now, jpw) });
     }
     if (req.method === 'GET' && new URL(req.url).searchParams.get('ro')) return await rouletteWeb(req, me, out); // the roulette table (polled while open)
     if (req.method === 'GET' && new URL(req.url).searchParams.get('rides')) return out(me ? { rides: await myRides(me.id) } : { rides: null }); // the lobby's Riding card (polled while you ride)
