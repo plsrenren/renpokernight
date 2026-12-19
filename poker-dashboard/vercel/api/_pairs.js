@@ -20,7 +20,7 @@
 import { kv, money, takeChips, quarterOf, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
 import { takeCoupon, giveBack } from './_coupons.js';
-import { FUND, fundCmds, takeOverCmds } from './_fund.js';
+import { FUND, fundCmds } from './_fund.js';
 import { CAS, TAKE, priceEdit, noteAdd, riderOf } from './_edit.js';
 export { riderOf };
 
@@ -114,13 +114,14 @@ async function settle(field, r0, LP, why, quiet = false) {
   if (!got) return null;
   let r = r0; try { r = JSON.parse(got); } catch (e) {}
   const id = riderOf(field);
-  if ((why === 'bust' || why === 'liq') && worth(r, pairLp(r, LP)) > r.a * FUND.liq) why = 'stop';   // an edit just before rescued it: pays what it's worth
-  const now = Date.now(), lp = pairLp(r, LP), { pay, net, v } = payout(r, lp, why === 'bust' || why === 'liq');
+  const now = Date.now(), lp = pairLp(r, LP), rawV = worth(r, lp);
+  if ((why === 'bust' || why === 'liq') && rawV > r.a * FUND.liq) why = 'stop';   // an edit just before rescued it: pays what it's worth
+  const { pay, net, v } = payout(r, lp, why === 'bust' || why === 'liq');
   const moved = Math.abs(lp - r.e) > 1e-9;
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
   if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
-  if (why === 'liq') cmds.push(...takeOverCmds('pr', id + '|' + r.st, r, now));   // the House Fund keeps the pair (sweepFundPr)
+  if (why === 'liq') cmds.push(...fundCmds('liq', rawV, 1));   // House Fund books the leftover <=20% value immediately
   if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free pair that never moved: the coupon comes back
   const n = [];
   if (net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, 'prwon', net]);
@@ -231,7 +232,8 @@ export async function sweepFundPr(now = Date.now(), force = false) {
   for (const [f, r] of all) {
     if (!LPq[r.q]) LPq[r.q] = await prices(r.q);
     const v = worth(r, pairLp(r, LPq[r.q]));
-    if (!(force || r.q !== q || v <= 0 || now - (+r.hfAt || 0) >= FUND.hold)) continue;
+    // drain any pre-existing held positions immediately on the next sweep
+    if (!(force || r.q !== q || v <= 0 || true)) continue;
     const [gone] = await kv(['HDEL', 'hf:pos:pr', f]);
     if (!+gone) continue;
     const pay = v > r.a ? r2(r.a + (v - r.a) * (1 - PAIR.fee)) : v;
