@@ -17,7 +17,7 @@ import { editOpts, editRow, editModal, editId, boxFields, applyBox } from './_ed
 import { nextFree } from './_coupons.js';
 import { teamView } from './_bluered.js';
 
-const LIST_MS = 30 * 86400e3, CACHE_MS = 30e3, SPARK = 60;
+const LIST_MS = 30 * 86400e3, CACHE_MS = 60e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
 const IX_TOP = 199;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
@@ -69,7 +69,8 @@ export async function boardWeb(req, me, out) {
   const fulls = u.searchParams.get('full') ? String(u.searchParams.get('p') || '').split(',').map(x => x.replace(/\D/g, '')).filter(x => listed.some(p => p.id === x)).slice(0, 2) : [];
   const full = fulls[0] || null;
   const need = listed.filter(p => !since || p.t > since || fulls.includes(p.id)).map(p => p.id);
-  const [bal, ...lists] = await kv(['HGET', 'bj:bal', me ? me.id : '-'], ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, fulls.includes(id) ? STOCK.keep : SPARK - 1]));
+  const cmds = [...(me ? [['HGET', 'bj:bal', me.id]] : []), ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, fulls.includes(id) ? STOCK.keep : SPARK - 1])];
+  const res = cmds.length ? await kv(...cmds) : [], bal = me ? res[0] : null, lists = me ? res.slice(1) : res;
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, j === 'eb' ? 2 : 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, fulls, pairs: { on: B.pairs, mines: me ? B.pairs.filter(x => x.id === me.id) : [], ...pairCfg() }, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,

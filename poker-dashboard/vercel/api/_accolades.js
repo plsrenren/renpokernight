@@ -172,7 +172,7 @@ const onlyMembers = async news => { const ok = await inServer(news.map(x => x.id
 const post = async text => { try { return await postCasino({ content: text, allowed_mentions: { parse: [] } }); } catch (e) { console.error('accolade post', e); return 'failed: ' + e.message; } };
 
 /** ms between after-answer title checks (see checkAccolades) */
-export const GATE_MS = 60e3;
+export const GATE_MS = 120e3;
 let gateShut = 0, initSeen = false;
 /** Checks players for new accolades, keeps them and posts the note. all = everyone with chips (the cron). ids = { sheet name: Discord id }
  *  (only used to match an older lottery draw that has no id stored). Returns a short report. */
