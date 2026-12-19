@@ -2,7 +2,7 @@
 // Games: blackjack, Free Bet blackjack, Double Down Madness, Ultimate Texas Hold'em and baccarat, with exactly the solo games' rules:
 // the hands are settled by the same code as /blackjack, /freebet, /madness, /uth and /baccarat (_blackjack.js, _uth.js, _baccarat.js),
 // so pays and edges can't drift apart. Madness + baccarat added Dec 2 2026 (Renato's ask).
-// Bets per seat: s.bet (main / ante), s.side (Push 22 | Trips | War), s.side2 (Match, Madness only), s.pick (baccarat: player|banker|tie).
+// Bets per seat: s.bet (main / ante), s.side (Buster | Push 22 | Trips | War), s.side2 (Trilux | Pot of Gold | Match), s.pick (baccarat: player|banker|tie).
 // Baccarat has no decisions: the deal plays the coup and pays at once (bet -> done).
 // Pure rules, no storage: api/_live.js loads the table, calls these, saves it and moves the chips.
 //
@@ -18,7 +18,7 @@
 // The engine says what to pay in T._pay ([{ id, name, amt, feed }]); feed = { game, net, wager, stats } for the house books
 // (feedCmds: casino feed, house, rakeback, jackpot, accolades), null for a plain refund.
 // Timers: deadlines in the table (s.dl, T.deadline, T.nextAt); browsers send "tick" when one has passed (same as the poker room).
-import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, MAX_SIDE, madSides, betRows as bjRows, styleStats } from './_blackjack.js';
+import { freshDeck, total, settle as bjSettle, moves, MAX_PUSH22, MAX_SIDE, madSides, trilux, betRows as bjRows, styleStats } from './_blackjack.js';
 import { coup, payout as bacPayout } from './_baccarat.js';
 import { featuredGame } from './_featured.js';
 import { hustleEvBj, hustleEvUth, hustleEvBac } from './_hustle.js';
@@ -43,10 +43,10 @@ const pay = (T, s, amt, feed = null) => { (T._pay ||= []).push({ id: s.id, name:
 export const seatOf = (T, id) => T.seats.findIndex(s => s && s.id === id);
 const seated = T => T.seats.filter(Boolean);
 const inRound = T => T.seats.filter(s => s && s.g);
-export const sideMax = T => T.game === 'fb' ? MAX_PUSH22 : T.game === 'uth' ? MAX_TRIPS : T.game === 'mad' ? MAX_SIDE : 0;
-export const side2Max = T => T.game === 'mad' ? MAX_SIDE : 0; // Match
+export const sideMax = T => T.game === 'fb' ? MAX_PUSH22 : T.game === 'uth' ? MAX_TRIPS : (T.game === 'mad' || T.game === 'bj') ? MAX_SIDE : 0;
+export const side2Max = T => (T.game === 'mad' || T.game === 'bj' || T.game === 'fb') ? MAX_SIDE : 0; // Trilux | Pot of Gold | Match
 export const betMax = T => T.game === 'uth' ? Math.min(T.cfg.max, MAX_ANTE) : T.cfg.max;
-/** chips a bet takes: blackjack = bet (+ Push 22 / War + Match); UTH = ante + blind + 1x ante held for the river bet (+ Trips), like /uth.
+/** chips a bet takes: blackjack = bet (+ Buster/Trilux | Push 22/Pot of Gold | War/Match); UTH = ante + blind + 1x ante held for the river bet (+ Trips), like /uth.
  *  x = { side, side2 } (a seat works too) */
 export const needFor = (T, bet, x = {}) => T.game === 'uth' ? bet * 3 + (x.side || 0) : bet + (x.side || 0) + (x.side2 || 0);
 
@@ -163,9 +163,15 @@ function deal(T, now) {
     T.dealer = [draw(T), draw(T)]; T.board5 = [draw(T), draw(T), draw(T), draw(T), draw(T)]; T.street = 'pre';
   } else {
     const mode = T.game === 'fb' ? 'free' : undefined;
-    for (const s of live) s.g = { mode, bet: s.bet, side: s.side, hands: [{ cards: [draw(T)], bet: s.bet, free: 0 }], active: 0, over: false };
+    for (const s of live) s.g = T.game === 'fb'
+      ? { mode, bet: s.bet, side: s.side, ...(s.side2 ? { pog: s.side2, fb: 0 } : {}), hands: [{ cards: [draw(T)], bet: s.bet, free: 0 }], active: 0, over: false }
+      : { mode, bet: s.bet, side: 0, ...(s.side ? { bst: s.side } : {}), ...(s.side2 ? { tlx: s.side2 } : {}), hands: [{ cards: [draw(T)], bet: s.bet, free: 0 }], active: 0, over: false };
     T.dealer.push(draw(T)); for (const s of live) s.g.hands[0].cards.push(draw(T)); T.dealer.push(draw(T));
-    for (const s of live) { const h = s.g.hands[0]; s.g.nat = natural(h) ? 1 : 0; if (s.g.nat) { h.done = true; s.last = 'Blackjack'; } }
+    for (const s of live) {
+      const h = s.g.hands[0];
+      if (s.g.tlx) { s.g.sides = { tlx: trilux([...h.cards, T.dealer[0]], s.g.tlx) }; s.g.sidePay = s.g.sides.tlx.pay; }
+      s.g.nat = natural(h) ? 1 : 0; if (s.g.nat) { h.done = true; s.last = 'Blackjack'; }
+    }
     if (total(T.dealer).t === 21) return finish(T, now); // the dealer has blackjack: everyone settles on the deal, like /blackjack
   }
   startClocks(T, now, 0);
@@ -220,11 +226,12 @@ export function move(T, i, act, now, paid = 0) {
       h.cards.push(draw(T)); s.last = total(h.cards).t > 21 ? 'Bust' : 'Hit'; if (total(h.cards).t >= 21) h.done = true; }
     else if (act === 'stand') { h.done = true; s.last = 'Stand'; }
     else if (act === 'double') {
-      if (paid) h.bet += g.bet; else { h.free = (h.free || 0) + g.bet; h.freeDbl = true; }
+      if (paid) h.bet += g.bet; else { h.free = (h.free || 0) + g.bet; h.freeDbl = true; if (g.pog) g.fb = (g.fb || 0) + 1; }
       h.doubled = true; h.cards.push(draw(T)); h.done = true; s.last = paid ? 'Double' : 'Free double';
     } else if (act === 'split') {
       const [c1, c2] = h.cards, aces = c1[0] === 'A';
       const nh = { cards: [c2, draw(T)], bet: paid ? g.bet : 0, free: paid ? 0 : g.bet, split: true, aces };
+      if (!paid && g.pog) g.fb = (g.fb || 0) + 1;
       h.cards = [c1, draw(T)]; h.split = true; h.aces = aces;
       g.hands.splice(g.active + 1, 0, nh);
       for (const x of [h, nh]) { if (aces || total(x.cards).t >= 21) x.done = true; }
@@ -273,8 +280,8 @@ function finish(T, now) {
   } else {
     const soft17 = T.game === 'fb' || T.game === 'mad', hits = () => { const t = total(T.dealer); return t.t < 17 || (soft17 && t.t === 17 && t.soft); };
     const dealerNat = T.dealer.length === 2 && total(T.dealer).t === 21;
-    // same rule as settle(): the dealer plays out when any hand is still standing or a Push 22 bet is waiting
-    const needed = inRound(T).some(s => s.g.side || s.g.hands.some(h => total(h.cards).t <= 21 && !natural(h)));
+    // same rule as settle(): the dealer plays out when any hand is still standing or a Push 22 / Buster bet is waiting
+    const needed = inRound(T).some(s => s.g.side || s.g.bst || s.g.hands.some(h => total(h.cards).t <= 21 && !natural(h)));
     if (needed && !dealerNat) while (hits()) { T.dealer.push(draw(T)); drawn++; }
     for (const s of inRound(T)) {
       const g = s.g; g.dealer = T.dealer; g.deck = []; bjSettle(g); // the dealer is already played out, so settle() draws nothing
@@ -282,7 +289,7 @@ function finish(T, now) {
       s.res = { net: r2(g.net), hands: g.hands.map(h => h.res), d22: !!g.d22, sideWin: g.sideWin || 0, money: bjRows(g) };
       // Madness: War + Match pay on top (g.sidePay, already in g.net); Absolute Madlad = won a hand doubled 3+ times
       const madlad = g.mode === 'mad' && g.hands[0].doubles >= 3 && ['win', 'bj'].includes(g.hands[0].res) ? { madlad: 1 } : {};
-      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad, ride: { m: bjRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, hu: hustleEvBj(g, bjRows(g).main) } });
+      pay(T, s, g.payout + (g.sidePay || 0), { game: FEED[T.game], net: g.net, wager: g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0) + (g.tlx || 0) + (g.war || 0) + (g.match || 0), stats: { naturals: g.nat, sweep, ...styleStats(g), ...madlad, ride: { m: bjRows(g).main, b: g.bet, t: g.thr ? 1 : 0 }, hu: hustleEvBj(g, bjRows(g).main) } });
     }
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide
