@@ -166,7 +166,7 @@ function draw() {
   $('parts').innerHTML = [
     ['Closed rides', w.rides, `${w.n} closed this week`],
     ['Open rides now', w.open, `${w.on} open, worth now`],
-    [w.l ? 'Liquidations' : 'Rakeback slice', w.l ? w.liq : w.rake, w.l ? `${w.l} taken over${f.held ? ` · ${f.held} held now` : ''}` : 'grows as people play'],
+    [w.l ? 'Liquidations' : 'Rakeback slice', w.l ? w.liq : w.rake, w.l ? `${w.l} liquidated this week` : 'grows as people play'],
   ].map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
   const e = f.est;
   $('wk').innerHTML = (w.l ? `<div class="row"><span>Rakeback slice</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
@@ -235,7 +235,7 @@ function draw() {
   $('rules').innerHTML = [
     `Buy in any time at the live price, as much as you like. Each buy-in is locked for 7 days.`,
     `Cash out any time once it's unlocked, paid right away at the price now. Early exit from locked chips costs 10% with 7 days left, sliding down to 2% near the end. The penalty goes to the members who stay in.`,
-    `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), takes over table rides and pairs that fall to ${Math.round(c.liq * 100)}% of their stake, and gets 25% of everyone's rakeback.`,
+    `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), collects the leftover value when table rides or pairs liquidate at ${Math.round(c.liq * 100)}% of their stake, and gets 25% of everyone's rakeback.`,
     `The house is always in with ${short(c.seed)}. There's no floor: when the Board's riders win, the fund loses and so do you. In a winning stretch the house keeps 20% of the members' win.`,
     `Pay my profit out every Monday: on = your profit goes to your chips at the Monday close. Off = it stays in and keeps growing.`,
     `Being the house costs some luck: the more you hold in the fund during the week, the less lucky your dailies run.`,
