@@ -851,6 +851,8 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 }
 .sb .tag.win.late-show { animation: sbPulse .55s ease-out both; }
 .hand.bust-dim.still { animation: none; }
+/* baccarat third card: a slow turn */
+.felt .card.flip.sq, .card.flip.sq::after { animation-duration: .72s; }
 .hand.win-glow.still .card::after { display: none; }
 
 @keyframes totPop {
@@ -1063,7 +1065,11 @@ function choreograph(before) {
   // the dealer's turn builds: the hole card turns over, then each card after it waits a little longer than the one before
   // (600ms, 800ms, 1s, ... up to 1.5s), so a long dealer run has a sweat to it instead of dumping out at once
   let t = 0, dn = 0;
-  fresh.forEach((x, k) => {
+  const fly = (x, at) => { const e = x.c.getBoundingClientRect();
+    x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
+      { duration: 300, delay: at, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' }); };
+  if (f.classList.contains('bac') && initial && fresh.length && !REDUCED) t = bacSweat(f, fresh, fly);
+  else fresh.forEach((x, k) => {
     if (k) {
       const p = fresh[k - 1];
       if (dealerTurn(x) && dealerTurn(p)) t += Math.min(600 + 200 * dn++, 1500);
@@ -1072,9 +1078,7 @@ function choreograph(before) {
     if (REDUCED) return;
     setTimeout(x.flip ? SND.flip : SND.card, t);
     if (x.flip) { x.c.style.animationDelay = t + 'ms'; x.c.classList.add('flip'); return; }
-    const e = x.c.getBoundingClientRect();
-    x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
-      { duration: 300, delay: t, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
+    fly(x, t);
   });
   const end = fresh.length && !REDUCED ? t + (dn ? 520 : 380) : 0;
   // totals, tags, result and bet lines wait for the cards
@@ -1085,6 +1089,26 @@ function choreograph(before) {
   if (end) { late.forEach(el => { if (!el.classList.contains('still')) el.classList.add('late-hide'); }); if (row) row.classList.add('hold'); setTimeout(() => { show(); if (row) row.classList.remove('hold'); }, end); } else show();
   lastEnd = end;
   rollBal(end);
+}
+// Baccarat sweat: all four cards come out face down (Player, Banker, Player, Banker), then the Player hand turns over one card
+// at a time and its total shows, then the Banker's. A third card comes out face down, waits, and turns over slowly.
+// Returns when the last card has finished turning; the winner and result wait for that.
+function bacSweat(f, fresh, fly) {
+  const val = c => { const r = c.textContent.trim().slice(0, -1); return r === 'A' ? 1 : +r >= 2 && +r <= 9 ? +r : 0; };
+  const tots = f.querySelectorAll('.bacrow .lbl .tot'), sum = { 0: 0, 1: 0 };
+  const turn = (x, at, slow) => { x.c.style.animationDelay = at + 'ms'; x.c.classList.add('flip'); if (slow) x.c.classList.add('sq'); setTimeout(SND.flip, at);
+    // that side's running total shows once its card is face up
+    sum[x.i] = (sum[x.i] + val(x.c)) % 10; const tot = tots[x.i], txt = String(sum[x.i]);
+    if (tot && x.j >= 1) setTimeout(() => { tot.textContent = txt; tot.classList.remove('late-hide', 'late-show'); void tot.offsetWidth; tot.classList.add('late-show'); }, at + (slow ? 700 : 380)); };
+  const first = fresh.filter(x => x.j < 2), third = fresh.filter(x => x.j >= 2);
+  let t = 0;
+  first.forEach((x, k) => { t = k * 230; fly(x, t); setTimeout(SND.card, t); });
+  t += 700;
+  [0, 1].forEach(side => first.filter(x => x.i === side).forEach((x, k) => { if (k || side) t += k ? 520 : 760; turn(x, t); }));
+  third.forEach(x => { t += 900; fly(x, t); setTimeout(SND.card, t); t += 650; turn(x, t, true); });
+  // the shown totals end on the real ones (the server's numbers)
+  setTimeout(() => tots.forEach(el => el.classList.add('still')), t + 700);
+  return t + 320;
 }
 // a new result stamp: win / lose / push sound
 function resultSound() {
