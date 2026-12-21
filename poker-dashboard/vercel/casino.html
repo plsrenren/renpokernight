@@ -2274,7 +2274,7 @@ function cxAfterRender() {
 function cxThrow(faces, done) {
   const felt = document.querySelector('.cr-felt'), spots = [...document.querySelectorAll('.cr-tray .cr-die')];
   if (!felt || spots.length < 2) return done();
-  const F = felt.getBoundingClientRect(), D = 1500, flyers = [];
+  const F = felt.getBoundingClientRect(), D = 800, flyers = [];
   spots.forEach((spot, i) => {
     const R = spot.getBoundingClientRect(), el = document.createElement('span');
     el.className = 'cr-die cr-fly'; el.style.left = R.left + 'px'; el.style.top = R.top + 'px';
@@ -2283,20 +2283,20 @@ function cxThrow(faces, done) {
     const x0 = F.left - R.left - 70, y0 = F.top + F.height * (0.62 + i * 0.1) - R.top;           // off the left edge, low on the felt
     const wx = F.right - R.left - 70 - i * 18, wy = F.top + F.height * (0.25 + i * 0.12) - R.top;  // the far wall, high up
     const bx = (wx * 0.45), by = wy * 0.4 + 30;                                                    // first bounce back toward the tray
-    const spin = (i ? -1 : 1) * 1080;
+    const spin = (i ? -1 : 1) * 720;
     el.animate([
       { transform: `translate(${x0}px, ${y0}px) rotate(0deg) scale(1.15)`, offset: 0, easing: 'cubic-bezier(.3,.7,.6,1)' },
-      { transform: `translate(${(x0 + wx) / 2}px, ${Math.min(y0, wy) - 40}px) rotate(${spin * 0.3}deg) scale(1.25)`, offset: 0.28, easing: 'cubic-bezier(.4,0,.8,.6)' },
+      { transform: `translate(${(x0 + wx) / 2}px, ${Math.min(y0, wy) - 16}px) rotate(${spin * 0.3}deg) scale(1.12)`, offset: 0.28, easing: 'cubic-bezier(.4,0,.8,.6)' },
       { transform: `translate(${wx}px, ${wy}px) rotate(${spin * 0.55}deg) scale(1.1)`, offset: 0.52, easing: 'cubic-bezier(.2,.7,.5,1)' },
       { transform: `translate(${bx}px, ${by}px) rotate(${spin * 0.8}deg) scale(1.05)`, offset: 0.76, easing: 'ease-out' },
       { transform: `translate(${bx * 0.25}px, ${by * 0.15}px) rotate(${spin * 0.95}deg) scale(1)`, offset: 0.9, easing: 'ease-out' },
       { transform: 'translate(0, 0) rotate(' + spin + 'deg) scale(1)', offset: 1 },
-    ], { duration: D + i * 120, easing: 'linear', fill: 'forwards' });
+    ], { duration: D + i * 60, easing: 'linear', fill: 'forwards' });
   });
   [0.52, 0.76, 0.9].forEach(f => setTimeout(() => SND.check(), D * f));        // knocks: the wall, then two bounces
-  let k = 0; const iv = setInterval(() => { if (++k > D / 90 - 2) return; flyers.forEach(el => { el.innerHTML = crDie(1 + Math.floor(Math.random() * 6)).replace(/^<span[^>]*>|<\/span>$/g, ''); }); }, 90);
+  let k = 0; const iv = setInterval(() => { if (++k > D / 60 - 2) return; flyers.forEach(el => { el.innerHTML = crDie(1 + Math.floor(Math.random() * 6)).replace(/^<span[^>]*>|<\/span>$/g, ''); }); }, 60);
   setTimeout(() => flyers.forEach((el, i) => { el.innerHTML = crDie(faces[i]).replace(/^<span[^>]*>|<\/span>$/g, ''); }), D * 0.85);
-  setTimeout(() => { clearInterval(iv); flyers.forEach(el => el.remove()); done(); }, D + 160);
+  setTimeout(() => { clearInterval(iv); flyers.forEach(el => el.remove()); done(); }, D + 90);
 }
 // spin the drawn wheel once per spin (roulette)
 function rlAfterRender() {
