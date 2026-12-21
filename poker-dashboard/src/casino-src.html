@@ -661,9 +661,31 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .cr-zone .bt.o { background: rgba(255,255,255,.85); }
 .cr-zone.flash { animation: bump .25s ease-out; }
 .cr-row { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 8px; }
+.cr-row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.cr-props { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+.cr-zone.sm { min-height: 46px; padding: 6px 8px; flex-wrap: wrap; gap: 4px; }
+.cr-zone.sm .nm { font-size: 17px; }
+.cr-zone.sm .tags { margin-left: 0; }
+.cr-fire { border-color: #ff8a4c; }
+.cr-fire .nm { color: #ffb07a; }
+.cr-fire:disabled { border-color: rgba(255,138,76,.3); }
+.cr-fire:disabled .nm { color: rgba(255,176,122,.5); }
+.cr-made { display: flex; gap: 4px; margin-left: auto; }
+.cr-made i { font: 600 11px/22px var(--mono); font-style: normal; width: 24px; text-align: center; border-radius: 50%; background: rgba(0,0,0,.3); color: rgba(255,255,255,.45); }
+.cr-made i.lit { background: #ff8a4c; color: #1e1f22; box-shadow: 0 0 8px #ff8a4c; }
+.cr-made + .tags { margin-left: 8px; }
+button.cr-pt { background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 62px; }
+button.cr-pt:not(:disabled):hover { background: rgba(233,227,201,.1); }
+button.cr-pt.on:not(:disabled):hover { background: rgba(241,199,91,.22); }
+.cr-pt small { font: 500 10px var(--mono); opacity: .75; }
+.cr-pt .tags { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
+.cr-pt .bt { font: 600 10px/1 var(--mono); background: var(--gold); color: #15132a; padding: 3px 5px; border-radius: 8px; }
+.cr-pt .bt.o { background: rgba(255,255,255,.85); }
+.cr-tiny { font-size: 11.5px; color: rgba(233,227,201,.6); margin-top: -4px; }
 .cr-row3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
 @media (max-width: 640px) { .cr-row { grid-template-columns: minmax(0,1fr); gap: 8px; } .cr-pt { font-size: 22px; padding: 8px 0 5px; } .cr-zone { min-height: 46px; } .cr-zone .nm { font-size: 20px; }
-  .cr-puck { width: 24px; height: 24px; font-size: 10px; top: -10px; right: -6px; } .cr-tray .cr-act { width: 100%; } .cr-tray .cr-act .cbtn { flex: 1; } }
+  .cr-puck { width: 24px; height: 24px; font-size: 10px; top: -10px; right: -6px; } .cr-tray .cr-act { width: 100%; } .cr-tray .cr-act .cbtn { flex: 1; }
+  .cr-props { grid-template-columns: repeat(2, minmax(0,1fr)); } .cr-zone.sm .nm { font-size: 15px; } .cr-fire { flex-wrap: wrap; } .cr-made { margin-left: 0; } .cr-made i { width: 20px; } }
 .felt.cr-felt { min-height: 0 !important; height: auto !important; padding-bottom: 14px !important; }
 .cr-tray { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: rgba(0,0,0,.22); padding: 10px 12px; }
 .cr-die { width: 52px; height: 52px; background: #f6f3ea; border-radius: 10px; display: inline-grid; grid-template-columns: repeat(3,1fr); grid-template-rows: repeat(3,1fr); padding: 7px; box-shadow: inset 0 -4px 0 #c9c3b2, 0 3px 8px rgba(0,0,0,.4); flex: none; }
@@ -2131,7 +2153,11 @@ function roulette() {
 // and every few seconds only while Ably is down.
 const CPIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const crDie = (n, rl) => `<span class="cr-die${rl ? ' rl' : ''}">${(CPIPS[n] || []).map(k => `<i style="grid-area:${Math.ceil(k / 3)} / ${(k - 1) % 3 + 1}"></i>`).join('')}</span>`;
-const CRN = { pass: 'Pass Line', dp: "Don't Pass", odds: 'Odds', field: 'Field', any7: 'Any 7' };
+const CRN = { pass: 'Pass Line', dp: "Don't Pass", odds: 'Odds', come: 'Come', dcome: "Don't Come", field: 'Field', any7: 'Any 7',
+  p4: 'Place 4', p5: 'Place 5', p6: 'Place 6', p8: 'Place 8', p9: 'Place 9', p10: 'Place 10', h4: 'Hard 4', h6: 'Hard 6', h8: 'Hard 8', h10: 'Hard 10',
+  craps: 'Any Craps', yo: 'Yo 11', snake: 'Snake Eyes', box: 'Boxcars', fire: 'Fire Bet' };
+const CR_PLACE = { 4: '9:5', 5: '7:5', 6: '7:6', 8: '7:6', 9: '7:5', 10: '9:5' };
+const crLabel = b => `${b.type === 'odds' ? 'Odds' : CRN[b.type] || b.type}${b.on ? ' on ' + b.on : ''} ${money(b.amt)}`;
 const CX = { t: null, skew: 0, chip: [1, 5, 25, 100, 500].includes(pref('crchip', 5)) ? pref('crchip', 5) : 5, err: '', note: '', busy: false, loaded: false, ably: false,
   gap: 2500, idle: 45000, max: 1000, oddsX: 2, shown: -1, rolling: false, dice: [3, 4], timer: null, tick: null };
 const cxNow = () => Date.now() + CX.skew;
@@ -2194,6 +2220,9 @@ async function cxPost(body) {
 function cxWhy(t, uid, type) {
   const line = t.bets.find(b => b.uid === uid && (b.type === 'pass' || b.type === 'dp'));
   if (type === 'pass' || type === 'dp') { if (t.point) return 'Line bets go down on the come-out roll only.'; if (line && line.type !== type) return "You can't be on Pass and Don't Pass at once."; }
+  if ((type === 'come' || type === 'dcome') && !t.point) return `${CRN[type]} opens once there's a point.`;
+  if (type === 'fire') { if (t.point || (t.srolls || 0) > 0) return "The Fire Bet goes down before a new shooter's first roll.";
+    if (t.bets.filter(b => b.uid === uid && b.type === 'fire').reduce((a, b) => a + b.amt, 0) >= (t.fireMax || 10)) return 'Your Fire Bet is full.'; }
   if (type === 'odds') { if (!t.point) return 'Odds open once there\'s a point.'; if (!line) return 'Odds need a Pass or Don\'t Pass bet first.';
     if (t.bets.filter(b => b.uid === uid && b.type === 'odds').reduce((a, b) => a + b.amt, 0) >= line.amt * CX.oddsX) return 'Your odds are full.'; }
   return '';
@@ -2211,18 +2240,24 @@ function craps() {
   const t = CX.t, me = S.me.id;
   if (!CX.loaded || !t) return balBar('Craps') + `<div class="felt cr-felt" data-hid="cr"><div class="cr-top">Finding the table…</div></div>`;
   const sum = (f) => t.bets.filter(f).reduce((a, b) => a + b.amt, 0);
-  const tags = type => { const m = sum(b => b.uid === me && b.type === type), o = sum(b => b.uid !== me && b.type === type);
-    return `<span class="tags">${m ? `<span class="bt">${money(m).replace('.00', '')}</span>` : ''}${o ? `<span class="bt o">${money(o).replace('.00', '')}</span>` : ''}</span>`; };
-  const zone = (type, name, pay) => { const why = cxWhy(t, me, type);
-    return `<button class="cr-zone" data-cr="${type}"${why || CX.busy || CX.rolling ? ` disabled title="${esc(why)}"` : ''}><span><span class="nm">${name}</span><span class="pay">${pay}</span></span>${tags(type)}</button>`; };
+  const chipTag = (f, pre = '') => { const m = sum(b => b.uid === me && f(b)), o = sum(b => b.uid !== me && f(b));
+    return `${m ? `<span class="bt">${pre}${money(m).replace('.00', '')}</span>` : ''}${o ? `<span class="bt o">${pre}${money(o).replace('.00', '')}</span>` : ''}`; };
+  const tags = type => `<span class="tags">${chipTag(b => b.type === type && !b.on)}</span>`;
+  const off = !t.point;
+  const zone = (type, name, pay, cls = '') => { const why = cxWhy(t, me, type);
+    return `<button class="cr-zone${cls}" data-cr="${type}"${why || CX.busy || CX.rolling ? ` disabled title="${esc(why)}"` : ''}><span><span class="nm">${name}</span><span class="pay">${pay}</span></span>${tags(type)}</button>`; };
   const line = t.bets.find(b => b.uid === me && (b.type === 'pass' || b.type === 'dp'));
-  const pts = [4, 5, 6, 8, 9, 10].map(n => `<div class="cr-pt${t.point === n ? ' on' : ''}">${n}${t.point === n ? '<span class="cr-puck">ON</span>' : ''}</div>`).join('');
+  // the number boxes are the Place bets; come bets that moved to a number sit there too (C / DC tags)
+  const pts = [4, 5, 6, 8, 9, 10].map(n => `<button class="cr-pt${t.point === n ? ' on' : ''}" data-cr="p${n}"${CX.busy || CX.rolling ? ' disabled' : ''} title="Place ${n} · pays ${CR_PLACE[n]}${off ? ' · off on the come-out' : ''}">${n}<small>${CR_PLACE[n]}</small>${t.point === n ? '<span class="cr-puck">ON</span>' : ''}<span class="tags">${chipTag(b => b.type === 'p' + n)}${chipTag(b => b.type === 'come' && b.on === n, 'C ')}${chipTag(b => b.type === 'dcome' && b.on === n, 'DC ')}</span></button>`).join('');
+  const made = t.made || [];
+  const fire = `<button class="cr-zone cr-fire" data-cr="fire"${cxWhy(t, me, 'fire') || CX.busy || CX.rolling ? ` disabled title="${esc(cxWhy(t, me, 'fire'))}"` : ''}><span><span class="nm">🔥 Fire Bet</span><span class="pay">New shooter only · max ${money(t.fireMax || 10)} · 4 points 24:1 · 5 points 249:1 · all 6 999:1</span></span>
+    <span class="cr-made">${[4, 5, 6, 8, 9, 10].map(n => `<i class="${made.includes(n) ? 'lit' : ''}">${n}</i>`).join('')}</span>${tags('fire')}</button>`;
   const L = t.last, d = CX.rolling ? CX.dice : L && L.d ? L.d : CX.dice;
   const sh = t.shooter ? (t.shooter.id === me ? '<b>You</b> are shooting' : `Shooter: <b>${esc(t.shooter.name)}</b>`) : 'Dice are open: the next one to roll shoots';
   const kind = L && L.kind;
   const res = CX.rolling ? `<b>Rolling…</b>` : L && L.d ? `<b class="k-${kind}">${esc(L.title.split(' · ').slice(1).join(' · ') || String(L.n))}</b>${esc(L.by)} rolled ${L.d[0]} + ${L.d[1]}${L.by !== L.shooter ? ` for ${esc(L.shooter)}` : ''}.${kind === 'sevenout' ? (L.next ? ` The dice go to ${esc(L.next)}.` : ' The dice are open.') : ''}`
     : L && L.kind === 'idle' ? `<b>Fresh table</b>${esc(L.title)}` : `<b>Come-out roll</b>Bet Pass or Don't Pass, then roll.`;
-  const rb = cxRoll(t, me), canDown = t.bets.some(b => b.uid === me && !(t.point && (b.type === 'pass' || b.type === 'dp')));
+  const rb = cxRoll(t, me), canDown = t.bets.some(b => b.uid === me && !((t.point && (b.type === 'pass' || b.type === 'dp')) || b.on || (b.type === 'fire' && (t.point || (t.srolls || 0) > 0))));
   const hist = (t.hist || []).map(h => `<span class="k-${h.k}">${h.n}</span>`).join('');
   const myAmt = sum(b => b.uid === me), myNet = !CX.rolling && L && L.nets ? L.nets[me] : undefined;
   const chips = [1, 5, 25, 100, 500].map(v => `<button class="chip c${v}" data-crchip="${v}" aria-pressed="${CX.chip === v}" aria-label="Chip ${money(v)}"><span>$${v}</span></button>`).join('');
@@ -2230,9 +2265,14 @@ function craps() {
     <div class="felt cr-felt" data-hid="cr">
       <div class="cr-top">${t.point ? '' : '<span class="cr-off">OFF</span>'}<span>${sh}</span><div class="cr-hist">${hist}</div></div>
       <div class="cr-pts">${pts}</div>
+      <div class="cr-row2">${zone('come', 'Come', 'Pays 1:1 · moves to its number')}${zone('dcome', "Don't Come", 'Pays 1:1 · 12 pushes')}</div>
       ${zone('pass', 'Pass Line', 'Pays 1:1 · come-out only')}
       <div class="cr-row">${zone('dp', "Don't Pass", 'Pays 1:1 · 12 pushes')}${zone('odds', line ? `Odds (${line.type === 'dp' ? 'lay' : 'take'})` : 'Odds', `True odds · up to ${CX.oddsX}x your line bet`)}</div>
       <div class="cr-row">${zone('field', 'Field', '2 3 4 9 10 11 12 · 2 and 12 pay 2:1')}${zone('any7', 'Any 7', 'One roll · pays 4:1')}</div>
+      <div class="cr-props">${zone('h4', 'Hard 4', '2+2 · 7:1', ' sm')}${zone('h6', 'Hard 6', '3+3 · 9:1', ' sm')}${zone('h8', 'Hard 8', '4+4 · 9:1', ' sm')}${zone('h10', 'Hard 10', '5+5 · 7:1', ' sm')}
+        ${zone('craps', 'Any Craps', '2 3 12 · 7:1', ' sm')}${zone('yo', 'Yo 11', 'One roll · 15:1', ' sm')}${zone('snake', 'Snake Eyes', '1+1 · 30:1', ' sm')}${zone('box', 'Boxcars', '6+6 · 30:1', ' sm')}</div>
+      ${fire}
+      <div class="cr-tiny">Place bets (the numbers) and Hardways are off on the come-out roll.</div>
       <div class="cr-tray">${crDie(d[0], CX.rolling)}${crDie(d[1], CX.rolling)}<span class="cr-tot">${CX.rolling ? '' : L && L.d ? L.n : ''}</span>
         <div class="cr-res">${res}${myNet !== undefined && L && L.roll === t.roll ? ` <span class="${myNet > 0 ? 'pos' : myNet < 0 ? 'neg' : ''}">You ${myNet > 0 ? 'won ' + money(myNet) : myNet < 0 ? 'lost ' + money(-myNet) : 'pushed'}.</span>` : ''}</div>
         <div class="cr-act"><button class="cbtn ghost" data-crdown${canDown && !CX.busy && !CX.rolling ? '' : ' disabled'}>Take down</button><button class="cbtn gold" data-crroll${rb.ok && !CX.busy && !CX.rolling ? '' : ' disabled'}>🎲 ${esc(rb.label)}</button></div></div>
@@ -2244,7 +2284,7 @@ function craps() {
 }
 function cxPlayers(t) {
   const by = new Map(), names = t.names || {}, L = t.last, nets = !CX.rolling && L && L.nets ? L.nets : {};
-  t.bets.forEach(b => { if (!by.has(b.uid)) by.set(b.uid, { name: b.name, site: false, amt: 0, labels: [] }); const p = by.get(b.uid); p.amt += b.amt; if (b.site) p.site = true; p.labels.push(`${b.type === 'odds' ? 'Odds' : CRN[b.type]} ${money(b.amt)}`); });
+  t.bets.forEach(b => { if (!by.has(b.uid)) by.set(b.uid, { name: b.name, site: false, amt: 0, labels: [] }); const p = by.get(b.uid); p.amt += b.amt; if (b.site) p.site = true; p.labels.push(crLabel(b)); });
   for (const uid of Object.keys(nets)) if (!by.has(uid)) by.set(uid, { name: names[uid] || 'Someone', site: false, amt: 0, labels: [] });
   if (!by.size) return '';
   const rows = [...by.entries()].map(([uid, p]) => { const net = nets[uid];
