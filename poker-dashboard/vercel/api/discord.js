@@ -58,6 +58,7 @@ import { LIVE_COMMAND, liveCommand } from './_live.js';
 import { rideButton } from './_ride.js';
 import { tableButton } from './_tables.js';
 import { BOARD_COMMAND, boardCommand, pairButton } from './_board.js';   // also sets kvHooks.onRide (Back them rides)
+import { BVR_COMMAND, bvrCommand, bvrButton } from './_bluered.js';   // /bluered
 import { SHEET_URL, MEMBERS_URL, gameRecords, findPlayer, latestQuarter, memberIds, toNights, hallOfFame, usd, wrapDefault, quartersWithGames } from '../recap-core.js';
 
 const SITE = 'https://www.thepoker.study';
@@ -73,6 +74,7 @@ const COMMANDS = [
       { type: 3, name: 'period', description: 'This year (default), this quarter, this week, or last week', required: false,
         choices: [{ name: 'This year', value: 'y' }, { name: 'This quarter', value: 'q' }, { name: 'This week', value: 'wk' }, { name: 'Last week', value: 'lw' }] }] },
   BOARD_COMMAND,
+  BVR_COMMAND,
   { name: 'standings', description: "The Study's leaderboard", type: 1, options: [{ ...SEASON, description: 'This quarter (default) or the whole year' }] },
   { name: 'recap', description: 'Show the recap card for the latest night', type: 1,
     options: [{ type: 3, name: 'night', description: 'Pick an older night', autocomplete: true, required: false }] },
@@ -243,6 +245,9 @@ async function answer(i) {
   if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('pr:')) { // Pair trades on the Board: picker, close, flip (see _board.js)
     try { return json(await pairButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, (sheet.peek() || {}).recs, i.data.components)); } catch (e) { console.error('pair button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('bv:')) { // /bluered: back your team, close, refresh (see _bluered.js)
+    try { return json(await bvrButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('bvr button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
   if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('rd:')) { // Back them: the amount picker, start, stop (see _ride.js)
     try { return json(await rideButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, i.data.components)); } catch (e) { console.error('ride button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
@@ -267,7 +272,7 @@ async function answer(i) {
   }
   // chip commands answer from the sheet copy already in memory (names only) instead of waiting on Google: a slow sheet read
   // could push the reply past Discord's 3 seconds after the bet was already taken. The copy refreshes in the background.
-  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'threecard', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy', 'board'];
+  const CHIP = ['daily', 'luck', 'blackjack', 'freebet', 'madness', 'chips', 'pack', 'loadout', 'tip', 'duel', 'uth', 'threecard', 'baccarat', 'house', 'earn', 'jackpot', 'beg', 'trophy', 'board', 'bluered'];
   const chipCmd = CHIP.includes(i.data.name);
   if (chipCmd && (i.data.name === 'daily' || i.data.name === 'duel')) waitUntil(sweepDuels().catch(e => console.error('duel sweep', e))); // refunds stuck duels
   const s = chipCmd ? (cache.recs ? cache : null) : await sheet();
@@ -299,6 +304,10 @@ async function answer(i) {
     const recs = pr ? (s || {}).recs : null;   // poker night head to head from the sheet copy in memory (none on a cold start)
     try { return json({ type: 4, data: await boardCommand(opts.user ? { id: opts.user.value } : nm ? { name: nm } : null, me, opts.table && String(opts.table.value), pr, recs) }); }
     catch (e) { console.error('board', e); return say("Couldn't reach the chip storage just now."); }
+  }
+  if (i.data.name === 'bluered') { // Blue vs Red (see _bluered.js): scores, rosters, back your team
+    try { return json({ type: 4, data: await bvrCommand((i.member && i.member.user || i.user || {}).id) }); }
+    catch (e) { console.error('bluered', e); return say("Couldn't reach the chip storage just now."); }
   }
   if (i.data.name === 'house') { // public since Nov 27 2026: players vs the house this week (see _team.js), #casino only
     try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [await houseEmbed()] } }); }

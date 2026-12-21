@@ -22,7 +22,7 @@
 //   bf:bvr = the buff (see _buffs.js). No extra command per hand: the Board works team prices out of the sk:lp it already reads.
 import { kv, money, takeChips, quarterOf, weekKey, weekStart, expOnce, KEEP_WEEKS, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
-import { takeCoupon, giveBack } from './_coupons.js';
+import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 import { postCasino } from './_rewards.js';
 import { fundCmds } from './_fund.js';
 
@@ -283,4 +283,101 @@ export async function teamView(T, LP, N, now = Date.now()) {
   let last = null; try { last = lastRaw ? JSON.parse(lastRaw) : null; } catch (e) {}
   return { wk, end: from + WEEK, B: t.B, R: t.R, nB: t.nB, nR: t.nR, lp, m, on, last, pot: { B: P.B, R: P.R, sB: P.sB, sR: P.sR },
     cfg: { pot: BVR.pot, potCap: BVR.potCap, potMax: BVR.potMax, min: BVR.min, prize: BVR.prize, lev: BVR.lev, fee: BVR.fee, amts: BVR.amts, lo: BVR.lo, hi: BVR.hi, free: RIDE.free } };
+}
+
+// ---------- Discord /bluered (Dec 21 2026, Renato: "create a /command for red vs blue team") ----------
+// Public card: both team prices, who leads, time left, the pots, both rosters (✅ = counts, else hands so far), team rides, last week's result,
+// and a "Back your team" button. The button opens a private picker = the Board's ticket ($10-$100 or the free coupon, 5x), then the same
+// private message shows your ride with Close + Refresh (a free ride is 🔒 until the Monday close). Ids: bv:pick, bv:go:<amt|free>, bv:stop, bv:ref.
+// Reads only when someone runs it or taps: sk:t + sk:lp + bj:name + teamView's reads (the Board's own). Needs ?setup=1.
+export const BVR_COMMAND = { name: 'bluered', description: "Blue vs Red: this week's teams, the score, and back your team", type: 1 };
+const COLOR = { B: 0x4c8dff, R: 0xff4f5e };
+const px = lp => (100 * Math.exp(+lp || 0)).toFixed(2);
+const bnm = n => `**${String(n).replace(/[*_~`|\\]/g, '')}**`;
+const eph = (content, components = []) => ({ type: 4, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
+const upd = (content, components = []) => ({ type: 7, data: { content, components, allowed_mentions: { parse: [] } } });
+const bbtn = (id, label, style = 2, extra = {}) => ({ type: 2, style, label, custom_id: id, ...extra });
+/** A roster field value: counting players first (best move first), then the rest by hands. Kept under Discord's 1024 characters. */
+function roster(m, k) {
+  const team = m.filter(x => x.k === k).sort((a, b) => b.c - a.c || (b.c ? b.mv - a.mv : b.h - a.h) || a.n.localeCompare(b.n));
+  const rows = team.map(x => x.c ? `✅ ${bnm(x.n)} ${pct(x.mv)}` : `▫️ ${x.n.replace(/[*_~`|\\]/g, '')} · ${x.h}/${BVR.min} hands`);
+  let out = '', i = 0;
+  for (; i < rows.length; i++) { if ((out + rows[i]).length > 950) break; out += (out ? '\n' : '') + rows[i]; }
+  if (i < rows.length) out += `\n…and ${rows.length - i} more`;
+  return out || 'Nobody yet';
+}
+async function viewNow(now = Date.now()) {
+  const [tRaw, lpRaw, names] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + quarterOf(now)], ['HGETALL', 'bj:name']);
+  return teamView(num(tRaw), num(lpRaw), str(names), now);
+}
+/** Interaction data for /bluered. me = the Discord id of who asked. */
+export async function bvrCommand(me) {
+  const now = Date.now(), V = await viewNow(now);
+  if (V.soon) return { allowed_mentions: { parse: [] }, embeds: [{ color: 0x8f78f0, title: '🔵🔴 Blue vs Red', description: `The first teams get drafted <t:${Math.floor(V.soon / 1000)}:R>. Play a $5+ hand at a table game to be on one.` }] };
+  const lead = Math.abs(V.B - V.R) < 1e-9 ? null : V.B > V.R ? 'B' : 'R';
+  const mine = (V.m.find(x => x.id === me) || {}).k;
+  const side = k => `${DOT[k]} **${NAME[k]}** \`${px(V[k])}\` ${pct(V[k])} · ${V['n' + k]} counting`;
+  const desc = [side('B'), side('R'),
+    lead ? `${DOT[lead]} **${NAME[lead]} leads** · ends <t:${Math.floor(V.end / 1000)}:R>` : `Dead even · ends <t:${Math.floor(V.end / 1000)}:R>`];
+  if (mine) { const me1 = V.m.find(x => x.id === me); desc.push(`You're on ${DOT[mine]} **Team ${NAME[mine]}**${me1.c ? ` and you count (${pct(me1.mv)})` : ` · ${me1.h}/${BVR.min} hands to count`}.`); }
+  const fields = [
+    { name: `🔵 Blue (${V.m.filter(x => x.k === 'B').length})`, value: roster(V.m, 'B'), inline: true },
+    { name: `🔴 Red (${V.m.filter(x => x.k === 'R').length})`, value: roster(V.m, 'R'), inline: true },
+    { name: '💰 Team pots', value: `🔵 ${money(V.pot.B)} · 🔴 ${money(V.pot.R)}\nOnly the winning team's pot pays, split by bets.`, inline: false }];
+  if (V.on.length) fields.push({ name: '🎯 Team rides', value: V.on.slice(0, 15).map(r => `${DOT[r.k]} ${bnm(r.n)} ${r.f ? 'free' : money(r.a)} · ${r.net > 0 ? '+' : r.net < 0 ? '-' : ''}${money(Math.abs(r.net))}`).join('\n'), inline: false });
+  const L = V.last;
+  if (L) fields.push({ name: '🏁 Last week', value: L.w ? `${DOT[L.w]} **${NAME[L.w]}** won (${pct(L[L.w])} vs ${pct(L[L.w === 'B' ? 'R' : 'B'])})${L.mvpName ? ` · MVP ${bnm(L.mvpName)}` : ''}` : 'No winner', inline: false });
+  const back = bbtn('bv:pick', mine ? `Back Team ${NAME[mine]}` : 'Back your team', mine === 'R' ? 4 : 1, { emoji: { name: mine ? DOT[mine] : '🎯' } });
+  return { allowed_mentions: { parse: [] },
+    embeds: [{ color: lead ? COLOR[lead] : 0x8f78f0, url: `${SITE}/board#bvr`, title: `🔵🔴 Blue vs Red · week of ${new Date(V.wk + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`, description: desc.join('\n'), fields,
+      footer: { text: `Play ${BVR.min}+ hands of $5+ to count · winners get ${money(BVR.prize)} + the pot + luck on /daily · team rides move ${BVR.lev}x, wins pay ${Math.round((1 - BVR.fee) * 100)}%` } }],
+    components: [{ type: 1, components: [back, { type: 2, style: 5, label: 'Open on the Board', url: `${SITE}/board#bvr` }] }] };
+}
+/** Your team ride, private: worth now + Close / Refresh (🔒 for a free one). null = none this week. */
+async function rideView(me) {
+  const now = Date.now(), wk = weekKey(now), [raw] = await kv(['HGET', 'bvr:on', me.id]);
+  if (!raw) return null;
+  let r; try { r = JSON.parse(raw); } catch (e) { return null; }
+  if (r.wk !== wk) return null;
+  const lp = nowLp(await weekData(wk, now)), { net, pay: back } = payout(r, lp);
+  const sign = net > 0 ? '+' : net < 0 ? '-' : '';
+  const end = `<t:${Math.floor((weekStart(now) + WEEK) / 1000)}:R>`;
+  return { content: `${r.f ? '🎟 Free · ' : ''}${DOT[r.k]} **Team ${NAME[r.k]}** · ${sign}${money(Math.abs(net))}\n${money(r.a)}${r.f ? ' free' : ''} at ${BVR.lev}x · in at ${px(r.e)} · now ${px(lp)}\n${r.f ? `🔒 Locked · settles at the Monday close ${end} · you keep the profit` : `Settles at the Monday close ${end} if you don't close it.`}`,
+    components: [{ type: 1, components: [...(r.f ? [] : [bbtn('bv:stop', `Close · ${money(back)} back`)]), bbtn('bv:ref', 'Refresh')] }] };
+}
+/** /bluered buttons. me = { id, name } of whoever pressed. */
+export async function bvrButton(me, customId) {
+  const [, act, amt] = String(customId).split(':');
+  if (act === 'pick') {
+    const v = await rideView(me);
+    if (v) return eph(v.content, v.components);
+    const now = Date.now();
+    if (!live(now)) return eph(`Blue vs Red starts with the teams on Monday ${BVR.start.slice(5).replace('-', '/')}.`);
+    await rollWeek(now).catch(e => console.error('bvr roll', e));
+    const wk = weekKey(now);
+    let W = await weekData(wk, now), k = W.Tm[me.id];
+    if (k !== 'B' && k !== 'R') { await viewNow(now); W = await weekData(wk, now); k = W.Tm[me.id]; }   // a newcomer joins the smaller team on a look
+    if (k !== 'B' && k !== 'R') return eph("You're not on a team this week. Play a $5+ hand at a table game and you'll join one.");
+    const [used, cpRaw] = await kv(['SISMEMBER', freeKey(), me.id], ['HGET', 'cp', me.id]);
+    const fr = nextFree(used, cpRaw, RIDE.free), lp = nowLp(W), o = k === 'R' ? 'Blue' : 'Red';
+    const amts = BVR.amts.map(a => bbtn(`bv:go:${a}`, money(a).replace('.00', ''), 3));
+    return eph(`${DOT[k]} **Back Team ${NAME[k]}** (pair at ${px(lp)})\nWins if ${NAME[k]} gains on ${o} from here. Every 1% = ${BVR.lev}% of your ride. One ride a week, close any time, wins pay ${Math.round((1 - BVR.fee) * 100)}%, settles at the Monday close. Any amount on the Board: <${SITE}/board#bvr>`,
+      [{ type: 1, components: [bbtn('bv:x', `${DOT[k]} Back`, 2, { disabled: true }), ...amts] },
+       ...(fr.amt ? [{ type: 1, components: [bbtn('bv:go:free', `🎟 Free ${money(fr.amt).replace('.00', '')}${fr.n > 1 ? ` · ${fr.n} waiting` : ''} (locked until Monday)`, 1)] }] : [])]);
+  }
+  if (act === 'go') {
+    if (amt !== 'free' && !BVR.amts.includes(+amt)) return upd('Pick an amount.');
+    const r = await startTeam(me, amt === 'free' ? 'free' : +amt);
+    const v = await rideView(me);
+    if (r.err) return v ? upd(`${r.err}\n\n${v.content}`, v.components) : upd(r.err);
+    return v ? upd(v.content, v.components) : upd(`${DOT[r.k]} Backing **Team ${NAME[r.k]}** at ${r.at} (${money(r.amt)}).`);
+  }
+  if (act === 'ref') { const v = await rideView(me); return v ? upd(v.content, v.components) : upd('Your team ride already ended.'); }
+  if (act === 'stop') {
+    const r = await stopTeam(me);
+    if (r.err) return r.lock ? eph(r.err) : upd(r.err);
+    const d = r.done;
+    return upd(`${d.pn} closed (${d.in} → ${d.out}): ${d.profit > 0 ? `won **+${money(d.profit)}**` : d.profit < 0 ? `down ${money(-d.profit)}` : 'even'}. ${money(d.back)} back in your chips.`);
+  }
+  return eph('Unknown button.');
 }
