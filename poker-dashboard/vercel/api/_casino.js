@@ -15,7 +15,7 @@
 // https://www.thepoker.study/api/login (and the old https://renpokernight.vercel.app/api/login) added there. The app's client ID is looked up with DISCORD_BOT_TOKEN.
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { buffReads, buffView } from './_buffs.js';
-import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, withRisk, weekKey, rakeFor, rakeSlice, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
+import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, withRisk, weekKey, weekStart, rakeFor, rakeSlice, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
 import { teamView, jpBackfill } from './_team.js';
 import { rakeUncap } from './_rakeback.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
@@ -173,6 +173,10 @@ async function state(me, sheet) {
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
   body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, held: mine0 ? mine0.held : 0, rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), rkf: rakeSlice(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
+  // last week's rakeback still waiting for Wednesday's payout (Dec 21 2026, Renato's ask): 3 reads, only Monday to Wednesday (the week's first 3 days)
+  { const ws = weekStart(Date.now());
+    if (Date.now() < ws + 3 * 864e5) { const lw = weekKey(ws - 1), [done, n, v] = await kv(['GET', 'rb:done:' + lw], ['HGET', 'rb:wk:' + lw, me.id], ['HGET', 'rb:vol:' + lw, me.id]);
+      const p = done ? 0 : rakeFor(n, v, lw); if (p >= 0.01) body.me.rkPend = p; } }
   // an unfinished hand started on the site comes back after a reload
   const c = {}; for (let k = 0; k < (cur || []).length; k += 2) c[cur[k]] = cur[k + 1];
   if (!c.bj && !c.fb && !c.uth && !c.mad && !c.tc) return body;
