@@ -851,6 +851,37 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 }
 .sb .tag.win.late-show { animation: sbPulse .55s ease-out both; }
 .hand.bust-dim.still { animation: none; }
+/* baccarat squeeze (Tap to flip): the face sits under a card back you peel off; the curl is the bent edge */
+.card.peelable { cursor: grab; touch-action: none; user-select: none; overflow: hidden; box-shadow: 0 0 0 2px rgba(241,199,91,.55), 0 6px 16px rgba(0,0,0,.45); transition: transform .16s ease, box-shadow .16s ease; }
+.card.peelable:hover, .card.peelable:focus-visible { transform: translateY(-3px); box-shadow: 0 0 0 2.5px var(--gold), 0 10px 22px rgba(241,199,91,.28); outline: none; }
+.card.peelable.squeezing, .card.peelable.peeling { cursor: grabbing; transform: scale(1.12); z-index: 5; box-shadow: 0 0 0 2.5px var(--gold), 0 14px 30px rgba(0,0,0,.55); }
+.card.peelable .peel { position: absolute; inset: 0; background: var(--tk-back, repeating-linear-gradient(45deg, #5a40ad 0 6px, #6e52c8 6px 12px)); border: 4px solid #f6f3ea; pointer-events: none; }
+.card.peelable .curl { position: absolute; opacity: 0; pointer-events: none; }
+.card.peelable .curl.b, .card.peelable .curl.t { left: 0; right: 0; height: 12px; margin-top: -6px; }
+.card.peelable .curl.r, .card.peelable .curl.l { top: 0; bottom: 0; width: 12px; margin-left: -6px; }
+.card.peelable .curl.b { background: linear-gradient(to bottom, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
+.card.peelable .curl.t { background: linear-gradient(to top, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
+.card.peelable .curl.r { background: linear-gradient(to right, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
+.card.peelable .curl.l { background: linear-gradient(to left, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
+/* baccarat: big cards that fill the table (sized by the window so six fit across a phone) */
+.solo-shell .felt.bac .bacrow { gap: clamp(14px, 4vw, 64px); }
+.solo-shell .felt.bac .bacrow .lbl { font-size: clamp(15px, 2.4vh, 22px); margin-bottom: 10px; }
+.solo-shell .felt.bac .bacrow .hand { gap: clamp(5px, 1vw, 12px); flex-wrap: nowrap; }
+.solo-shell .felt.bac .bacrow .card { --cw: min(128px, 17vh, calc((100vw - 76px) / 6.6)); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
+.solo-shell .felt.bac .bacrow .card i { font-size: calc(var(--cw) * .38); }
+.solo-shell .felt.bac .bacrow .card.back, .solo-shell .felt.bac .bacrow .card.peelable .peel { border-width: calc(var(--cw) * .055); }
+/* the result sits under the cards here, not over them */
+.solo-shell .felt.bac .result, .solo-shell .felt.bac .result.flat { position: static !important; transform: rotate(-2deg) !important; margin: 0 auto !important; }
+@media (max-width: 640px) {
+  /* phones: Player above Banker, so three cards fit across big */
+  .solo-shell .felt.bac .bacrow { grid-template-columns: 1fr; gap: 10px; justify-items: center; }
+  .solo-shell .felt.bac .bacrow .card { --cw: min(104px, 10.5vh, calc((100vw - 60px) / 3.5)); }
+  .solo-shell .felt.bac .lbl.sum { font-size: 12px; margin-top: 2px !important; }
+  .solo-shell .felt.bac .result { font-size: 30px; display: inline-block !important; }
+  .solo-shell .felt.bac .result .mc { display: block; margin: 6px -20px -4px; }
+}
+/* baccarat third card: a slow turn */
+.felt .card.flip.sq, .card.flip.sq::after { animation-duration: .72s; }
 .hand.win-glow.still .card::after { display: none; }
 
 @keyframes totPop {
@@ -1025,8 +1056,8 @@ function onTable(before) {
   document.querySelectorAll('.felt .hand').forEach((h, i) => {
     // a face-down card that becomes tappable (tap to flip) is the same card, not a new one
     [...h.children].forEach((c, j) => {
-      const cls = c.className.replace(/ (still|flip|tapflip)\b/g, '');
-      mark(c, `${hid}|${i}|${j}|${cls}|${c.textContent}`);
+      const sq = c.classList.contains('peelable'), cls = sq ? 'card back' : c.className.replace(/ (still|flip|tapflip|sq)\b/g, '');
+      mark(c, `${hid}|${i}|${j}|${cls}|${sq ? '' : c.textContent}`);
       if (!before && c.classList.contains('back')) now.backs.add(`${hid}|${i}|${j}`);
     });
     // win glow / bust shake on a hand: only the first time it shows up
@@ -1063,7 +1094,12 @@ function choreograph(before) {
   // the dealer's turn builds: the hole card turns over, then each card after it waits a little longer than the one before
   // (600ms, 800ms, 1s, ... up to 1.5s), so a long dealer run has a sweat to it instead of dumping out at once
   let t = 0, dn = 0;
-  fresh.forEach((x, k) => {
+  const fly = (x, at) => { const e = x.c.getBoundingClientRect();
+    x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
+      { duration: 300, delay: at, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' }); };
+  const bac = f.classList.contains('bac');
+  if (bac && initial && fresh.length && !REDUCED && !BQ) t = bacSweat(f, fresh, fly);
+  else fresh.forEach((x, k) => {
     if (k) {
       const p = fresh[k - 1];
       if (dealerTurn(x) && dealerTurn(p)) t += Math.min(600 + 200 * dn++, 1500);
@@ -1071,10 +1107,8 @@ function choreograph(before) {
     }
     if (REDUCED) return;
     setTimeout(x.flip ? SND.flip : SND.card, t);
-    if (x.flip) { x.c.style.animationDelay = t + 'ms'; x.c.classList.add('flip'); return; }
-    const e = x.c.getBoundingClientRect();
-    x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
-      { duration: 300, delay: t, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
+    if (x.flip) { x.c.style.animationDelay = t + 'ms'; x.c.classList.add('flip'); if (bac && x.j >= 2) x.c.classList.add('sq'); return; }
+    fly(x, t);
   });
   const end = fresh.length && !REDUCED ? t + (dn ? 520 : 380) : 0;
   // totals, tags, result and bet lines wait for the cards
@@ -1085,6 +1119,26 @@ function choreograph(before) {
   if (end) { late.forEach(el => { if (!el.classList.contains('still')) el.classList.add('late-hide'); }); if (row) row.classList.add('hold'); setTimeout(() => { show(); if (row) row.classList.remove('hold'); }, end); } else show();
   lastEnd = end;
   rollBal(end);
+}
+// Baccarat sweat: all four cards come out face down (Player, Banker, Player, Banker), then the Player hand turns over one card
+// at a time and its total shows, then the Banker's. A third card comes out face down, waits, and turns over slowly.
+// Returns when the last card has finished turning; the winner and result wait for that.
+function bacSweat(f, fresh, fly) {
+  const val = c => { const r = c.textContent.trim().slice(0, -1); return r === 'A' ? 1 : +r >= 2 && +r <= 9 ? +r : 0; };
+  const tots = f.querySelectorAll('.bacrow .lbl .tot'), sum = { 0: 0, 1: 0 };
+  const turn = (x, at, slow) => { x.c.style.animationDelay = at + 'ms'; x.c.classList.add('flip'); if (slow) x.c.classList.add('sq'); setTimeout(SND.flip, at);
+    // that side's running total shows once its card is face up
+    sum[x.i] = (sum[x.i] + val(x.c)) % 10; const tot = tots[x.i], txt = String(sum[x.i]);
+    if (tot && x.j >= 1) setTimeout(() => { tot.textContent = txt; tot.classList.remove('late-hide', 'late-show'); void tot.offsetWidth; tot.classList.add('late-show'); }, at + (slow ? 700 : 380)); };
+  const first = fresh.filter(x => x.j < 2), third = fresh.filter(x => x.j >= 2);
+  let t = 0;
+  first.forEach((x, k) => { t = k * 230; fly(x, t); setTimeout(SND.card, t); });
+  t += 700;
+  [0, 1].forEach(side => first.filter(x => x.i === side).forEach((x, k) => { if (k || side) t += k ? 520 : 760; turn(x, t); }));
+  third.forEach(x => { t += 900; fly(x, t); setTimeout(SND.card, t); t += 650; turn(x, t, true); });
+  // the shown totals end on the real ones (the server's numbers)
+  setTimeout(() => tots.forEach(el => el.classList.add('still')), t + 700);
+  return t + 320;
 }
 // a new result stamp: win / lose / push sound
 function resultSound() {
@@ -1717,16 +1771,99 @@ function baccarat() {
   bumped = ''; spotOn = 'main';
   const SIDES = { player: ['Player', 'pays 1:1', 'var(--vio)'], banker: ['Banker', 'pays 0.95:1', 'var(--gold)'], tie: ['Tie', 'pays 8:1', 'var(--up)'] };
   let inner = `<div class="bacrow"><div><div class="lbl">Player</div><div class="hand">${card('__')}${card('__')}</div></div><div><div class="lbl">Banker</div><div class="hand">${card('__')}${card('__')}</div></div></div>`;
-  if (r) {
+  const q = BQ && r && BQ.n === r.n ? bqView(r) : null;
+  if (q) {
+    const side = i => `<div><div class="lbl">${i ? 'Banker' : 'Player'}${q.tot[i] === null ? '' : ` <span class="tot" data-late>${q.tot[i]}</span>`}</div><div class="hand">${q.cards[i]}</div></div>`;
+    inner = `<span data-bjhold hidden></span><div class="bacrow">${side(0)}${side(1)}</div>`;
+  } else if (r) {
     const c = r.coup, w = c.winner;
     inner = `<div class="bacrow"><div><div class="lbl">Player <span class="tot" data-late>${c.ps}</span>${w === 'player' ? '<span data-late class="tag win">WINS</span>' : ''}</div><div class="hand">${c.p.map(card).join('')}</div></div>
       <div><div class="lbl">Banker <span class="tot" data-late>${c.bs}</span>${w === 'banker' ? '<span data-late class="tag win">WINS</span>' : ''}</div><div class="hand">${c.b.map(card).join('')}</div></div></div>
       <div class="lbl sum" data-late style="margin-top:6px">${w === 'tie' ? `Tie ${c.ps}–${c.bs}` : `${SIDES[w][0]} wins ${Math.max(c.ps, c.bs)}–${Math.min(c.ps, c.bs)}`}${c.natural ? ' · natural' : ''} · you bet ${money(r.bet)} on ${SIDES[r.side][0]}</div>
       ${resultStamp({ main: r.net, rows: [[`${SIDES[r.side][0]} ${money(r.bet)}`, r.net]], net: r.net })}`;
   }
-  return `<div class="solo-shell">${balBar('Baccarat', r ? r.net : 0)}${felt(r ? r.n : '', inner, ' bac')}
-    <div class="ctlbox">${rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`, bspots)}</div></div><div class="err">${esc(T.err)}</div>
+  return `<div class="solo-shell">${balBar('Baccarat', r && !q ? r.net : 0, flipToggleBtn())}${felt(r ? r.n : '', inner, ' bac')}
+    <div class="ctlbox">${q ? `<div class="slots" style="--n:1">${btn('data-bq="all"', 'Reveal all', 'ghost')}</div>` : rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`, bspots)}</div></div><div class="err">${esc(T.err)}</div>
     <p class="rules">6 decks, standard third-card rules · Player and Banker push on a tie</p>${syncLine}`;
+}
+
+// ---------- baccarat squeeze (Tap to flip on, Dec 21 2026) ----------
+// Like a live squeeze table: the side you bet on is yours to squeeze (a Tie bet squeezes both). Four cards come out face down,
+// Player first, then Banker; your side's cards wait for you to peel them (drag from any edge, or tap), the other side turns over
+// by itself. Third cards come out one at a time the same way. The coup is already settled by the server; this only paces the reveal.
+let BQ = null; // { n, step, seq, rev: Set('i:j'), side, timer }
+function bqStart(r) {
+  const c = r.coup, seq = [{ deal: [[0, 0], [1, 0], [0, 1], [1, 1]] }, { rev: [[0, 0], [0, 1]] }, { rev: [[1, 0], [1, 1]] }];
+  if (c.p.length > 2) seq.push({ deal: [[0, 2]] }, { rev: [[0, 2]] });
+  if (c.b.length > 2) seq.push({ deal: [[1, 2]] }, { rev: [[1, 2]] });
+  clearTimeout(BQ && BQ.timer);
+  BQ = { n: r.n, step: 0, seq, rev: new Set(), side: r.side };
+  setTimeout(bqNext, 0);
+}
+const bqMine = i => BQ.side === 'tie' || (BQ.side === 'banker' ? 1 : 0) === i;
+function bqView(r) {
+  const c = r.coup, hands = [c.p, c.b], dealt = new Set(), shown = new Set(BQ.rev), cur = BQ.seq[BQ.step] || {};
+  BQ.seq.forEach((st, k) => { if (k > BQ.step) return; (st.deal || []).forEach(([i, j]) => dealt.add(i + ':' + j));
+    (st.rev || []).forEach(([i, j]) => { if (k < BQ.step || !bqMine(i)) shown.add(i + ':' + j); }); });
+  const peel = new Set((cur.rev || []).filter(([i, j]) => bqMine(i) && !BQ.rev.has(i + ':' + j)).map(([i, j]) => i + ':' + j));
+  const val = x => x[0] === 'A' ? 1 : 'TJQK'.includes(x[0]) ? 0 : +x[0];
+  const tot = [0, 1].map(i => { const up = hands[i].filter((x, j) => shown.has(i + ':' + j)); return up.length ? up.reduce((a, x) => a + val(x), 0) % 10 : null; });
+  const cards = [0, 1].map(i => hands[i].map((x, j) => { const k = i + ':' + j;
+    if (!dealt.has(k)) return j < 2 ? card('__') : '';
+    if (shown.has(k)) return card(x);
+    if (peel.has(k)) return card(x).replace('class="card ', `data-bq="${k}" tabindex="0" role="button" aria-label="Peel this card" class="card peelable `).replace(/<\/div>$/, '<div class="peel"></div><div class="curl"></div></div>');
+    return card('XX'); }).join(''));
+  return { cards, tot };
+}
+// move to the next step after the current one has played out; your own squeeze steps wait for you
+function bqNext() {
+  if (!BQ) return;
+  const cur = BQ.seq[BQ.step];
+  if (!cur) { BQ = null; render(); return; }
+  if (cur.rev && cur.rev.some(([i, j]) => bqMine(i) && !BQ.rev.has(i + ':' + j))) return; // waiting on your peel
+  const wait = cur.deal ? 230 * cur.deal.length + 750 : cur.rev.some(([i]) => bqMine(i)) ? 650 : cur.rev[0][1] >= 2 ? 1500 : 1200;
+  BQ.timer = setTimeout(() => { if (!BQ) return; BQ.step++; render(); bqNext(); }, wait);
+}
+function bqEnd() { if (BQ) clearTimeout(BQ.timer); BQ = null; }
+// one card's peel: p = how much of the face shows (0..1), from the edge you pulled
+function bqSet(el, dir, p) {
+  const ov = el.querySelector('.peel'), cu = el.querySelector('.curl'), pc = (p * 100).toFixed(1) + '%';
+  ov.style.clipPath = dir === 'b' ? `inset(0 0 ${pc} 0)` : dir === 't' ? `inset(${pc} 0 0 0)` : dir === 'r' ? `inset(0 ${pc} 0 0)` : `inset(0 0 0 ${pc})`;
+  cu.className = 'curl ' + dir; cu.style.opacity = p > 0.01 && p < 0.99 ? 1 : 0;
+  const at = ((dir === 'b' || dir === 'r') ? 1 - p : p) * 100 + '%';
+  if (dir === 'b' || dir === 't') { cu.style.top = at; cu.style.left = ''; } else { cu.style.left = at; cu.style.top = ''; }
+}
+function bqPeel(el, dir, from, ms) {
+  const t0 = performance.now(), go = now => { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    bqSet(el, dir, from + (1 - from) * e); if (k < 1) requestAnimationFrame(go); else bqDone(el); };
+  el.classList.add('peeling'); requestAnimationFrame(go);
+}
+function bqDone(el) {
+  if (!BQ || !el.dataset.bq) return;
+  BQ.rev.add(el.dataset.bq); SND.flip();
+  el.querySelectorAll('.peel, .curl').forEach(x => x.remove());
+  el.classList.remove('peelable', 'peeling', 'squeezing'); el.removeAttribute('data-bq'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label');
+  render(); bqNext();
+}
+function bqWire() {
+  document.querySelectorAll('.peelable').forEach(el => {
+    let sx = 0, sy = 0, dir = null, p = 0, down = false;
+    el.onpointerdown = e => { if (el.classList.contains('peeling')) return; e.preventDefault(); down = true; dir = null; p = 0; sx = e.clientX; sy = e.clientY;
+      try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('squeezing'); };
+    el.onpointermove = e => { if (!down) return; const dx = e.clientX - sx, dy = e.clientY - sy, r = el.getBoundingClientRect();
+      if (!dir && Math.hypot(dx, dy) > 6) dir = Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'b' : 't') : (dx < 0 ? 'r' : 'l');
+      if (!dir) return;
+      p = Math.max(0, Math.min(1, dir === 'b' ? -dy / r.height : dir === 't' ? dy / r.height : dir === 'r' ? -dx / r.width : dx / r.width)) * 0.92;
+      bqSet(el, dir, p); };
+    const up = () => { if (!down) return; down = false;
+      if (!dir) return bqPeel(el, 'b', 0, 700);          // a tap: a slow peel from the bottom
+      if (p > 0.5) return bqPeel(el, dir, p, 260);        // pulled far enough: it comes off
+      el.classList.remove('squeezing'); const from = p, d = dir, t0 = performance.now(); // not far enough: it settles back down
+      const back = now => { const k = Math.min(1, (now - t0) / 220); bqSet(el, d, from * (1 - k)); if (k < 1) requestAnimationFrame(back); }; requestAnimationFrame(back); };
+    el.onpointerup = up; el.onpointercancel = up;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bqPeel(el, 'b', 0, 700); } };
+  });
+  document.querySelectorAll('[data-bq="all"]').forEach(b => b.onclick = () => { bqEnd(); render(); });
 }
 
 // ---------- buttons ----------
@@ -2000,7 +2137,8 @@ function wire() {
     if (d.startsWith('bac-')) { if (pref('side', 'banker') !== d.slice(4)) { setPref('side', d.slice(4)); bumped = 'main'; SND.chips(0, 1); } }
     else spotOn = d;
     render(); });
-  document.querySelectorAll('[data-tapflip]').forEach(b => b.onclick = () => { const on = !tapFlipOn(); setPref('tapFlip', on); setPref('uthFlip', on); if (!on) { uthRevealCurrent(); bjRevealAll('bj'); bjRevealAll('fb'); bjRevealAll('mad'); } SND.chips(0, 1); render(); });
+  document.querySelectorAll('[data-tapflip]').forEach(b => b.onclick = () => { const on = !tapFlipOn(); setPref('tapFlip', on); setPref('uthFlip', on); if (!on) { uthRevealCurrent(); bjRevealAll('bj'); bjRevealAll('fb'); bjRevealAll('mad'); bqEnd(); } SND.chips(0, 1); render(); });
+  bqWire();
   document.querySelectorAll('[data-bjflip]').forEach(el => {
     const flipIt = () => { const [m, k] = el.dataset.bjflip.split('|'); if (bjHid[m]) bjHid[m].s.delete(k); render(); };
     el.onclick = flipIt;
@@ -2023,7 +2161,7 @@ function wire() {
     if (d === 'mad-deal') play({ a: 'bj', mode: 'mad', bet: pref('mad', 20), war: pref('war', 0), match: pref('match', 0) }, j => { T.mad = j.hand; });
     if (d === 'uth-deal') play({ a: 'uth', ante: pref('ante', 10), trips: pref('trips', 0) }, j => { T.uth = j.hand; });
     if (d === 'tc-deal') play({ a: 'tc', ante: pref('tcante', 10), pp: pref('pp', 0), six: pref('six', 0) }, j => { T.tc = j.hand; });
-    if (d === 'bac-deal') { const bet = pref('bac', 20), side = pref('side', 'banker'); play({ a: 'bac', bet, side }, j => { T.bac = { ...j, bet, n: (T.bac ? T.bac.n : 0) + 1 }; }); }
+    if (d === 'bac-deal') { const bet = pref('bac', 20), side = pref('side', 'banker'); play({ a: 'bac', bet, side }, j => { bqEnd(); T.bac = { ...j, bet, n: (T.bac ? T.bac.n : 0) + 1 }; if (tapFlipOn() && !REDUCED && T.bac.coup) bqStart(T.bac); }); }
   });
   // roulette: pick a chip, tap the table (one bet per tap), or open a table
   document.querySelectorAll('[data-rlchip]').forEach(b => b.onclick = () => { RL.chip = +b.dataset.rlchip; setPref('rochip', RL.chip); SND.chips(0, 1); render(); });
