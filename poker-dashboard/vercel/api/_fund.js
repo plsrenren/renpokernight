@@ -1,7 +1,7 @@
 // The House Fund (/fund). First built Dec 16 2026 (mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5) as a Monday-only pool; reworked
 // Dec 17 2026 (Renato's "looks good, do $25", page preview https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx) so it works like a trade:
 //   - LIVE PRICE. The fund sits on the other side of every paid player ride/fade and Blue vs Red ride, immediately books the leftover value
-//     when table rides + pairs liquidate at FUND.liq (20%) of their stake, and gets RAKE.fund (10%) of everyone's rakeback while covering FUND.jpCut (5%) of jackpot payouts. The price moves with all of it as it happens: closed rides
+//     when table rides + pairs liquidate at FUND.liq (20%) of their stake, and gets RAKE.fund (10%) of everyone's rakeback while covering FUND.jpCut (5%) of jackpot payouts, and from FUND.tableFrom shares FUND.tableCut (5%) of the house's table result. The price moves with all of it as it happens: closed rides
 //     (hf:wk 'rides'), liquidations ('liq'), the rakeback slice worked out live from rb:wk/rb:vol (rakeOf, from RAKE.fundFrom), jackpot share (jp, from hs:wk 'jackpot paid'), and paid player
 //     rides still open at what they're worth now (openMark, read like the Board does).
 //   - The house is always in with FUND.seed ($2,000): members get their share m/(m+seed) of each move, the house keeps FUND.cut (20%) of a win,
@@ -21,10 +21,10 @@
 //     row, rd:held brought up to what each member holds (hf:hd), one #casino post.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held), hf:nm, hf:pay, hf:st, hf:wk:<week>,
 //   hf:pos:ix / hf:pos:pr (taken-over trades), hf:hist, hf:px (price points for the chart), hf:done:<week>, hf:lk (lock), bf:hf.
-import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, RAKE, flowCmds } from './_blackjack.js';
+import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, RAKE, flowCmds, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05,
+export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
@@ -62,14 +62,18 @@ async function rakeOf(wk, now) {
   rakeC = { [wk]: { at: now, v } };
   return v;
 }
-/** Week wk's totals: { rides, liq, rake, jp, n, l }. jp is negative (the fund's jpCut share of jackpot payouts from RAKE.fundFrom on). */
+/** Week wk's totals: { rides, liq, rake, jp, tbl, n, l }. jp is negative (the fund's jpCut share of jackpot payouts from RAKE.fundFrom on).
+ *  tbl = the fund's FUND.tableCut share of the house's result at the house games (hs:wk per game, + = the house won), from FUND.tableFrom on
+ *  (Dec 21 2026, Renato: the fund is a share of the house, so it shares the table result as well as the jackpot). One HGETALL, no Redis per hand. */
 async function weekTot(wk, now) {
   const active = wk >= RAKE.fundFrom;
-  const [raw, jpRaw] = await kv(['HGETALL', 'hf:wk:' + wk], ...(active ? [['HGET', 'hs:wk:' + wk, 'jackpot paid']] : []));
-  const W = num(raw), jp = active ? r2((+jpRaw || 0) * FUND.jpCut) : 0;
-  return { rides: r2(W.rides), liq: r2(W.liq), rake: await rakeOf(wk, now), jp, n: +W['rides #'] || 0, l: +W['liq #'] || 0 };
+  const [raw, hsRaw] = await kv(['HGETALL', 'hf:wk:' + wk], ...(active ? [['HGETALL', 'hs:wk:' + wk]] : []));
+  const W = num(raw), H = active ? num(hsRaw) : {};
+  const jp = active ? r2((+H['jackpot paid'] || 0) * FUND.jpCut) : 0;
+  const tbl = wk >= FUND.tableFrom ? r2([...HOUSE_GAMES].reduce((t, g) => t + (+H[g] || 0), 0) * FUND.tableCut) : 0;
+  return { rides: r2(W.rides), liq: r2(W.liq), rake: await rakeOf(wk, now), jp, tbl, n: +W['rides #'] || 0, l: +W['liq #'] || 0 };
 }
-const sumT = t => r2(t.rides + t.liq + t.rake + (t.jp || 0));
+const sumT = t => r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
 
 /** Reads everything the price needs. ck = the last checkpoint. */
 async function load(now = Date.now()) {
@@ -164,8 +168,8 @@ export async function fundWeek(now = Date.now()) {
     cmds.push(['SET', 'bf:hf', JSON.stringify({ ids, until: weekStart(now) + 8 * DAY })]);
     const members = Object.values(U).filter(u => u > 1e-9).length + g.n, size = r2((L.ck.u + du) * px);
     const pct = monOld > 0 ? Math.round((px / monOld - 1) * 1e4) / 100 : 0;
-    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, n: lwTot.n, l: lwTot.l, p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
-    cmds.push(['HSET', 'hf:wk:' + lw, 'rake', lwTot.rake, 'jp', lwTot.jp], ['LPUSH', 'hf:hist', JSON.stringify(rec)], ['LTRIM', 'hf:hist', 0, FUND.hist - 1], ['LPUSH', 'hf:px', `${now}|${r6(px)}`], ['LTRIM', 'hf:px', 0, FUND.pxKeep - 1]);
+    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, tbl: lwTot.tbl, n: lwTot.n, l: lwTot.l, p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
+    cmds.push(['HSET', 'hf:wk:' + lw, 'rake', lwTot.rake, 'jp', lwTot.jp, 'tbl', lwTot.tbl], ['LPUSH', 'hf:hist', JSON.stringify(rec)], ['LTRIM', 'hf:hist', 0, FUND.hist - 1], ['LPUSH', 'hf:px', `${now}|${r6(px)}`], ['LTRIM', 'hf:px', 0, FUND.pxKeep - 1]);
     await kv(...cmds);
     let posted = null;
     if (members) { try { posted = await postCasino({ content: weekText(rec, lw), allowed_mentions: { parse: [] } }); } catch (e) { console.error('fund post', e); posted = 'failed: ' + e.message; } }
@@ -213,10 +217,10 @@ export async function fundState(me, now = Date.now()) {
   const pts = (pxRaw || []).map(s => s.split('|').map(Number)).filter(x => x[0] >= weekStart(now) - 1).reverse();
   return {
     price: Math.round(px * 1e4) / 1e4, mon: Math.round(L.mon * 1e4) / 1e4, size: M, members: list,
-    week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, open: L.mk.v, on: L.mk.n },
+    week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: L.mk.v, on: L.mk.n },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: RAKE.fund, jpCut: FUND.jpCut }
+    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: RAKE.fund, jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */
