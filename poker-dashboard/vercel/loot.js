@@ -236,6 +236,8 @@ export const ACC = [
   { k: 'threes', slot: 'Title', name: "Three's Company", why: '250 three card hands', need: '250 hands of Three Card Poker', hands: 'three card' },
   { k: 'miniroyal', slot: 'Title', name: 'Mini Royal', why: 'Dealt A-K-Q suited', need: 'get dealt A-K-Q of one suit at Three Card Poker' },
   { k: 'asianmale', slot: 'Title', name: 'Asian Male', why: '250 baccarat hands', need: '250 hands of baccarat', hands: 'baccarat' },
+  { k: 'crapshooter', slot: 'Title', name: 'Crapshooter', why: '250 craps rolls', need: '250 craps rolls with a bet decided', hands: 'craps' },
+  { k: 'goldarm', slot: 'Title', name: 'Golden Arm', why: '20 rolls in one turn', need: 'roll the dice 20 times or more before you seven out at craps' },
   { k: 'allonblack', slot: 'Title', name: 'All on Black', why: '250 roulette spins', need: '250 roulette spins', hands: 'roulette' },
   { k: 'believer', slot: 'Title', name: 'True Believer', why: 'Won a lone number bet', need: 'every chip on one roulette number, and it hits' },
   { k: 'cardshark', slot: 'Title', name: 'Card Shark', why: '1,000 hands played', need: '1,000 hands across the house games' },

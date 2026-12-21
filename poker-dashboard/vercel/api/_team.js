@@ -192,7 +192,7 @@ function betDaysBlock(days) {
     + money(d.bets).padStart(11) + ' ' + '█'.repeat(Math.round(d.bets / top * 12))).join('\n') + '\n```';
 }
 
-const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madness', UTH: 'UTH', 'three card': 'three card poker', baccarat: 'baccarat', roulette: 'roulette', rakeback: 'rakeback', jackpot: 'jackpot', riding: 'riding' };
+const LABEL = { blackjack: 'blackjack', 'free bet': 'free bet', madness: 'madness', UTH: 'UTH', 'three card': 'three card poker', baccarat: 'baccarat', roulette: 'roulette', craps: 'craps', rakeback: 'rakeback', jackpot: 'jackpot', riding: 'riding' };
 const sg = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
 /** The public /house embed (D1): players vs the house this week. */
 export async function houseEmbed(now = Date.now()) {

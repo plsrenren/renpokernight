@@ -18,6 +18,7 @@
 //   /uth                    Ultimate Texas Hold'em against the dealer for chips (see _uth.js)
 //   /threecard              Three Card Poker against the dealer, Pair Plus side bet (see _threecard.js)
 //   /roulette               shared roulette table, 30 seconds to bet, then it spins (see _roulette.js)
+//   /craps                  the shared craps table: Pass, Don't Pass, Odds, Field, Any 7; the shooter taps Roll (see _craps.js)
 //   /baccarat               bet Player, Banker or Tie (see _baccarat.js)
 //   /lottery odds           this quarter's lottery: jackpot, your tickets and everyone's odds (see _lottery.js)
 //   /lottery draw [early]   the host draws last quarter's winner live in the channel (host only); early:True draws this quarter now
@@ -37,6 +38,7 @@ import { SEATS_COMMAND, startSeats, reshuffle } from './_seats.js';
 import { UTH_COMMAND, uthCommand, uthButton } from './_uth.js';
 import { TC_COMMAND, tcCommand, tcButton } from './_threecard.js';
 import { ROULETTE_COMMAND, rouletteCommand, rouletteInteraction } from './_roulette.js';
+import { CRAPS_COMMAND, crapsCommand, crapsInteraction } from './_craps.js';
 import { BACCARAT_COMMAND, baccaratCommand, baccaratButton } from './_baccarat.js';
 import { casinoWeb } from './_casino.js';
 import { featuredTag, punchNote, luckyPunch } from './_featured.js';
@@ -94,6 +96,7 @@ const COMMANDS = [
   UTH_COMMAND,
   TC_COMMAND,
   ROULETTE_COMMAND,
+  CRAPS_COMMAND,
   BACCARAT_COMMAND,
   SEATS_COMMAND,
   ...SHOP_COMMANDS,
@@ -139,7 +142,7 @@ sheet.peek = () => cache; // whatever copy is in memory right now, without fetch
 const webRoute = req => { const w = new URL(req.url).searchParams.get('web'); return w === 'login' || w === 'casino' || w === 'shop' || w === 'poker' || w === 'live' || w === 'me' || w === 'trophy' || w === 'board' || w === 'desk' || w === 'money' || w === 'fund' ? w : null; };
 
 // casino replies carry their table picture as an upload (see _attach.js), so it shows with the message instead of loading after it
-const PIC_BUTTONS = /^(bj|du|uth|tc|ro|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'threecard', 'baccarat', 'roulette', 'pack'];
+const PIC_BUTTONS = /^(bj|du|uth|tc|ro|cr|ba|sh):/, PIC_COMMANDS = ['blackjack', 'freebet', 'madness', 'duel', 'uth', 'threecard', 'baccarat', 'roulette', 'craps', 'pack'];
 // after an answer is sent: checks the players whose casino numbers just changed for new accolades (see _accolades.js)
 // Jackpot win posts: kv() calls this the moment a jackpot pays out (any route), so requests no longer check jp:news every time
 // (Dec 3 2026, saves 2 Redis commands a request). The once-a-minute title check below also sweeps jp:news as a safety net.
@@ -233,6 +236,9 @@ async function answer(i) {
   if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('ro:')) { // roulette bets, chip size, Number box
     try { return await rouletteInteraction(i, cache.recs ? cache : null, waitUntil); } catch (e) { console.error('roulette', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('cr:')) { // craps bets, Roll, Take down, chip size
+    try { return await crapsInteraction(i, cache.recs ? cache : null); } catch (e) { console.error('craps', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('ba:')) { // baccarat play-again buttons
     try { return await baccaratButton(i, cache.recs ? cache : null); } catch (e) { console.error('baccarat', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
@@ -260,6 +266,7 @@ async function answer(i) {
     try { return json({ type: 4, data: await liveCommand(SITE) }); } catch (e) { console.error('live', e); return say("Couldn't reach the table just now."); }
   }
   if (i.data.name === 'roulette') return rouletteCommand(i, waitUntil); // no sheet needed; stays awake 30s to spin
+  if (i.data.name === 'craps') return crapsCommand(i); // no sheet needed; re-posts the shared table
   if (i.data.name === 'info') { // pitbosses only (plus Renato and admins); no sheet needed
     const no = await inviteBlocked(i, cache.ids ? cache : { ids: {} }, HOST_ID, true);
     return json(no || await postInfo(i));

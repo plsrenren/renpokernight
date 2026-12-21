@@ -12,6 +12,7 @@
 //   m=tcp&d=XX.XX.XX&p=KS.9D.4C&n=Renato&ph=K-9-4&dh=Q-8-3 · qualifies&r=win   the /threecard table (same look as UTH, no board)
 //   m=bac&p=9S.KD&b=4H.2C.7S&w=player&n=Renato&s=banker   the /baccarat picture: Player and Banker hands, winner tagged
 //   m=duel&c=QS.9H&n=Dong|JP&w=1   the /duel high card picture instead: two cards, names, winner (0 or 1) ringed
+//   m=craps&d=3.4&p=6&k=point   the /craps dice: two dice, the point puck (p=0 = OFF), k = what the roll did (natural craps point made sevenout roll)
 //   m=pack&d=allin / m=cards&c=…&f=110   Study Cards: the pack and the three cards (see _shopimg.js)
 // Card codes: rank A 2-9 T J Q K + suit S H D C.
 import satori from 'satori';
@@ -139,7 +140,30 @@ export function duel(cards, names, w) {
     side(0), h('div', { fontFamily: 'Nunito', fontWeight: 900, fontSize: 22 * S, color: LBL }, 'VS'), side(1));
 }
 
+// craps dice (Dec 21 2026): ivory dice like the site's, the point row with the ON puck, and what the roll did
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const dieSvg = n => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect x="2" y="7" width="76" height="71" rx="14" fill="#c9c3b2"/><rect x="2" y="2" width="76" height="71" rx="14" fill="#f6f3ea"/>`
+  + (PIPS[n] || []).map(k => `<circle cx="${18 + ((k - 1) % 3) * 22}" cy="${16 + Math.floor((k - 1) / 3) * 21}" r="7.5" fill="#1e1f22"/>`).join('') + '</svg>';
+const KIND = { natural: ['WINNER', '#8ee0b0', '#0e2a1c'], craps: ['CRAPS', '#f59bb0', '#3a0d18'], point: ['POINT SET', '#f1c75b', '#2a1f00'], made: ['POINT MADE', '#8ee0b0', '#0e2a1c'], sevenout: ['SEVEN OUT', '#f59bb0', '#3a0d18'], roll: ['ROLL AGAIN', '#cfcaf0', '#16132b'] };
+export function craps({ d, p, k }) {
+  const tot = (d[0] || 0) + (d[1] || 0), kk = KIND[k] || KIND.roll;
+  const box = n => h('div', { width: 62 * S, height: 52 * S, border: `${2 * S}px solid ${n === p ? '#f1c75b' : 'rgba(233,227,201,.55)'}`, backgroundColor: n === p ? 'rgba(241,199,91,.18)' : 'transparent', alignItems: 'center', justifyContent: 'center', position: 'relative',
+    fontFamily: 'Nunito', fontWeight: 900, fontSize: 26 * S, color: n === p ? '#f1c75b' : '#e9e3c9' }, String(n),
+    n === p ? h('div', { position: 'absolute', top: -12 * S, right: -10 * S, width: 28 * S, height: 28 * S, borderRadius: 14 * S, backgroundColor: '#f6f3ea', border: `${2 * S}px solid #1e1f22`, alignItems: 'center', justifyContent: 'center', fontFamily: 'Nunito', fontWeight: 900, fontSize: 10 * S, color: '#1e1f22' }, 'ON') : null);
+  return h('div', { width: W * S, flexDirection: 'column', gap: 14 * S, padding: `${16 * S}px ${16 * S}px`, ...FELT, boxSizing: 'border-box' },
+    h('div', { alignItems: 'center', gap: 14 * S },
+      img(svgUri(dieSvg(d[0])), 80 * S, 80 * S), img(svgUri(dieSvg(d[1])), 80 * S, 80 * S),
+      h('div', { fontFamily: 'Nunito', fontWeight: 900, fontSize: 46 * S, color: '#f1c75b', marginLeft: 6 * S }, String(tot)),
+      h('div', { marginLeft: 'auto', backgroundColor: kk[1], color: kk[2], fontFamily: 'Nunito', fontWeight: 900, fontSize: 15 * S, letterSpacing: 1 * S, padding: `${5 * S}px ${10 * S}px`, borderRadius: 6 * S }, kk[0])),
+    h('div', { gap: 8 * S, justifyContent: 'space-between', paddingTop: 6 * S }, [4, 5, 6, 8, 9, 10].map(box)));
+}
+
 export async function render(q) {
+  if (q.get('m') === 'craps') {
+    const d = String(q.get('d') || '').split('.').map(Number).slice(0, 2).map(n => (n >= 1 && n <= 6 ? n : 1));
+    const svg = await satori(craps({ d, p: +q.get('p') || 0, k: q.get('k') || '' }), { width: W * S, fonts: fonts() });
+    return new Resvg(svg, { fitTo: { mode: 'width', value: W * S } }).render().asPng();
+  }
   if (q.get('m') === 'pack' || q.get('m') === 'cards') return shopImage(q); // Study Cards pictures (see _shopimg.js)
   if (q.get('m') === 'bac') {
     const cs = k => String(q.get(k) || '').split('.').filter(Boolean).slice(0, 3);
