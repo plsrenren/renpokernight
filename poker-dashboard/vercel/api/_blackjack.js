@@ -494,7 +494,7 @@ export async function rollHouse(now = Date.now()) {
 // (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).
 // House Fund slice (Dec 16 2026, Renato's "ship" of the fund mockup): from the week of RAKE.fundFrom on, RAKE.fund (25%) of every rakeback goes
 // into the House Fund (_fund.js) and players get the rest. rakeFor = the players' part, rakeSlice = the fund's part, both for week wk.
-export const RAKE = { loss: 0.10, volume: 0.0025, fund: 0.25, fundFrom: '2026-12-21' };
+export const RAKE = { loss: 0.10, volume: 0.0025, fund: 0.10, fundFrom: '2026-12-21' };
 const rakeAll = (net, vol) => Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume;
 const fundCut = wk => (wk || weekKey()) >= RAKE.fundFrom ? RAKE.fund : 0;
 /** What a week pays back (the Wednesday after it ends), from the player's net and total bet at the house games. wk = that week (default this one). */
@@ -1002,7 +1002,7 @@ export async function blackjackButton(i, s) {
   }
   const r = await handAction(me, gid, action, step);
   if (r.gone) return quiet('This hand has expired. Start a new one with **/blackjack**, **/freebet** or **/madness**.');
-  if (r.notYours) return quiet(`That's ${r.notYours}'s hand. Start your own with **/blackjack**, **/freebet** or **/madness**.`);
+  if (r.notYours) return quiet(`That's ${r.notYours}'s hand. Start your own with **/${CMD(g)}**.`);
   if (r.stale) return json({ type: 7, data: view(r.g, r.bal) }); // the message was behind: show where the hand really is, play nothing
   if (r.busy) return quiet('Your last move is still going through. If the table looks behind, press any button to refresh it.');
   if (r.err) return quiet(r.err);
