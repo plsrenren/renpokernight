@@ -870,6 +870,25 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 .solo-shell .felt.bac .bacrow .card { --cw: min(100px, 13vh, calc((100vw - 76px) / 6.6)); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
 .solo-shell .felt.bac .bacrow .card i { font-size: calc(var(--cw) * .38); }
 .solo-shell .felt.bac .bacrow .card.back, .solo-shell .felt.bac .bacrow .card.peelable .peel { border-width: calc(var(--cw) * .055); }
+/* blackjack, UTH and Three Card: cards sized to the table on desktop (split-heavy blackjack keeps its small fanned cards) */
+@media (min-width: 641px) {
+  .solo-shell .felt:not(.bac) .hand:not(.uth-board) .card, .solo-shell .felt .uth-board .card { --cw: min(96px, 11.5vh); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
+  .solo-shell .felt .uth-board .card { --cw: min(88px, 10vh); }
+  .solo-shell .felt:not(.bac) .card i { font-size: calc(var(--cw, 74px) * .38); }
+  .solo-shell .felt .hands.many .card { --cw: 58px; width: 58px; height: 81px; font-size: 24px; }
+  .solo-shell .felt .hands.many .card i { font-size: 18px; }
+  .solo-shell .felt:not(.bac) .card.back { border-width: calc(var(--cw, 74px) * .055); }
+}
+/* the result word never covers the cards: desktop = bottom-left corner of the felt; phones (no free corner) = it shows, then fades
+   after a few seconds and stays hidden on redraws (the WIN/BUST tags and the +$ in the bar still say how it went) */
+@media (min-width: 641px) {
+  .solo-shell .felt:not(.bac) .result { left: 22px !important; top: auto !important; bottom: 18px !important; transform: rotate(-2deg) !important; }
+}
+@media (max-width: 640px) {
+  .solo-shell .felt:not(.bac) .result.slide { animation: slide2 .42s cubic-bezier(.2,.9,.3,1.2) both, stampAway .45s ease 2.8s forwards; }
+  .solo-shell .felt:not(.bac) .result.still { opacity: 0; }
+}
+@keyframes stampAway { to { opacity: 0; } }
 /* the result sits under the cards here, not over them */
 .solo-shell .felt.bac .result, .solo-shell .felt.bac .result.flat { position: static !important; transform: rotate(-2deg) !important; margin: 0 auto !important; }
 @media (max-width: 640px) {
@@ -1731,18 +1750,25 @@ function uth() {
 
 // ---------- Three Card Poker (api/_threecard.js, Dec 15 2026): Ante + Pair Plus, then Play (bet the ante again) or Fold ----------
 // You can only deal with Ante x2 + Pair Plus on hand: the Play bet is held at the deal and comes back if you fold.
+let tcRevId = '', tcRev = new Set();
+const tcRevealAll = () => { const g = T.tc; if (g) { if (g.id !== tcRevId) { tcRevId = g.id; tcRev = new Set(); } g.me.forEach((c, i) => tcRev.add('m' + i)); } };
 function tc() {
   const g = T.tc, ante = pv('tcante'), pp = pv('pp'), sx = pv('six'), done = g && g.stage === 'done', live = g && !done;
   const spots = live ? '' : spotsHTML([['side', 'pp', 'Pair Plus', 'up to 40:1', 'sm'], ['main', 'tcante', 'Ante', `$1 to $${S.maxTcAnte || 100}`], ['side2', 'six', '6 Card Bonus', 'up to 1,000:1', 'sm']]);
+  const flipOn = tapFlipOn();
+  if (g && g.id !== tcRevId) { tcRevId = g.id; tcRev = new Set(); }
+  const mineCard = (c, k) => live && flipOn && c && c !== 'XX' && !tcRev.has(k) ? `<div class="card back tapflip" data-tcflip="${k}" role="button" tabindex="0" aria-label="Tap to flip card"></div>` : card(c);
   const three = cs => `<div class="hand">${cs.map(card).join('')}</div>`;
+  const mine = cs => `<div class="hand">${cs.map((c, i) => mineCard(c, 'm' + i)).join('')}</div>`;
+  const tcHid = !!(g && live && flipOn && g.me.some((c, i) => c && c !== 'XX' && !tcRev.has('m' + i)));
   let inner;
   if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'])}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}`;
   else {
-    const ppSb = g.pp ? `<span class="sb">${K.sideIcon('pp')} ${money(g.pp)} <span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span></span>` : '';
+    const ppSb = g.pp ? `<span class="sb">${K.sideIcon('pp')} ${money(g.pp)} ${tcHid ? '' : `<span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span>`}</span>` : '';
     const sixSb = g.six ? `<span class="sb">${K.sideIcon('six')} ${money(g.six)} ${done ? `<span data-late class="tag ${g.sixX ? 'win' : 'lose'}">${g.sixX ? `${esc(g.sixHand.toUpperCase())} · ${g.sixX}:1` : 'NO HAND'}</span>` : '<span class="tag">WITH THE DEALER\'S 3</span>'}</span>` : '';
     const ppTag = ppSb || sixSb ? `<div class="lbl sides2">${ppSb}${sixSb}</div>` : '';
     inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.res === 'fold' ? '' : g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div>${three(g.dealer)}
-      <div class="lbl${live ? ' on' : ''}">${esc(S.me.name)} <span class="tot" data-late>${esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res === 'fold' ? 'lose' : g.res}">${g.res.toUpperCase()}</span>` : ''}</div>${three(g.me)}
+      <div class="lbl${live ? ' on' : ''}">${esc(S.me.name)} <span class="tot" data-late>${tcHid ? 'Tap cards to flip' : esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res === 'fold' ? 'lose' : g.res}">${g.res.toUpperCase()}</span>` : ''}</div>${mine(g.me)}
       ${ppTag}${done ? '' : betChip(g.ante)}${done ? stampOf(g.money, g.net) : ''}`;
   }
   const need = ante * 2 + pp + sx, short = ante >= 1 && need > (S.me.bal || 0);
@@ -1758,7 +1784,7 @@ Ante bonus (whenever you Play, even if the dealer wins): straight flush 5:1 · t
 Pair Plus (only your three cards, paid even if you fold): straight flush 40:1 · trips 30:1 · straight 6:1 · flush 4:1 · pair 1:1.
 6 Card Bonus (your three + the dealer's three, best five cards, paid even if you fold): royal flush 1,000:1 · straight flush 200:1 · four of a kind 100:1 · full house 25:1 · flush 15:1 · straight 10:1 · trips 7:1.
 Hand order: straight flush, trips, straight, flush, pair, high card. A-2-3 is the lowest straight. One fresh deck every hand.`;
-  return `<div class="solo-shell">${balBar('Three Card Poker', done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}</div><div class="err">${esc(T.err)}</div>${lines}${stage}
+  return `<div class="solo-shell">${balBar('Three Card Poker', done ? g.net : 0, flipToggleBtn())}${felt(g ? g.id : '', inner)}${slots}</div><div class="err">${esc(T.err)}</div>${lines}${stage}
     <details class="pay"><summary>Payouts</summary>${pay}</details>${syncLine}`;
 }
 
@@ -2137,7 +2163,7 @@ function wire() {
     if (d.startsWith('bac-')) { if (pref('side', 'banker') !== d.slice(4)) { setPref('side', d.slice(4)); bumped = 'main'; SND.chips(0, 1); } }
     else spotOn = d;
     render(); });
-  document.querySelectorAll('[data-tapflip]').forEach(b => b.onclick = () => { const on = !tapFlipOn(); setPref('tapFlip', on); setPref('uthFlip', on); if (!on) { uthRevealCurrent(); bjRevealAll('bj'); bjRevealAll('fb'); bjRevealAll('mad'); bqEnd(); } SND.chips(0, 1); render(); });
+  document.querySelectorAll('[data-tapflip]').forEach(b => b.onclick = () => { const on = !tapFlipOn(); setPref('tapFlip', on); setPref('uthFlip', on); if (!on) { uthRevealCurrent(); bjRevealAll('bj'); bjRevealAll('fb'); bjRevealAll('mad'); bqEnd(); tcRevealAll(); } SND.chips(0, 1); render(); });
   bqWire();
   document.querySelectorAll('[data-bjflip]').forEach(el => {
     const flipIt = () => { const [m, k] = el.dataset.bjflip.split('|'); if (bjHid[m]) bjHid[m].s.delete(k); render(); };
@@ -2152,7 +2178,12 @@ function wire() {
     el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flipIt(); } };
   });
   document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { uthRevealCurrent(); pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
-  document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { pressed = `data-tc="${b.dataset.tc}"`; actSound(b.dataset.tc === 'play' ? 'b1' : 'fold'); play({ a: 'tc-act', id: T.tc.id, do: b.dataset.tc }, j => { T.tc = j.hand; }); });
+  document.querySelectorAll('[data-tcflip]').forEach(el => {
+    const flipIt = () => { tcRev.add(el.dataset.tcflip); render(); };
+    el.onclick = flipIt;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flipIt(); } };
+  });
+  document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { tcRevealAll(); pressed = `data-tc="${b.dataset.tc}"`; actSound(b.dataset.tc === 'play' ? 'b1' : 'fold'); play({ a: 'tc-act', id: T.tc.id, do: b.dataset.tc }, j => { T.tc = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
     if (d === 'daily') play({ a: 'daily' }, j => { S.me.daily = j.daily; T.got = j.got; T.env = j.env || null; T.trouble = j.trouble || null; T.weekly = j.weekly; T.gotLuck = +j.luck || 0; T.gotBank = j.bank || 0; load(); });
