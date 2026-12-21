@@ -921,7 +921,7 @@ export async function handAction(me, gid, action, step) {
   const unlock = () => kv(['DEL', 'bj:lock:' + gid]).catch(() => {});
   if (!raw) { if (lock) await unlock(); return { gone: true }; }
   const g = JSON.parse(raw);
-  if (g.uid !== me.id) { if (lock) await unlock(); return { notYours: g.name }; }
+  if (g.uid !== me.id) { if (lock) await unlock(); return { notYours: g.name, cmd: CMD(g) }; }
   if (!lock) return { busy: true };
   try {
     let bal = +balRaw || 0, spend = 0;
@@ -1002,7 +1002,7 @@ export async function blackjackButton(i, s) {
   }
   const r = await handAction(me, gid, action, step);
   if (r.gone) return quiet('This hand has expired. Start a new one with **/blackjack**, **/freebet** or **/madness**.');
-  if (r.notYours) return quiet(`That's ${r.notYours}'s hand. Start your own with **/${CMD(g)}**.`);
+  if (r.notYours) return quiet(`That's ${r.notYours}'s hand. Start your own with **/${r.cmd}**.`);
   if (r.stale) return json({ type: 7, data: view(r.g, r.bal) }); // the message was behind: show where the hand really is, play nothing
   if (r.busy) return quiet('Your last move is still going through. If the table looks behind, press any button to refresh it.');
   if (r.err) return quiet(r.err);
