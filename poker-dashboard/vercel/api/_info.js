@@ -30,7 +30,7 @@ export function infoEmbeds(chan = {}) {
       ].join('\n') },
     { color: 0xe8b44a, title: '🎰 Play',
       description: [
-        `In ${at(chan.casino, 'casino')}: \`/blackjack\` \`/freebet\` \`/uth\` \`/threecard\` \`/baccarat\` \`/roulette\` \`/duel\``,
+        `In ${at(chan.casino, 'casino')}: \`/blackjack\` \`/freebet\` \`/uth\` \`/threecard\` \`/baccarat\` \`/roulette\` \`/craps\` \`/duel\``,
         `On the site: ${L('Casino', '/casino')} · ${L('Live tables', '/live')} · ${L('Poker room', '/poker')}`,
         '-# Type / to see everything else.',
       ].join('\n') },

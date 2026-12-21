@@ -6,6 +6,7 @@
 //   GET  /api/casino             → who you are, your chips, daily, leaderboard, "just now" feed, any unfinished hand
 //   GET  /api/casino?jp=1        → just the casino jackpot (pot, cap, last win) for the lobby banner's refresh
 //   GET  /api/casino?ro=1        → the shared #casino roulette table (see rouletteWeb in _roulette.js)
+//   GET  /api/casino?cr=1        → the shared #casino craps table (see crapsWeb in _craps.js); POST {a:'cr-bet'|'cr-roll'|'cr-down'}
 //   POST /api/casino {a: …}      → daily | bj (mode 'free' = Free Bet, side = Push 22) | bj-act | uth | uth-act | tc | tc-act (Three Card Poker) | bac | ro-open | ro-bet | logout
 //   GET/POST /api/shop           → the /shop page (Study Cards), handled by shopWeb in _shop.js
 //
@@ -34,6 +35,7 @@ import { trophyWeb } from './_trophy.js';
 import { featuredView, raceReads, punchReads, punchView, scratchPunch } from './_featured.js';
 import { hustleReads, hustleView, hustleSink } from './_hustle.js';
 import { rouletteWeb } from './_roulette.js';
+import { crapsWeb } from './_craps.js';
 import { startRide, stopRide, myRides, editRide } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
@@ -204,7 +206,7 @@ const actResult = (r, view) => r.gone ? out({ err: 'That hand expired. Deal a ne
 // A game request runs inside jpSink (see kv in _blackjack.js), so a jackpot this hand paid comes back as { jackpot: { win, game } }
 // and the page turns the gold card over. Alongside the hand, one HMGET of the pot's last hit ({ jp: { wins, last } }) lets every
 // casino table show "X hit the jackpot" when someone else wins. That read runs at the same time as the hand, so it adds no wait.
-const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'tc', 'tc-act', 'bac', 'ro-open', 'ro-bet']);
+const GAME_ACTS = new Set(['bj', 'bj-act', 'uth', 'uth-act', 'tc', 'tc-act', 'bac', 'ro-open', 'ro-bet', 'cr-bet', 'cr-roll']);
 // The jackpot's last hit, kept JP_MS on this instance (Dec 12 2026, saves a Redis command a game request): someone else's hit shows up to
 // 30 seconds later on the other tables. A hit this instance pays is read from the hand itself (wins), so the winner never waits.
 const JP_MS = 30e3;
@@ -292,6 +294,7 @@ async function act(req, me) {
     }
     case 'tc-act': return actResult(await tcAction(who, String(b.id || '').replace(/[^0-9a-f]/g, ''), String(b.do)), publicTc);
     case 'ro-open': case 'ro-bet': return rouletteWeb(req, me, out, b); // the shared #casino roulette table (see _roulette.js)
+    case 'cr-bet': case 'cr-roll': case 'cr-down': return crapsWeb(req, me, out, b); // the shared #casino craps table (see _craps.js)
     case 'bac': {
       const side = ['player', 'banker', 'tie'].includes(b.side) ? b.side : 'banker';
       // a short lock per person so a double tap doesn't deal two hands
@@ -347,6 +350,7 @@ export async function casinoWeb(req, what, sheet) {
       return out({ jackpot: jackpotView(jp), vs: teamView(hs, net, vol, tm, me ? me.id : null, now, jpw) });
     }
     if (req.method === 'GET' && new URL(req.url).searchParams.get('ro')) return await rouletteWeb(req, me, out); // the roulette table (polled while open)
+    if (req.method === 'GET' && new URL(req.url).searchParams.get('cr')) return await crapsWeb(req, me, out); // the craps table (Ably pushes, rare polls)
     if (req.method === 'GET' && new URL(req.url).searchParams.get('rides')) return out(me ? { rides: await myRides(me.id) } : { rides: null }); // the lobby's Riding card (polled while you ride)
     if (req.method === 'GET') return out(await state(me, sheet));
     if (req.method !== 'POST') return out({ err: 'Method not allowed.' }, 405);

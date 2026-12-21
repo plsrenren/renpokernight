@@ -248,6 +248,16 @@ poker-dashboard/
                        Ridden game on the Board (Dec 15 2026, Renato): stock x = main result / ante (fold -1), STOCK.edge 0.0513 + table $3CP (INDEX key tc, edge 0.0455, skew 0.015), both solved
                        exactly over every deal; Discord Back button + riding tag. In the GOTW rotation (after roulette, from the week of Jan 4 2027) and the Side Hustle draw (from the 2026-12-16 day,
                        hustleEvTc, missions w5/pp3/str/six/run3). Needs ?setup=1.
+                       craps: _craps.js (Dec 21 2026, Renato's pick "shared table, Discord + site", plan + mockup https://claude.ai/artifact/YWAxXL6N2TjGBnvwoAzAkT): ONE table per channel
+                       (cr:t:<channel>, 7 days, lock cr:lock:<channel>), /craps (#casino) re-posts it at the bottom (old message edited to "moved"; tapping any table message makes it the live
+                       one, t.msg edited with the BOT token so it outlives the 15-min interaction window). Bets Pass / Don't Pass (come-out only, 12 pushes DP), Odds behind the line once
+                       there's a point (true odds, up to CR.oddsX 2x the line), Field (2 and 12 pay 2:1), Any 7 (4:1); $1,000 on the table per player at once (CR.max); chip size dropdown
+                       (hash cr:chip). Shooter taps Roll (no timer): first roller of an empty table shoots, CR.gap 2.5s between rolls, after CR.shooterIdle 45s anyone with a bet can roll
+                       for them; seven out passes the dice to the next player who bet in the last 30 min (t.seat). Take down = everything but a line bet with a point on. Bets on a table with
+                       no roll for an hour go back on the next touch. Each roll = one feedCmds line per player with a bet decided (game 'craps', wager = decided bets) -> house books,
+                       rakeback, jackpot, feed, Players vs the House, trophy room. NOT on the Board / GOTW / Side Hustle yet. Titles Crapshooter (250 rolls, ac:n craps) + Golden Arm
+                       (20+ rolls before a seven out, ac:n goldarm). Picture bjcards?m=craps (dice + point row). Site /casino#craps plays the same #casino table: GET /api/casino?cr=1,
+                       POST {a:'cr-bet'|'cr-roll'|'cr-down'}, Ably channel craps:table (craps() / cx* in casino.html). Needs ?setup=1 + /info.
                        Game of the Week: _featured.js (Nov 26 2026, Renato's pick, mockup https://claude.ai/artifact/WzSVBFfwQPHRjNk2CA4aov): one house game featured per casino week
                        (Mon 16:00 UTC), rotation blackjack > UTH > free bet > baccarat > roulette (week of Nov 23 2026 = roulette); from the week of Dec 21 2026 (NEW_ANCHOR) the six-game list adds three card after roulette (first Jan 4 2027), older weeks keep the five-game math. Featured losing hands put GOTW.cut 4% in the jackpot
                        (jackpotCmds; double drop odds come with it). gw:<week>/gw:n:<week> = net/hands per player (featuredCmds via feedCmds, 1 EVAL). Monday cron (roles.js ?weekly=1)

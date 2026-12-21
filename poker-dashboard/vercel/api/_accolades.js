@@ -79,6 +79,7 @@ export function earnedFrom(st) {
   add('hotshoe', (n.bjbest || 0) >= NEED.run); add('unbeaten', (n.dubest || 0) >= NEED.run); add('hottable', (n.rlbest || 0) >= NEED.run);
   add('heavy', (n.heavy || 0) >= 1); add('sweep', (n.sweep || 0) >= 1);
   add('miniroyal', (n.miniroyal || 0) >= 1); // Three Card Poker: dealt A-K-Q suited (tcAction in _threecard.js)
+  add('goldarm', (n.goldarm || 0) >= 1); // craps: rolled 20+ times as the shooter before sevening out (settle in _craps.js)
   add('madlad', (n.madlad || 0) >= 1); // Double Down Madness hand doubled 3+ times that won (handStats in _blackjack.js)
   // bot games at the poker practice tables (ac:n practice, counted by api/_poker.js)
   add('betatester', (n.practice || 0) >= NEED.betatester);
