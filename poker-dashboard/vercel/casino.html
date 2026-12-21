@@ -686,6 +686,185 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .rpick .sd button.on.f { background: var(--pink); }
 .rpick.fade .bx { border-color: var(--pink); }
 .rpick.fade .am button:hover { border-color: var(--pink); }
+
+/* Option A unified fit-to-screen locked layout for solo card tables (matches /live) */
+body.solo-table .top { display: none; }
+body.solo-table .wrap { padding: 0 max(12px, env(safe-area-inset-right, 0px)) 24px max(12px, env(safe-area-inset-left, 0px)); }
+.solo-shell { height: calc(100dvh - 54px); min-height: 520px; max-height: calc(100dvh - 54px); display: flex; flex-direction: column; overflow: hidden; }
+.solo-shell .gotw, .solo-shell .hustle { display: none; }
+.solo-shell .tablebar { flex: none; height: 42px; margin: 0; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.solo-shell .tablebar .cbtn { padding: 5px 12px 3px; font-size: 16px; }
+.solo-shell .felt {
+  flex: 1; min-height: 0 !important; height: auto; margin: 0;
+  padding: 10px 14px !important;
+  border: 6px solid #2b2150; border-top-width: 0; border-bottom-width: 0; outline: 0;
+  display: flex; flex-direction: column; justify-content: space-evenly; align-items: center;
+  overflow: hidden; position: relative;
+}
+.solo-shell .felt.bac { min-height: 0 !important; }
+.solo-shell .felt:has(.result .mc) { padding-bottom: 10px !important; }
+.solo-shell .felt .lbl { justify-content: center; margin: 0; }
+.solo-shell .felt .hand { justify-content: center; margin: 0; }
+.solo-shell .felt .hands { justify-content: center; width: 100%; }
+.solo-shell .felt .betchip { position: absolute; right: 14px; bottom: 10px; z-index: 4; }
+.solo-shell .felt .result, .solo-shell .felt .result.flat, .solo-shell .felt.bac .result {
+  position: absolute !important; left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important;
+  transform: translate(-50%, -50%) rotate(-2deg) !important;
+  z-index: 12; margin: 0 !important; pointer-events: none;
+  box-shadow: 0 10px 28px rgba(0,0,0,.65);
+}
+/* Locked bottom dock matching /live */
+.solo-shell .ctlbox {
+  flex: none; height: 140px; margin: 0;
+  background: var(--panel); border-top: 1px solid var(--line);
+  padding: 8px 14px 10px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  overflow: hidden; z-index: 10;
+}
+.solo-shell .ctlbox .rackb { background: transparent; padding: 0; margin: 0 auto; max-width: 880px; width: 100%; flex: none; }
+.solo-shell .ctlbox .slots { margin: auto auto; max-width: 780px; width: 100%; }
+.solo-shell .ctlbox .rhint { height: 16px; line-height: 16px; margin: 0; font-size: 12px; color: var(--soft); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.solo-shell .spot-bar { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: nowrap; height: 28px; flex: none; overflow-x: auto; scrollbar-width: none; }
+.solo-shell .spot-bar::-webkit-scrollbar { display: none; }
+html button.spot-pill { display: inline-flex; align-items: center; gap: 5px; font: 400 13.5px/1 var(--title); letter-spacing: .08em; padding: 5px 11px 4px; border: 1.5px solid rgba(241,199,91,.35); background: rgba(0,0,0,.25); color: var(--soft); border-radius: 999px; white-space: nowrap; flex: none; transition: border-color .12s, background .12s; }
+html button.spot-pill .tk-si { width: 13px; height: 13px; }
+html button.spot-pill b { font: 600 11.5px/1 var(--mono); color: var(--gold); }
+html button.spot-pill.on { border-color: var(--gold); background: rgba(241,199,91,.18); color: #fff; box-shadow: 0 0 0 2px rgba(241,199,91,.2); }
+html button.spot-pill.bump { animation: bump .18s ease-out; }
+.solo-shell .chip { width: 48px; height: 48px; font-size: 16px; }
+@media (max-width: 640px) {
+  body.solo-table .wrap { padding: 0 0 16px; }
+  .solo-shell { height: calc(100dvh - 54px); min-height: 0; max-height: calc(100dvh - 54px); }
+  .solo-shell .tablebar { height: 34px; padding: 0 8px; }
+  .solo-shell .tablebar .cbtn { font-size: 14px; padding: 4px 9px 2px; }
+  .solo-shell .felt { border-width: 0; padding: 6px 8px !important; }
+  .solo-shell .felt .lbl { font-size: 14px; gap: 6px; }
+  .solo-shell .felt .card { width: 52px; height: 74px; }
+  .solo-shell .felt .uth-board .card { width: 44px; height: 62px; }
+  .solo-shell .felt.bac .bacrow .card { width: 48px; height: 68px; }
+  .solo-shell .ctlbox { height: 148px; padding: 5px 8px 7px; gap: 5px; }
+  .solo-shell .ctlbox .rhint { font-size: 11px; height: 15px; line-height: 15px; }
+  .solo-shell .spot-bar { height: 26px; }
+  html button.spot-pill { font-size: 12.5px; padding: 4px 9px 3px; }
+  .solo-shell .ctlbox .rackb { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 7px; }
+  .solo-shell .ctlbox .rack { grid-column: 1 / -1; justify-content: space-between; gap: 4px; }
+  .solo-shell .chip { width: 42px; height: 42px; font-size: 15px; }
+  .solo-shell .ctlbox .tools .cbtn { flex: 1; font-size: 14px; padding: 7px 4px 5px 2px; }
+  .solo-shell .ctlbox .rackb .cbtn.deal { font-size: 17px; padding: 8px 6px 6px 4px; }
+}
+@media (max-width: 640px) and (max-height: 620px) {
+  .solo-shell .felt .card { width: 44px; height: 62px; }
+  .solo-shell .felt .uth-board .card { width: 38px; height: 54px; }
+  .solo-shell .ctlbox { height: 138px; padding: 4px 8px 5px; gap: 4px; }
+  .solo-shell .chip { width: 38px; height: 38px; font-size: 14px; }
+}
+
+/* === Tap-to-Flip & Zero-Shift Table Animations === */
+.tablebar .bal { display: inline-flex; align-items: center; gap: 7px; }
+html button.flip-tog {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 700 11.5px/1 var(--body, system-ui, sans-serif); letter-spacing: .03em;
+  padding: 5px 9px; border-radius: 999px;
+  border: 1.5px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
+  color: var(--soft); cursor: pointer; white-space: nowrap; flex: none;
+  transition: border-color .14s, background .14s, color .14s;
+}
+html button.flip-tog b { font: 700 10.5px/1 var(--mono); opacity: .8; }
+html button.flip-tog.on {
+  border-color: var(--gold); background: rgba(241,199,91,.18); color: #fff;
+  box-shadow: 0 0 0 2px rgba(241,199,91,.16);
+}
+html button.flip-tog.on b { color: var(--gold); opacity: 1; }
+@media (max-width: 640px) {
+  html button.flip-tog { font-size: 10.5px; padding: 4px 7px; gap: 4px; }
+}
+
+.card.back { background: var(--tk-back, repeating-linear-gradient(45deg, #5a40ad 0 6px, #6e52c8 6px 12px)); }
+.card.back.tapflip {
+  cursor: pointer; position: relative;
+  box-shadow: 0 0 0 2px rgba(241,199,91,.48), 0 6px 16px rgba(0,0,0,.45);
+  transition: transform .14s ease, box-shadow .14s ease;
+  user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.card.back.tapflip:hover, .card.back.tapflip:focus-visible {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 0 0 2.5px var(--gold), 0 10px 22px rgba(241,199,91,.28);
+  outline: none;
+}
+.card.back.tapflip:active { transform: scale(.96); }
+
+/* 3D card flip using var(--tk-back) during first half of turn */
+@keyframes cardFlip3d {
+  0%   { transform: perspective(700px) rotateY(180deg) scale(1.04); filter: brightness(.92); }
+  49%  { transform: perspective(700px) rotateY(90deg) scale(1.08); }
+  50%  { transform: perspective(700px) rotateY(-90deg) scale(1.08); }
+  82%  { transform: perspective(700px) rotateY(7deg) scale(1.01); }
+  100% { transform: perspective(700px) rotateY(0deg) scale(1); filter: brightness(1); }
+}
+.felt .card.flip {
+  animation: cardFlip3d .38s cubic-bezier(.22,.82,.26,1) both;
+  transform-style: preserve-3d;
+}
+
+/* Gold foil sheen on Blackjack / winning hands */
+@keyframes foilSweep {
+  0%   { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  20%  { opacity: .9; }
+  100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+}
+.hand.win-glow .card:not(.back):not(.empty) {
+  position: relative; overflow: hidden;
+  box-shadow: 0 0 0 1.5px rgba(241,199,91,.7), 0 6px 18px rgba(241,199,91,.25);
+}
+.hand.win-glow .card:not(.back):not(.empty)::after {
+  content: ""; position: absolute; inset: -10%; width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255,236,168,.75), transparent);
+  animation: foilSweep .85s ease-out .15s 1 both;
+  pointer-events: none;
+}
+
+/* Bust shake & dim (zero layout shift) */
+@keyframes bustShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-5px) rotate(-1.2deg); }
+  36% { transform: translateX(5px) rotate(1.2deg); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(3px); }
+}
+.hand.bust-dim {
+  animation: bustShake .38s ease-out both;
+  filter: saturate(.55) brightness(.78);
+  transition: filter .25s ease;
+}
+
+/* Doubled hand final card accent */
+.hand.dd-hand .card:last-child:not(.empty):not(.back) {
+  transform: rotate(3.5deg);
+  box-shadow: 0 4px 14px rgba(241,199,91,.3);
+}
+
+/* Side-bet win pulse & total pop */
+@keyframes sbPulse {
+  0%   { transform: scale(.86); box-shadow: 0 0 0 0 rgba(241,199,91,.6); }
+  50%  { transform: scale(1.06); box-shadow: 0 0 0 6px rgba(241,199,91,0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(241,199,91,0); }
+}
+.sb .tag.win.late-show { animation: sbPulse .55s ease-out both; }
+.hand.bust-dim.still, .hand.win-glow.still .card::after { animation: none; }
+
+@keyframes totPop {
+  0%   { transform: scale(.78); opacity: 0; }
+  65%  { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.tot.late-show { animation: totPop .26s cubic-bezier(.2,.85,.3,1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .felt .card.flip, .hand.win-glow .card::after, .hand.bust-dim, .sb .tag.win, .tot.late-show {
+    animation: none !important;
+  }
+}
+
 </style>
 <link rel="stylesheet" href="/badge.css">
 <style>
@@ -827,6 +1006,7 @@ function render() {
   $('#note').innerHTML = err && ERRS[err] ? `<div class="note">${esc(ERRS[err])}</div>` : '';
   const r = route(), v = $('#view');
   const before = onTable();
+  document.body.classList.toggle('solo-table', !!S.me && ['blackjack', 'freebet', 'madness', 'uth', 'threecard', 'baccarat'].includes(r));
   if (!S.me || !['blackjack', 'freebet', 'madness', 'uth', 'threecard', 'baccarat', 'roulette'].includes(r)) v.innerHTML = lobby();
   else v.innerHTML = r === 'blackjack' ? blackjack('bj') : r === 'freebet' ? blackjack('fb') : r === 'madness' ? blackjack('mad') : r === 'uth' ? uth() : r === 'threecard' ? tc() : r === 'roulette' ? roulette() : baccarat();
   onTable(before);
@@ -843,7 +1023,7 @@ function onTable(before) {
   document.querySelectorAll('.felt .hand').forEach((h, i) => [...h.children].forEach((c, j) => {
     const cls = c.className.replace(/ (still|flip)/g, '');
     mark(c, `${hid}|${i}|${j}|${cls}|${c.textContent}`);
-    if (!before && cls === 'card back') now.backs.add(`${hid}|${i}|${j}`);
+    if (!before && c.classList.contains('back')) now.backs.add(`${hid}|${i}|${j}`);
   }));
   const st = document.querySelector('.result'); if (st) mark(st, `${hid}|result|${st.textContent}`);
   return now;
@@ -878,7 +1058,7 @@ function choreograph(before) {
   const end = fresh.length && !REDUCED ? t + 380 : 0;
   // totals, tags, result and bet lines wait for the cards
   const late = [...document.querySelectorAll('#view [data-late]')];
-  const show = () => { late.forEach(el => { el.classList.remove('late-hide'); if (!el.classList.contains('still')) el.classList.add(el.classList.contains('result') ? 'slide' : 'late-show'); }); resultSound(); };
+  const show = () => { const settled = !!document.querySelector('#view .result.still'); late.forEach(el => { el.classList.remove('late-hide'); if (!el.classList.contains('still')) el.classList.add(el.classList.contains('result') ? 'slide' : 'late-show'); }); document.querySelectorAll('#view [data-late-cls]').forEach(el => { if (el.dataset.lateCls) { el.classList.add(el.dataset.lateCls); if (settled) el.classList.add('still'); } }); resultSound(); };
   const row = document.querySelector('#view .slots');
   if (end) { late.forEach(el => el.classList.add('late-hide')); if (row) row.classList.add('hold'); setTimeout(() => { show(); if (row) row.classList.remove('hold'); }, end); } else show();
   lastEnd = end;
@@ -892,7 +1072,7 @@ function resultSound() {
 // the balance on screen rolls to the new number once the hand has played out
 function rollBal(delay) {
   const el = document.getElementById('balNum');
-  if (!S.me) return;
+  if (!S.me || document.querySelector('#view [data-bjhold]')) return;
   const to = S.me.bal || 0, from = shownBal === null ? to : shownBal;
   shownBal = to;
   if (!el) return;
@@ -1284,7 +1464,7 @@ function lobby() {
 }
 
 // ---------- shared table bits ----------
-const balBar = (title, net) => (title === 'Roulette' ? '' : gotwLine() + hustleLine()) + `<div class="tablebar"><a class="cbtn vio" href="#">← Lobby</a><span class="bal">Chips<b id="balNum">${money(shownBal === null ? S.me.bal || 0 : shownBal)}</b>${net ? `<i data-late class="${net > 0 ? 'pos' : 'neg'}">${signed(net)}</i>` : ''}${K.sndButton()}</span></div>`;
+const balBar = (title, net, extra = '') => (title === 'Roulette' ? '' : gotwLine() + hustleLine()) + `<div class="tablebar"><a class="cbtn vio" href="#">← Lobby</a><span class="bal">${extra}Chips<b id="balNum">${money(shownBal === null ? S.me.bal || 0 : shownBal)}</b>${net ? `<i data-late class="${net > 0 ? 'pos' : 'neg'}">${signed(net)}</i>` : ''}${K.sndButton()}</span></div>`;
 const felt = (hid, inner, extra = '') => `<div class="felt${extra}" data-hid="${hid}"${extra.includes('bac') ? '' : ' data-dealer="0"'}><div class="shoe" aria-hidden="true"></div>${inner}<div class="wait${busy ? ' on' : ''}"></div></div>`;
 const betChip = amt => `<div class="betchip">${K.chips(amt)}<span class="tk-amt">${money(amt)}</span></div>`;
 // the word (and its color + sound) goes by the main bet only; the money card under it lists each bet and the total (Nov 28 2026)
@@ -1297,21 +1477,20 @@ let spotOn = 'main', hist = [], bumped = '', again = ''; // again = a deal to fi
 const DEF = { bst: 0, tlx: 0, bj: 20, fb: 20, mad: 20, ante: 10, tcante: 10, pp: 0, six: 0, bac: 20, p22: 0, pog: 0, war: 0, match: 0, trips: 0 }, pv = k => +pref(k, DEF[k]) || 0; // pending bet on a spot
 const pendMax = k => LIMIT[k][1]();
 function spotsHTML(list) { // [role, key, name, sub, cls]
-  const out = list.map(([role, key, name, sub, cls]) => { const amt = pv(key), on = list.length > 1 && spotOn === role;
-    // side bets show their symbol (K.sideIcon), not the name; the name + odds stay in the tooltip and aria-label
+  const out = list.map(([role, key, name, sub]) => { const amt = pv(key), on = list.length > 1 && spotOn === role;
     const side = role !== 'main', ico = side ? K.sideIcon(key) : '', tip = side ? `${name}${sub ? ' · ' + sub : ''}` : name;
-    return `<button class="bspot ${cls || ''}${side ? ' sym' : ''}${on ? ' on' : ''}${bumped === role ? ' bump' : ''}" data-spot="${role}" title="${esc(tip)}" aria-label="${esc(tip)}${amt ? ' ' + money(amt) : ''}">${amt ? `${K.chips(amt)}<span class="tk-amt">${money(amt)}</span>${side ? `<span class="tk-si-mini">${ico}</span>` : ''}` : side ? ico : `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`}</button>`; }).join('');
+    return `<button type="button" class="spot-pill${on ? ' on' : ''}${bumped === role ? ' bump' : ''}" data-spot="${role}" title="${esc(tip)}" aria-label="${esc(tip)}${amt ? ' ' + money(amt) : ''}">${ico}<span>${esc(name)}</span>${amt ? `<b>${money(amt)}</b>` : ''}</button>`; }).join('');
   bumped = '';
-  return `<div class="bspots">${out}</div>`;
+  return `<div class="spot-bar">${out}</div>`;
 }
 // sideKey = one side bet key, or a list of them (spots 'side', 'side2')
-function rackHTML(mainKey, sideKey, dealAttr, dealLabel, ok, hint) {
+function rackHTML(mainKey, sideKey, dealAttr, dealLabel, ok, hint, spots = '') {
   const sides = [].concat(sideKey || []), key = (spotOn === 'side' && sides[0]) || (spotOn === 'side2' && sides[1]) || mainKey, cur = pv(key), cap = pendMax(key);
   const chips = [1, 5, 25, 100, 500].map(v => `<button class="chip c${v}" data-chip="${v}"${cur >= cap ? ' disabled' : ''} aria-label="Add ${money(v)}"><span>$${v}</span></button>`).join('');
   const any = pv(mainKey) + sides.reduce((a, k) => a + pv(k), 0);
-  return `<div class="rackb"><div class="rack">${chips}</div>
+  return `<p class="rhint">${hint}</p>${spots}<div class="rackb"><div class="rack">${chips}</div>
     <div class="tools">${btn('data-rk="undo"', 'Undo', 'ghost', hist.length > 0)}${btn('data-rk="clear"', 'Clear', 'ghost', any > 0)}${btn('data-rk="x2"', '2x', 'ghost', pv(mainKey) > 0 && pv(mainKey) < pendMax(mainKey))}</div>
-    ${btn(dealAttr, dealLabel, 'gold deal', ok && !busy)}</div><p class="rhint">${hint}</p>`;
+    ${btn(dealAttr, dealLabel, 'gold deal', ok && !busy)}</div>`;
 }
 const btn = (attr, label, cls, ok = true) => `<button class="cbtn ${cls}${pressed === attr ? ' pressed' : ''}" ${attr}${ok ? '' : ' disabled'}>${label}</button>`;
 const syncLine = '';
@@ -1323,50 +1502,87 @@ const BUSTER_PAY = [['3 cards', '1:1'], ['4 cards', '2:1'], ['5 cards', '10:1'],
 const POG_PAY = [['1 free bet', '3:1'], ['2 free bets', '12:1'], ['3 free bets', '30:1'], ['4 free bets', '60:1'], ['5 free bets', '100:1'], ['6 free bets', '300:1'], ['7+ free bets', '1,000:1']];
 // "Full rules" drop-down: a heading per part, an optional lead-in line, a pay table grid, then the rules as a list
 const frSec = (title, items, pay, note) => `<h4>${title}</h4>${note ? `<p>${note}</p>` : ''}${pay ? `<div class="ptab">${pay.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>` : ''}${items.length ? `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>` : ''}`;
+const tapFlipOn = () => !!pref('tapFlip', pref('uthFlip', false));
+const flipToggleBtn = () => { const on = tapFlipOn(); return `<button type="button" class="flip-tog${on ? ' on' : ''}" data-tapflip aria-pressed="${on ? 'true' : 'false'}" title="Tap your cards to flip them over">Tap to flip <b>${on ? 'ON' : 'OFF'}</b></button>`; };
+const bjHid = { bj: { id: '', s: new Set() }, fb: { id: '', s: new Set() }, mad: { id: '', s: new Set() } };
+function bjRevealAll(mode, onlyActive = false) {
+  const st = bjHid[mode], g = T[mode];
+  if (!st) return;
+  if (!onlyActive || !g) { st.s.clear(); return; }
+  const pfx = (g.active || 0) + ':';
+  for (const k of [...st.s]) if (k.startsWith(pfx)) st.s.delete(k);
+}
+function bjHideDouble(mode) {
+  const g = T[mode], st = bjHid[mode];
+  if (!g || !st || !tapFlipOn()) return;
+  if (g.id !== st.id) { st.id = g.id; st.s = new Set(); }
+  const k = g.active || 0, h = g.hands[k];
+  if (h) st.s.add(k + ':' + h.cards.length);
+}
+const bjUpVal = c => !c || c === 'XX' ? 0 : c[0] === 'A' ? 11 : 'TJQK'.includes(c[0]) ? 10 : +c[0];
+
 function blackjack(mode) {
   const fm = mode === 'fb', mm = mode === 'mad', g = T[mode], bk = mode, bet = pref(bk, 20) || 0, live = g && !g.over;
+  const flipOn = tapFlipOn(), hid = bjHid[mode];
+  if (g && g.id !== hid.id) { hid.id = g.id; hid.s = new Set(); }
+  const cardHidden = (k, j, c) => !!(flipOn && c && c !== 'XX' && hid.s.has(k + ':' + j));
+  const anyHid = !!(g && flipOn && g.hands.some((h, k) => h.cards.some((c, j) => cardHidden(k, j, c))));
+  const bjHold = !!(g && g.over && anyHid);
+  const showOver = !!(g && g.over && !bjHold);
+  const liveUI = !!(live || bjHold);
+  const canTapNow = !!(g && (g.over || mm));
+  const bjCard = (c, k, j) => cardHidden(k, j, c)
+    ? (canTapNow ? `<div class="card back tapflip" data-bjflip="${mode}|${k}:${j}" role="button" tabindex="0" aria-label="Tap to flip doubled card"></div>` : '<div class="card back"></div>')
+    : card(c);
   const sideKeys = fm ? ['p22', 'pog'] : mm ? ['war', 'match'] : ['tlx', 'bst'], sideAmt = sideKeys.reduce((a, k) => a + (pref(k, 0) || 0), 0);
   if (!sideKeys.length) spotOn = 'main';
-  const spots = live ? '' : spotsHTML([['main', bk, 'Bet', `$1 to $${(+S.maxBet).toLocaleString()}`],
+  const spots = liveUI ? '' : spotsHTML([['main', bk, 'Bet', `$1 to $${(+S.maxBet).toLocaleString()}`],
     ...(fm ? [['side', 'p22', 'Push 22', 'pays 12:1', 'sm'], ['side2', 'pog', 'Pot of Gold', 'up to 1,000:1', 'sm']] : []),
     ...(mm ? [['side', 'war', 'War', 'pays 1:1', 'sm'], ['side2', 'match', 'Match', 'up to 12:1', 'sm']] : []),
     ...(!fm && !mm ? [['side', 'tlx', 'Trilux', '10:1 · straight flush 16:1', 'sm'], ['side2', 'bst', 'Buster', 'up to 1,000:1', 'sm']] : [])]);
   let inner = '<div class="lbl">Dealer</div><div class="hand">' + card('__') + card('__') + '</div><div class="lbl">' + esc(S.me.name) + '</div><div class="hand">' + card('__') + (mm ? '' : card('__')) + '</div>';
   if (g) {
     const many = g.hands.length > 2;
+    const dealerCards = g.dealer;
     const dTxt = g.over ? (g.d22 ? '22 · pushes' : g.dealerTotal > 21 ? `${g.dealerTotal} · bust${g.bst ? ` · ${g.dealer.length} cards` : ''}` : g.dealerTotal) : `${g.dealerTotal} + ?`;
     const x = h => mm ? Math.round(h.bet / g.bet) : 1;
     const stake = h => [h.bet ? money(h.bet) : '', h.free ? `<span class="ftag">FREE ${money(h.free)}</span>` : '', x(h) > 1 ? `<span class="ftag dd">${x(h)}x</span>` : ''].filter(Boolean).join(' ');
     const name = k => g.hands.length === 1 ? esc(S.me.name) : many ? `Hand ${k + 1}` : `${esc(S.me.name)} · hand ${k + 1}`;
     const tagOf = (res, txt) => `<span data-late class="tag ${res}">${txt}</span>`;
     const sd = g.sides || {};
-    inner = `<div class="lbl">Dealer <span class="tot" data-late>${dTxt}</span></div><div class="hand">${g.dealer.map(card).join('')}</div><div class="hands${many ? ' many' : ''}">` +
-      g.hands.map((h, k) => `<div><div class="lbl${live && g.active === k && g.hands.length > 1 ? ' on' : ''}">${name(k)} · ${stake(h)}${h.freeDbl ? ' (free double)' : h.doubled && !mm ? ' (doubled)' : ''}
-        <span class="tot" data-late>${h.soft && h.total < 21 && live && g.active === k ? `${h.total - 10} / ${h.total}` : h.total}</span>${h.res ? tagOf(h.res, { win: 'WIN', bj: 'BLACKJACK', push: g.d22 ? 'DEALER 22 · PUSH' : 'PUSH', lose: 'LOSE', bust: 'BUST' }[h.res]) : ''}</div>
-        <div class="hand">${h.cards.map(card).join('')}${mm && live && h.cards.length === 1 ? card('__') : ''}</div></div>`).join('') + '</div>';
+    inner = `${bjHold ? '<span data-bjhold hidden></span>' : ''}<div class="lbl">Dealer <span class="tot" data-late>${dTxt}</span></div><div class="hand">${dealerCards.map(card).join('')}</div><div class="hands${many ? ' many' : ''}">` +
+      g.hands.map((h, k) => {
+        const hHid = h.cards.some((c, j) => cardHidden(k, j, c));
+        const showRes = !hHid && (showOver || (!g.over && h.res === 'bust'));
+        const totTxt = hHid ? '?' : (h.soft && h.total < 21 && live && g.active === k ? `${h.total - 10} / ${h.total}` : h.total);
+        const lateCls = showRes ? (h.res === 'bj' || h.res === 'win' ? ' data-late-cls="win-glow"' : h.res === 'bust' ? ' data-late-cls="bust-dim"' : '') : '';
+        return `<div><div class="lbl${live && g.active === k && g.hands.length > 1 ? ' on' : ''}">${name(k)} · ${stake(h)}${h.freeDbl ? ' (free double)' : h.doubled && !mm ? ' (doubled)' : ''}
+        <span class="tot" data-late>${totTxt}</span>${showRes && h.res ? tagOf(h.res, { win: 'WIN', bj: 'BLACKJACK', push: g.d22 ? 'DEALER 22 · PUSH' : 'PUSH', lose: 'LOSE', bust: 'BUST' }[h.res]) : ''}</div>
+        <div class="hand${h.doubled || h.freeDbl ? ' dd-hand' : ''}"${lateCls}>${h.cards.map((c, j) => bjCard(c, k, j)).join('')}${mm && live && h.cards.length === 1 ? card('__') : ''}</div></div>`;
+      }).join('') + '</div>';
+    const initHid = flipOn && g.hands[0] && g.hands[0].cards.slice(0, mm ? 1 : 2).some((c, j) => cardHidden(0, j, c));
     const sl = [];
-    if (g.side) sl.push(`<span class="sb">${K.sideIcon('p22')} ${money(g.side)}${g.over ? tagOf(g.sideWin ? 'win' : 'lose', g.sideWin ? 'WIN 12:1' : 'LOSE') : ''}</span>`);
+    if (g.side) sl.push(`<span class="sb">${K.sideIcon('p22')} ${money(g.side)}${showOver ? tagOf(g.sideWin ? 'win' : 'lose', g.sideWin ? 'WIN 12:1' : 'LOSE') : ''}</span>`);
     if (g.pog) { const n = Math.min(g.fb, 7), odds = [0, 3, 12, 30, 60, 100, 300, 1000][n];
-      sl.push(`<span class="sb">${K.sideIcon('pog')} ${money(g.pog)} · ${g.fb} free bet${g.fb === 1 ? '' : 's'}${g.over ? tagOf(g.pogWin ? 'win' : 'lose', g.pogWin ? `WIN ${odds.toLocaleString()}:1` : 'LOSE') : ''}</span>`); }
-    if (g.war && sd.war) sl.push(`<span class="sb">${K.sideIcon('war')} ${money(g.war)}${tagOf(sd.war.res === 'tie' ? 'push' : sd.war.res, sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE · HALF BACK' : 'LOSE')}</span>`);
-    if (g.match && sd.match) sl.push(`<span class="sb">${K.sideIcon('match')} ${money(g.match)}${tagOf(sd.match.res, sd.match.res === 'win' ? `${sd.match.kind.toUpperCase()} ${sd.match.x}:1` : 'LOSE')}</span>`);
-    if (g.tlx && sd.tlx) sl.push(`<span class="sb">${K.sideIcon('tlx')} ${money(g.tlx)}${tagOf(sd.tlx.res, sd.tlx.res === 'win' ? `${sd.tlx.kind.toUpperCase()} ${sd.tlx.x}:1` : 'LOSE')}</span>`);
+      sl.push(`<span class="sb">${K.sideIcon('pog')} ${money(g.pog)} · ${g.fb} free bet${g.fb === 1 ? '' : 's'}${showOver ? tagOf(g.pogWin ? 'win' : 'lose', g.pogWin ? `WIN ${odds.toLocaleString()}:1` : 'LOSE') : ''}</span>`); }
+    if (g.war && sd.war) sl.push(`<span class="sb">${K.sideIcon('war')} ${money(g.war)}${initHid ? '' : tagOf(sd.war.res === 'tie' ? 'push' : sd.war.res, sd.war.res === 'win' ? 'WIN 1:1' : sd.war.res === 'tie' ? 'TIE · HALF BACK' : 'LOSE')}</span>`);
+    if (g.match && sd.match) sl.push(`<span class="sb">${K.sideIcon('match')} ${money(g.match)}${initHid ? '' : tagOf(sd.match.res, sd.match.res === 'win' ? `${sd.match.kind.toUpperCase()} ${sd.match.x}:1` : 'LOSE')}</span>`);
+    if (g.tlx && sd.tlx) sl.push(`<span class="sb">${K.sideIcon('tlx')} ${money(g.tlx)}${initHid ? '' : tagOf(sd.tlx.res, sd.tlx.res === 'win' ? `${sd.tlx.kind.toUpperCase()} ${sd.tlx.x}:1` : 'LOSE')}</span>`);
     if (g.bst) { const n = g.bstN, nm = n >= 8 ? '8+' : n, x = BUSTER[Math.min(Math.max(n, 3), 8)];
-      sl.push(`<span class="sb">${K.sideIcon('bst')} ${money(g.bst)}${!g.over ? ' · dealer plays it out' : g.bstWin ? tagOf('win', `${nm} CARDS · ${x.toLocaleString()}:1`) : tagOf('lose', 'LOSE')}</span>`); }
+      sl.push(`<span class="sb">${K.sideIcon('bst')} ${money(g.bst)}${!showOver ? ' · dealer plays it out' : g.bstWin ? tagOf('win', `${nm} CARDS · ${x.toLocaleString()}:1`) : tagOf('lose', 'LOSE')}</span>`); }
     if (sl.length) inner += `<div class="lbl sides2">${sl.join('')}</div>`;
-    inner += (live ? betChip(g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0) + (g.tlx || 0)) : '') + (g.over ? stampOf(g.money, g.net) : '');
+    inner += (liveUI ? betChip(g.hands.reduce((a, h) => a + h.bet, 0) + (g.side || 0) + (g.pog || 0) + (g.bst || 0) + (g.tlx || 0)) : '') + (showOver ? stampOf(g.money, g.net) : '');
   }
-  inner += spots;
   const need = bet + sideAmt, spotName = { main: 'Bet', side: fm ? 'Push 22' : mm ? 'War' : 'Trilux', side2: fm ? 'Pot of Gold' : mm ? 'Match' : 'Buster' };
   const hint = bet < 1 ? 'Tap chips to bet.' : sideKeys.length ? `Betting on ${spotName[spotOn] || 'Bet'}. Tap a spot to switch.` : 'Your bet stays for the next hand.';
   // the same buttons in the same places every time; the bet chips stay put underneath. Free doubles and splits turn green.
   // Double Down Madness: Hit, Stand (from your second card on) and Double, which adds your whole bet again, as often as you like
   const one = mm && g && g.hands[0].cards.length === 1, h0 = g && g.hands[0];
-  const madHint = !live || !mm ? '' : `<p class="rhint">${one ? (h0.cards[0][0] === 'A' ? 'Ace: one more card only. Hit or double.' : 'Hit or double for your second card.')
+  const madHint = !liveUI || !mm ? '' : `<p class="rhint">${bjHold ? 'Tap your card to reveal.' : one ? (h0.cards[0][0] === 'A' ? 'Ace: one more card only. Hit or double.' : 'Hit or double for your second card.')
     : `Double +${money(h0.bet)} for one more card, as often as you like.`}</p>`;
-  const controls = `<div class="ctlbox">${live && mm ? `<div class="slots" style="--n:3">${btn('data-bj="hit"', 'Hit', 'gold')}${btn('data-bj="stand"', 'Stand', '', g.canStand)}${btn('data-bj="double"', `Double +${money(g.dblCost)}`, 'free tight', g.canDouble)}</div>${madHint}`
-    : live ? `<div class="slots">${btn('data-bj="hit"', 'Hit', 'gold')}${btn('data-bj="stand"', 'Stand', '')}${btn('data-bj="double"', g.freeDouble ? 'Free double' : 'Double', g.freeDouble ? 'free' : 'ghost', g.canDouble)}${btn('data-bj="split"', g.freeSplit ? 'Free split' : 'Split', g.freeSplit ? 'free' : 'ghost', g.canSplit)}</div>`
-    : rackHTML(bk, sideKeys.length ? sideKeys : null, `data-do="${bk}-deal"`, `Deal ${money(need)}`, bet >= 1 && need <= (S.me.bal || 0), hint)}</div>`;
+  const controls = `<div class="ctlbox">${liveUI && mm ? `<div class="slots" style="--n:3">${btn('data-bj="hit"', 'Hit', 'gold', !bjHold)}${btn('data-bj="stand"', 'Stand', '', !bjHold && g.canStand)}${btn('data-bj="double"', `Double +${money(g.dblCost)}`, 'free tight', !bjHold && g.canDouble)}</div>${madHint}`
+    : liveUI ? `<div class="slots">${btn('data-bj="hit"', 'Hit', 'gold', !bjHold)}${btn('data-bj="stand"', 'Stand', '', !bjHold)}${btn('data-bj="double"', g.freeDouble ? 'Free double' : 'Double', g.freeDouble ? 'free' : 'ghost', !bjHold && g.canDouble)}${btn('data-bj="split"', g.freeSplit ? 'Free split' : 'Split', g.freeSplit ? 'free' : 'ghost', !bjHold && g.canSplit)}</div>`
+    : rackHTML(bk, sideKeys.length ? sideKeys : null, `data-do="${bk}-deal"`, `Deal ${money(need)}`, bet >= 1 && need <= (S.me.bal || 0), hint, spots)}</div>`;
   const max = S.maxSide || 25;
   const short = fm ? 'Free doubles on 9 to 11 · free splits · dealer 22 pushes · Push 22 12:1 · Pot of Gold up to 1,000:1'
     : mm ? 'One card, double as often as you like · no splits · dealer 22 pushes · War and Match side bets'
@@ -1385,32 +1601,54 @@ function blackjack(mode) {
       + frSec(`${K.sideIcon('tlx')} Trilux · $0 to $${max}`, ['Paid on the deal, win or lose the hand', 'A-2-3 and Q-K-A count as straights'], TRILUX_PAY, "Your first two cards + the dealer's up card:")
       + frSec(`${K.sideIcon('bst')} Buster · $0 to $${max}`, ["Loses when the dealer doesn't bust or has blackjack", 'With Buster down, the dealer always plays the hand out, even if you bust'], BUSTER_PAY, "Wins when the dealer busts, paid by the cards in the dealer's busted hand:")
       + '<p class="same">Same as /blackjack.</p>';
-  return `${balBar(fm ? 'Free Bet' : mm ? 'Double Down Madness' : 'Blackjack', g && g.over ? g.net : 0)}${felt(g ? g.id : '', inner)}${controls}<div class="err">${esc(T.err)}</div>
+  return `<div class="solo-shell">${balBar(fm ? 'Free Bet' : mm ? 'Double Down Madness' : 'Blackjack', showOver ? g.net : 0, flipToggleBtn())}${felt(g ? g.id : '', inner)}${controls}</div><div class="err">${esc(T.err)}</div>
     <p class="rules">${short}</p><details class="pay fr"><summary>Full rules</summary>${rules}</details>${syncLine}`;
 }
 
 // ---------- Ultimate Hold'em ----------
+let uthRevId = '', uthRev = new Set();
+function uthRevealCurrent() {
+  const g = T.uth;
+  if (!g) return;
+  if (g.id !== uthRevId) { uthRevId = g.id; uthRev = new Set(); }
+  g.me.forEach((c, i) => { if (c && c !== 'XX') uthRev.add('m' + i); });
+}
 function uth() {
-  const g = T.uth, ante = pref('ante', 10) || 0, trips = pref('trips', 0) || 0, done = g && g.stage === 'done';
-  const spots = g && !done ? '' : spotsHTML([['side', 'trips', 'Trips', 'up to 50:1', 'sm'], ['main', 'ante', 'Ante', `$1 to $${S.maxAnte}`]]);
+  const g = T.uth, ante = pref('ante', 10) || 0, trips = pref('trips', 0) || 0, done = g && g.stage === 'done', live = g && !done;
+  const flipOn = tapFlipOn();
+  if (g && g.id !== uthRevId) { uthRevId = g.id; uthRev = new Set(); }
+  const ucard = (c, k) => {
+    if (!c || c === 'XX') return card('__');
+    if (live && flipOn && !uthRev.has(k)) {
+      return `<div class="card back tapflip" data-uflip="${k}" role="button" tabindex="0" aria-label="Tap to flip card"></div>`;
+    }
+    return card(c);
+  };
+  const flipBtn = flipToggleBtn();
+  const spots = live ? '' : spotsHTML([['side', 'trips', 'Trips', 'up to 50:1', 'sm'], ['main', 'ante', 'Ante', `$1 to $${S.maxAnte}`]]);
   let inner;
-  if (!g) inner = `<div class="lbl">Dealer</div><div class="hand">${card('__')}${card('__')}</div><div class="lbl">Board</div><div class="hand uth-board">${Array(5).fill(card('__')).join('')}</div><div class="lbl">${esc(S.me.name)}</div><div class="hand">${card('__')}${card('__')}</div>${spots}`;
-  else inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div><div class="hand">${g.dealer.map(card).join('')}</div>
+  if (!g) inner = `<div class="lbl">Dealer</div><div class="hand">${card('__')}${card('__')}</div><div class="lbl">Board</div><div class="hand uth-board">${Array(5).fill(card('__')).join('')}</div><div class="lbl">${esc(S.me.name)}</div><div class="hand">${card('__')}${card('__')}</div>`;
+  else {
+    const holeHid = live && flipOn && g.me.some((c, i) => c && c !== 'XX' && !uthRev.has('m' + i));
+    const handTxt = holeHid ? 'Tap cards to flip' : g.myHand;
+    const meLate = done ? (g.res === 'win' ? ' data-late-cls="win-glow"' : (g.res === 'lose' || g.res === 'fold') ? ' data-late-cls="bust-dim"' : '') : '';
+    inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div><div class="hand">${g.dealer.map(card).join('')}</div>
       <div class="lbl">Board</div><div class="hand uth-board">${g.board.map(c => c === 'XX' ? card('__') : card(c)).join('')}</div>
-      <div class="lbl">${esc(S.me.name)} <span class="tot" data-late>${esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res}">${g.res.toUpperCase()}</span>` : ''}</div><div class="hand">${g.me.map(card).join('')}</div>
-      ${done ? spots : betChip(g.onTable)}${done ? stampOf(g.money, g.net) : ''}`;
+      <div class="lbl">${esc(S.me.name)} <span class="tot" data-late>${esc(handTxt)}</span>${done ? `<span data-late class="tag ${g.res}">${g.res.toUpperCase()}</span>` : ''}</div><div class="hand"${meLate}>${g.me.map((c, i) => ucard(c, 'm' + i)).join('')}</div>
+      ${done ? '' : betChip(g.onTable)}${done ? stampOf(g.money, g.net) : ''}`;
+  }
   // two buttons that never move: the bet (or Deal) and check/fold, right under the table; results and chips go below them
-  const live = g && !done, st = live ? g.stage : '', a = live ? g.ante : ante;
+  const st = live ? g.stage : '', a = live ? g.ante : ante;
   const b = (m, cls) => btn(`data-uth="b${m}"`, `Bet ${m}x ${money(a * m)}`, cls, live && g.afford[m]);
   // check / fold on the left, the bet on the right, like /live and the poker room
   const need = ante * 3 + trips, hint = ante < 1 ? 'Tap chips to bet.' : `Betting on ${spotOn === 'side' ? 'Trips' : 'Ante'}. Tap ${spotOn === 'side' ? 'Ante' : 'Trips'} to switch.`;
   const slots = `<div class="ctlbox">${live ? `<div class="slots" style="--n:2">${st === 'river' ? btn('data-uth="fold"', 'Fold', 'ghost') : btn('data-uth="chk"', 'Check', 'ghost')}${st === 'pre' ? b(4, 'gold') : st === 'flop' ? b(2, 'gold') : b(1, 'gold')}</div>`
-    : rackHTML('ante', 'trips', 'data-do="uth-deal"', `Deal ${money(need)}`, ante >= 1 && need <= (S.me.bal || 0), hint)}</div>`;
+    : rackHTML('ante', 'trips', 'data-do="uth-deal"', `Deal ${money(need)}`, ante >= 1 && need <= (S.me.bal || 0), hint, spots)}</div>`;
   const controls = `<p class="rules stage">${!live ? 'Ante + blind, then bet 4x pre-flop, 2x on the flop or 1x on the river.'
       : st === 'pre' ? 'Bet 4x or check.' : st === 'flop' ? 'Bet 2x or check.' : 'Bet 1x or fold.'}
       ${live ? `Ante ${money(g.ante)} · Blind ${money(g.ante)}${g.trips ? ` · ${K.sideIcon('trips')} ${money(g.trips)}` : ''}${g.held ? ` · ${money(g.held)} held for the river bet` : ''}` : ''}</p>`;
   const lines = done ? `<div class="lines" data-late>${g.lines.map(([b, why, amt]) => `<div><b>${esc(b)}</b><span>${esc(why)}</span><span class="${amt > 0 ? 'pos' : amt < 0 ? 'neg' : ''}">${amt ? signed(amt) : '$0'}</span></div>`).join('')}</div>` : '';
-  return `${balBar("Ultimate Hold'em", done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}<div class="err">${esc(T.err)}</div>${lines}${controls}
+  return `<div class="solo-shell">${balBar("Ultimate Hold'em", done ? g.net : 0, flipBtn)}${felt(g ? g.id : '', inner)}${slots}</div><div class="err">${esc(T.err)}</div>${lines}${controls}
     <details class="pay"><summary>Payouts</summary>${esc(S.uthPaytable)}</details>${syncLine}`;
 }
 
@@ -1421,20 +1659,20 @@ function tc() {
   const spots = live ? '' : spotsHTML([['side', 'pp', 'Pair Plus', 'up to 40:1', 'sm'], ['main', 'tcante', 'Ante', `$1 to $${S.maxTcAnte || 100}`], ['side2', 'six', '6 Card Bonus', 'up to 1,000:1', 'sm']]);
   const three = cs => `<div class="hand">${cs.map(card).join('')}</div>`;
   let inner;
-  if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'])}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}${spots}`;
+  if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'])}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}`;
   else {
     const ppSb = g.pp ? `<span class="sb">${K.sideIcon('pp')} ${money(g.pp)} <span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span></span>` : '';
     const sixSb = g.six ? `<span class="sb">${K.sideIcon('six')} ${money(g.six)} ${done ? `<span data-late class="tag ${g.sixX ? 'win' : 'lose'}">${g.sixX ? `${esc(g.sixHand.toUpperCase())} · ${g.sixX}:1` : 'NO HAND'}</span>` : '<span class="tag">WITH THE DEALER\'S 3</span>'}</span>` : '';
     const ppTag = ppSb || sixSb ? `<div class="lbl sides2">${ppSb}${sixSb}</div>` : '';
     inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.res === 'fold' ? '' : g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div>${three(g.dealer)}
       <div class="lbl${live ? ' on' : ''}">${esc(S.me.name)} <span class="tot" data-late>${esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res === 'fold' ? 'lose' : g.res}">${g.res.toUpperCase()}</span>` : ''}</div>${three(g.me)}
-      ${ppTag}${done ? spots : betChip(g.ante)}${done ? stampOf(g.money, g.net) : ''}`;
+      ${ppTag}${done ? '' : betChip(g.ante)}${done ? stampOf(g.money, g.net) : ''}`;
   }
   const need = ante * 2 + pp + sx, short = ante >= 1 && need > (S.me.bal || 0);
   const hint = ante < 1 ? 'Tap chips to bet the Ante.' : short ? `You need ${money(need)}: the Ante, the same again for Play${pp || sx ? ', plus your side bets' : ''}.`
     : `Betting on ${{ side: 'Pair Plus', side2: '6 Card Bonus' }[spotOn] || 'Ante'}. Tap a spot to switch.`;
   const slots = `<div class="ctlbox">${live ? `<div class="slots" style="--n:2">${btn('data-tc="fold"', 'Fold', 'ghost')}${btn('data-tc="play"', `Play ${money(g.ante)}`, 'gold')}</div>`
-    : rackHTML('tcante', ['pp', 'six'], 'data-do="tc-deal"', `Deal ${money(ante + pp + sx)}`, ante >= 1 && !short, hint)}</div>`;
+    : rackHTML('tcante', ['pp', 'six'], 'data-do="tc-deal"', `Deal ${money(ante + pp + sx)}`, ante >= 1 && !short, hint, spots)}</div>`;
   const stage = `<p class="rules stage">${live ? `Play bets ${money(g.ante)} (already held from your chips) · Fold gives up the Ante and the held ${money(g.ante)} comes back.`
     : `Ante, look at your three cards, then Play or Fold. Deal holds the Play bet too, so you need ${money(need)}.`}</p>`;
   const lines = done ? `<div class="lines" data-late>${g.lines.map(([b, why, amt]) => `<div><b>${esc(b)}</b><span>${esc(why)}</span><span class="${amt > 0 ? 'pos' : amt < 0 ? 'neg' : ''}">${amt ? signed(amt) : '$0'}</span></div>`).join('')}</div>` : '';
@@ -1443,7 +1681,7 @@ Ante bonus (whenever you Play, even if the dealer wins): straight flush 5:1 · t
 Pair Plus (only your three cards, paid even if you fold): straight flush 40:1 · trips 30:1 · straight 6:1 · flush 4:1 · pair 1:1.
 6 Card Bonus (your three + the dealer's three, best five cards, paid even if you fold): royal flush 1,000:1 · straight flush 200:1 · four of a kind 100:1 · full house 25:1 · flush 15:1 · straight 10:1 · trips 7:1.
 Hand order: straight flush, trips, straight, flush, pair, high card. A-2-3 is the lowest straight. One fresh deck every hand.`;
-  return `${balBar('Three Card Poker', done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}<div class="err">${esc(T.err)}</div>${lines}${stage}
+  return `<div class="solo-shell">${balBar('Three Card Poker', done ? g.net : 0)}${felt(g ? g.id : '', inner)}${slots}</div><div class="err">${esc(T.err)}</div>${lines}${stage}
     <details class="pay"><summary>Payouts</summary>${pay}</details>${syncLine}`;
 }
 
@@ -1451,8 +1689,8 @@ Hand order: straight flush, trips, straight, flush, pair, high card. A-2-3 is th
 function baccarat() {
   const r = T.bac, bet = pref('bac', 20) || 0, side = pref('side', 'banker');
   // one bet: tap Player, Tie or Banker on the table to move your chips there
-  const bspots = `<div class="bspots">${['player', 'tie', 'banker'].map(k => { const [n, p] = { player: ['Player', 'pays 1:1'], tie: ['Tie', 'pays 8:1'], banker: ['Banker', 'pays 0.95:1'] }[k], on = side === k;
-    return `<button class="bspot rect${on ? ' on' : ''}${on && bumped === 'main' ? ' bump' : ''}" data-spot="bac-${k}" aria-label="${n}">${on && bet ? `${K.chips(bet)}<span class="tk-amt">${money(bet)}</span>` : `${n}<small>${p}</small>`}</button>`; }).join('')}</div>`;
+  const bspots = `<div class="spot-bar">${['player', 'tie', 'banker'].map(k => { const n = { player: 'Player', tie: 'Tie', banker: 'Banker' }[k], on = side === k;
+    return `<button type="button" class="spot-pill${on ? ' on' : ''}${on && bumped === 'main' ? ' bump' : ''}" data-spot="bac-${k}" aria-label="${n}"><span>${n}</span>${on && bet ? `<b>${money(bet)}</b>` : ''}</button>`; }).join('')}</div>`;
   bumped = ''; spotOn = 'main';
   const SIDES = { player: ['Player', 'pays 1:1', 'var(--vio)'], banker: ['Banker', 'pays 0.95:1', 'var(--gold)'], tie: ['Tie', 'pays 8:1', 'var(--up)'] };
   let inner = `<div class="bacrow"><div><div class="lbl">Player</div><div class="hand">${card('__')}${card('__')}</div></div><div><div class="lbl">Banker</div><div class="hand">${card('__')}${card('__')}</div></div></div>`;
@@ -1463,9 +1701,8 @@ function baccarat() {
       <div class="lbl sum" data-late style="margin-top:6px">${w === 'tie' ? `Tie ${c.ps}–${c.bs}` : `${SIDES[w][0]} wins ${Math.max(c.ps, c.bs)}–${Math.min(c.ps, c.bs)}`}${c.natural ? ' · natural' : ''} · you bet ${money(r.bet)} on ${SIDES[r.side][0]}</div>
       ${resultStamp({ main: r.net, rows: [[`${SIDES[r.side][0]} ${money(r.bet)}`, r.net]], net: r.net })}`;
   }
-  inner += bspots;
-  return `${balBar('Baccarat', r ? r.net : 0)}${felt(r ? r.n : '', inner, ' bac')}
-    <div class="ctlbox">${rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`)}</div><div class="err">${esc(T.err)}</div>
+  return `<div class="solo-shell">${balBar('Baccarat', r ? r.net : 0)}${felt(r ? r.n : '', inner, ' bac')}
+    <div class="ctlbox">${rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`, bspots)}</div></div><div class="err">${esc(T.err)}</div>
     <p class="rules">6 decks, standard third-card rules · Player and Banker push on a tie</p>${syncLine}`;
 }
 
@@ -1740,9 +1977,20 @@ function wire() {
     if (d.startsWith('bac-')) { if (pref('side', 'banker') !== d.slice(4)) { setPref('side', d.slice(4)); bumped = 'main'; SND.chips(0, 1); } }
     else spotOn = d;
     render(); });
-  document.querySelectorAll('[data-bj]').forEach(b => b.onclick = () => { pressed = `data-bj="${b.dataset.bj}"`; const k = bjKey(); actSound(b.dataset.bj);
-    play({ a: 'bj-act', id: T[k].id, do: b.dataset.bj }, j => { T[k] = j.hand; }, ['hit', 'double'].includes(b.dataset.bj) ? incomingCard : null); });
-  document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
+  document.querySelectorAll('[data-tapflip]').forEach(b => b.onclick = () => { const on = !tapFlipOn(); setPref('tapFlip', on); setPref('uthFlip', on); if (!on) { uthRevealCurrent(); bjRevealAll('bj'); bjRevealAll('fb'); bjRevealAll('mad'); } SND.chips(0, 1); render(); });
+  document.querySelectorAll('[data-bjflip]').forEach(el => {
+    const flipIt = () => { const [m, k] = el.dataset.bjflip.split('|'); if (bjHid[m]) bjHid[m].s.delete(k); render(); };
+    el.onclick = flipIt;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flipIt(); } };
+  });
+  document.querySelectorAll('[data-bj]').forEach(b => b.onclick = () => { const k = bjKey(), act = b.dataset.bj; bjRevealAll(k, true); if (act === 'double') bjHideDouble(k); pressed = `data-bj="${act}"`; actSound(act);
+    play({ a: 'bj-act', id: T[k].id, do: act }, j => { T[k] = j.hand; }, ['hit', 'double'].includes(act) ? incomingCard : null); });
+  document.querySelectorAll('[data-uflip]').forEach(el => {
+    const flipIt = () => { uthRev.add(el.dataset.uflip); render(); };
+    el.onclick = flipIt;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flipIt(); } };
+  });
+  document.querySelectorAll('[data-uth]').forEach(b => b.onclick = () => { uthRevealCurrent(); pressed = `data-uth="${b.dataset.uth}"`; actSound(b.dataset.uth); play({ a: 'uth-act', id: T.uth.id, do: b.dataset.uth }, j => { T.uth = j.hand; }); });
   document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { pressed = `data-tc="${b.dataset.tc}"`; actSound(b.dataset.tc === 'play' ? 'b1' : 'fold'); play({ a: 'tc-act', id: T.tc.id, do: b.dataset.tc }, j => { T.tc = j.hand; }); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => {
     const d = b.dataset.do; pressed = `data-do="${d}"`; if (d.endsWith('-deal')) { SND.chips(0, 3); setPref('lastg', d.slice(0, -5)); }
