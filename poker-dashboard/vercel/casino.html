@@ -863,6 +863,23 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 .card.peelable .curl.t { background: linear-gradient(to top, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
 .card.peelable .curl.r { background: linear-gradient(to right, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
 .card.peelable .curl.l { background: linear-gradient(to left, rgba(0,0,0,.35), #ede7d6 45%, #fffdf6 70%, rgba(0,0,0,.18)); }
+/* baccarat: big cards that fill the table (sized by the window so six fit across a phone) */
+.solo-shell .felt.bac .bacrow { gap: clamp(14px, 4vw, 64px); }
+.solo-shell .felt.bac .bacrow .lbl { font-size: clamp(15px, 2.4vh, 22px); margin-bottom: 10px; }
+.solo-shell .felt.bac .bacrow .hand { gap: clamp(5px, 1vw, 12px); flex-wrap: nowrap; }
+.solo-shell .felt.bac .bacrow .card { --cw: min(128px, 17vh, calc((100vw - 76px) / 6.6)); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
+.solo-shell .felt.bac .bacrow .card i { font-size: calc(var(--cw) * .38); }
+.solo-shell .felt.bac .bacrow .card.back, .solo-shell .felt.bac .bacrow .card.peelable .peel { border-width: calc(var(--cw) * .055); }
+/* the result sits under the cards here, not over them */
+.solo-shell .felt.bac .result, .solo-shell .felt.bac .result.flat { position: static !important; transform: rotate(-2deg) !important; margin: 0 auto !important; }
+@media (max-width: 640px) {
+  /* phones: Player above Banker, so three cards fit across big */
+  .solo-shell .felt.bac .bacrow { grid-template-columns: 1fr; gap: 10px; justify-items: center; }
+  .solo-shell .felt.bac .bacrow .card { --cw: min(104px, 10.5vh, calc((100vw - 60px) / 3.5)); }
+  .solo-shell .felt.bac .lbl.sum { font-size: 12px; margin-top: 2px !important; }
+  .solo-shell .felt.bac .result { font-size: 30px; display: inline-block !important; }
+  .solo-shell .felt.bac .result .mc { display: block; margin: 6px -20px -4px; }
+}
 /* baccarat third card: a slow turn */
 .felt .card.flip.sq, .card.flip.sq::after { animation-duration: .72s; }
 .hand.win-glow.still .card::after { display: none; }
@@ -1757,8 +1774,7 @@ function baccarat() {
   const q = BQ && r && BQ.n === r.n ? bqView(r) : null;
   if (q) {
     const side = i => `<div><div class="lbl">${i ? 'Banker' : 'Player'}${q.tot[i] === null ? '' : ` <span class="tot" data-late>${q.tot[i]}</span>`}</div><div class="hand">${q.cards[i]}</div></div>`;
-    inner = `<span data-bjhold hidden></span><div class="bacrow">${side(0)}${side(1)}</div>
-      <div class="lbl sum" style="margin-top:6px">${q.mine ? 'Your turn: drag a card to peel it, or tap it' : q.busy}</div>`;
+    inner = `<span data-bjhold hidden></span><div class="bacrow">${side(0)}${side(1)}</div>`;
   } else if (r) {
     const c = r.coup, w = c.winner;
     inner = `<div class="bacrow"><div><div class="lbl">Player <span class="tot" data-late>${c.ps}</span>${w === 'player' ? '<span data-late class="tag win">WINS</span>' : ''}</div><div class="hand">${c.p.map(card).join('')}</div></div>
@@ -1767,8 +1783,8 @@ function baccarat() {
       ${resultStamp({ main: r.net, rows: [[`${SIDES[r.side][0]} ${money(r.bet)}`, r.net]], net: r.net })}`;
   }
   return `<div class="solo-shell">${balBar('Baccarat', r && !q ? r.net : 0, flipToggleBtn())}${felt(r ? r.n : '', inner, ' bac')}
-    <div class="ctlbox">${q ? `<p class="rhint">${q.mine ? `Squeeze your ${q.mineName} cards` : 'Watch the deal'}</p><div class="slots" style="--n:1">${btn('data-bq="all"', 'Reveal all', 'ghost')}</div>` : rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`, bspots)}</div></div><div class="err">${esc(T.err)}</div>
-    <p class="rules">6 decks, standard third-card rules · Player and Banker push on a tie${tapFlipOn() ? ' · Tap to flip: you squeeze the side you bet on' : ''}</p>${syncLine}`;
+    <div class="ctlbox">${q ? `<div class="slots" style="--n:1">${btn('data-bq="all"', 'Reveal all', 'ghost')}</div>` : rackHTML('bac', null, 'data-do="bac-deal"', `Deal ${money(bet)}`, bet >= 1 && bet <= (S.me.bal || 0), bet < 1 ? 'Tap chips to place your bet.' : `On ${SIDES[side][0]}. Tap a spot to move it.`, bspots)}</div></div><div class="err">${esc(T.err)}</div>
+    <p class="rules">6 decks, standard third-card rules · Player and Banker push on a tie</p>${syncLine}`;
 }
 
 // ---------- baccarat squeeze (Tap to flip on, Dec 21 2026) ----------
@@ -1797,9 +1813,7 @@ function bqView(r) {
     if (shown.has(k)) return card(x);
     if (peel.has(k)) return card(x).replace('class="card ', `data-bq="${k}" tabindex="0" role="button" aria-label="Peel this card" class="card peelable `).replace(/<\/div>$/, '<div class="peel"></div><div class="curl"></div></div>');
     return card('XX'); }).join(''));
-  const mine = peel.size > 0, mineName = BQ.side === 'tie' ? '' : BQ.side === 'banker' ? 'Banker' : 'Player';
-  const busy = cur.deal ? 'Dealing…' : cur.rev ? `${cur.rev[0][0] ? 'Banker' : 'Player'} turns over…` : '';
-  return { cards, tot, mine, mineName, busy };
+  return { cards, tot };
 }
 // move to the next step after the current one has played out; your own squeeze steps wait for you
 function bqNext() {
