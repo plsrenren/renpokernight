@@ -867,7 +867,7 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 .solo-shell .felt.bac .bacrow { gap: clamp(14px, 4vw, 64px); }
 .solo-shell .felt.bac .bacrow .lbl { font-size: clamp(15px, 2.4vh, 22px); margin-bottom: 10px; }
 .solo-shell .felt.bac .bacrow .hand { gap: clamp(5px, 1vw, 12px); flex-wrap: nowrap; }
-.solo-shell .felt.bac .bacrow .card { --cw: min(128px, 17vh, calc((100vw - 76px) / 6.6)); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
+.solo-shell .felt.bac .bacrow .card { --cw: min(100px, 13vh, calc((100vw - 76px) / 6.6)); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
 .solo-shell .felt.bac .bacrow .card i { font-size: calc(var(--cw) * .38); }
 .solo-shell .felt.bac .bacrow .card.back, .solo-shell .felt.bac .bacrow .card.peelable .peel { border-width: calc(var(--cw) * .055); }
 /* the result sits under the cards here, not over them */
@@ -875,7 +875,7 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
 @media (max-width: 640px) {
   /* phones: Player above Banker, so three cards fit across big */
   .solo-shell .felt.bac .bacrow { grid-template-columns: 1fr; gap: 10px; justify-items: center; }
-  .solo-shell .felt.bac .bacrow .card { --cw: min(104px, 10.5vh, calc((100vw - 60px) / 3.5)); }
+  .solo-shell .felt.bac .bacrow .card { --cw: min(84px, 9vh, calc((100vw - 60px) / 4)); }
   .solo-shell .felt.bac .lbl.sum { font-size: 12px; margin-top: 2px !important; }
   .solo-shell .felt.bac .result { font-size: 30px; display: inline-block !important; }
   .solo-shell .felt.bac .result .mc { display: block; margin: 6px -20px -4px; }
