@@ -2275,21 +2275,36 @@ function cxThrow(faces, done) {
   const felt = document.querySelector('.cr-felt'), spots = [...document.querySelectorAll('.cr-tray .cr-die')];
   if (!felt || spots.length < 2) return done();
   const F = felt.getBoundingClientRect(), D = 800, flyers = [];
+  // throw paths in felt fractions: start (off the felt), peak, first wall, second hit, then the tray. One picked at random per roll.
+  const PATHS = [
+    [[-0.08, 0.62], [0.45, 0.18], [1, 0.3], [0.55, 0.55]],    // across: off the far (right) wall
+    [[1.08, 0.62], [0.55, 0.18], [0, 0.3], [0.45, 0.6]],      // from the right: off the left wall
+    [[0.5, 1.15], [0.45, 0.55], [0.62, 0], [0.4, 0.45]],      // from below: off the top wall
+    [[-0.08, 0.8], [0.5, 0.35], [1, 0.5], [0.72, 0]],         // two walls: right side, then the top
+  ];
+  const path = PATHS[Math.floor(Math.random() * PATHS.length)];
   spots.forEach((spot, i) => {
     const R = spot.getBoundingClientRect(), el = document.createElement('span');
     el.className = 'cr-die cr-fly'; el.style.left = R.left + 'px'; el.style.top = R.top + 'px';
     el.innerHTML = crDie(1 + Math.floor(Math.random() * 6)).replace(/^<span[^>]*>|<\/span>$/g, '');
     document.body.appendChild(el); flyers.push(el);
-    const x0 = F.left - R.left - 70, y0 = F.top + F.height * (0.62 + i * 0.1) - R.top;           // off the left edge, low on the felt
-    const wx = F.right - R.left - 70 - i * 18, wy = F.top + F.height * (0.25 + i * 0.12) - R.top;  // the far wall, high up
-    const bx = (wx * 0.45), by = wy * 0.4 + 30;                                                    // first bounce back toward the tray
+    // fraction of the felt -> offset from this die's tray spot; walls keep the die inside the felt
+    const at = ([fx, fy], j) => {
+      const inX = fx >= 0 && fx <= 1, inY = fy >= 0 && fy <= 1;
+      let x = F.left + fx * F.width + (j ? i * 22 : i * 14), y = F.top + fy * F.height + i * 16;
+      if (inX) x = Math.min(Math.max(x, F.left + 4), F.right - R.width - 4);
+      if (inY) y = Math.min(Math.max(y, F.top + 4), F.bottom - R.height - 4);
+      return [x - R.left, y - R.top];
+    };
+    const [s0, p1, w2, b3] = path.map(at), n4 = [b3[0] * 0.25, b3[1] * 0.25];
     const spin = (i ? -1 : 1) * 720;
+    const k = (pt, f, sc, off, ease) => ({ transform: `translate(${pt[0]}px, ${pt[1]}px) rotate(${spin * f}deg) scale(${sc})`, offset: off, easing: ease });
     el.animate([
-      { transform: `translate(${x0}px, ${y0}px) rotate(0deg) scale(1.15)`, offset: 0, easing: 'cubic-bezier(.3,.7,.6,1)' },
-      { transform: `translate(${(x0 + wx) / 2}px, ${Math.min(y0, wy) - 16}px) rotate(${spin * 0.3}deg) scale(1.12)`, offset: 0.28, easing: 'cubic-bezier(.4,0,.8,.6)' },
-      { transform: `translate(${wx}px, ${wy}px) rotate(${spin * 0.55}deg) scale(1.1)`, offset: 0.52, easing: 'cubic-bezier(.2,.7,.5,1)' },
-      { transform: `translate(${bx}px, ${by}px) rotate(${spin * 0.8}deg) scale(1.05)`, offset: 0.76, easing: 'ease-out' },
-      { transform: `translate(${bx * 0.25}px, ${by * 0.15}px) rotate(${spin * 0.95}deg) scale(1)`, offset: 0.9, easing: 'ease-out' },
+      k(s0, 0, 1.15, 0, 'cubic-bezier(.3,.7,.6,1)'),
+      k(p1, 0.3, 1.12, 0.28, 'cubic-bezier(.4,0,.8,.6)'),
+      k(w2, 0.55, 1.1, 0.52, 'cubic-bezier(.2,.7,.5,1)'),
+      k(b3, 0.8, 1.05, 0.76, 'ease-out'),
+      k(n4, 0.95, 1, 0.9, 'ease-out'),
       { transform: 'translate(0, 0) rotate(' + spin + 'deg) scale(1)', offset: 1 },
     ], { duration: D + i * 60, easing: 'linear', fill: 'forwards' });
   });
