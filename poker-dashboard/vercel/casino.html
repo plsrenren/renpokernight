@@ -850,7 +850,8 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
   100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(241,199,91,0); }
 }
 .sb .tag.win.late-show { animation: sbPulse .55s ease-out both; }
-.hand.bust-dim.still, .hand.win-glow.still .card::after { animation: none; }
+.hand.bust-dim.still { animation: none; }
+.hand.win-glow.still .card::after { display: none; }
 
 @keyframes totPop {
   0%   { transform: scale(.78); opacity: 0; }
@@ -1014,18 +1015,31 @@ function render() {
   choreograph(before);
   rlAfterRender();
 }
-// Only newly dealt cards (and a new result stamp) animate. Cards already on the table keep still when the page redraws.
-// Without a set: returns what's on the table now. With one: marks the cards that were already there.
+// Only newly dealt cards (and a new result stamp, total or tag) animate. Anything already on the table keeps still when the page redraws
+// (a tap to flip, the next split hand, a hit), so nothing replays its animation.
+// Without a set: returns what's on the table now. With one: marks the things that were already there.
 function onTable(before) {
   const now = new Set(), f = document.querySelector('.felt'), hid = route() + '|' + (f ? f.dataset.hid : '');
   now.backs = new Set();
   const mark = (el, key) => { if (before) { if (before.has(key)) el.classList.add('still'); } else now.add(key); };
-  document.querySelectorAll('.felt .hand').forEach((h, i) => [...h.children].forEach((c, j) => {
-    const cls = c.className.replace(/ (still|flip)/g, '');
-    mark(c, `${hid}|${i}|${j}|${cls}|${c.textContent}`);
-    if (!before && c.classList.contains('back')) now.backs.add(`${hid}|${i}|${j}`);
-  }));
+  document.querySelectorAll('.felt .hand').forEach((h, i) => {
+    // a face-down card that becomes tappable (tap to flip) is the same card, not a new one
+    [...h.children].forEach((c, j) => {
+      const cls = c.className.replace(/ (still|flip|tapflip)\b/g, '');
+      mark(c, `${hid}|${i}|${j}|${cls}|${c.textContent}`);
+      if (!before && c.classList.contains('back')) now.backs.add(`${hid}|${i}|${j}`);
+    });
+    // win glow / bust shake on a hand: only the first time it shows up
+    if (h.dataset.lateCls) mark(h, `${hid}|lc|${i}|${h.dataset.lateCls}`);
+  });
   const st = document.querySelector('.result'); if (st) mark(st, `${hid}|result|${st.textContent}`);
+  // totals, tags, lines and the net: keyed by what they say (and how many say the same), so ones that didn't change stay put
+  const seen = new Map();
+  document.querySelectorAll('#view [data-late]').forEach(el => {
+    if (el.classList.contains('result')) return;
+    const k = `${hid}|late|${el.className.replace(/\b(still|late-show|late-hide)\b/g, '').trim()}|${el.textContent}`, n = (seen.get(k) || 0) + 1;
+    seen.set(k, n); mark(el, k + '#' + n);
+  });
   return now;
 }
 // Plays out what just changed: new cards fly from the shoe one at a time in deal order (you, dealer, you, dealer),
@@ -1042,12 +1056,19 @@ function choreograph(before) {
     fresh.push({ c, i, j, flip: before.backs.has(`${hid}|${i}|${j}`) && !c.classList.contains('back') });
   }));
   const initial = !anyStill;
-  const order = x => (x.i === dealerRow && !initial ? 1000 : 0) + x.j * 10 + (x.i === dealerRow ? 5 : x.i);
+  const dealerTurn = x => x.i === dealerRow && !initial;
+  const order = x => (dealerTurn(x) ? 1000 : 0) + x.j * 10 + (x.i === dealerRow ? 5 : x.i);
   fresh.sort((a, b) => order(a) - order(b));
   const shoe = f.querySelector('.shoe'), sr = shoe ? shoe.getBoundingClientRect() : f.getBoundingClientRect();
-  let t = 0;
+  // the dealer's turn builds: the hole card turns over, then each card after it waits a little longer than the one before
+  // (600ms, 800ms, 1s, ... up to 1.5s), so a long dealer run has a sweat to it instead of dumping out at once
+  let t = 0, dn = 0;
   fresh.forEach((x, k) => {
-    if (k) t += fresh[k - 1].flip ? 380 : x.j >= 2 ? 420 : 170;
+    if (k) {
+      const p = fresh[k - 1];
+      if (dealerTurn(x) && dealerTurn(p)) t += Math.min(600 + 200 * dn++, 1500);
+      else t += p.flip ? 380 : dealerTurn(x) ? 450 : x.j >= 2 ? 420 : 170;
+    }
     if (REDUCED) return;
     setTimeout(x.flip ? SND.flip : SND.card, t);
     if (x.flip) { x.c.style.animationDelay = t + 'ms'; x.c.classList.add('flip'); return; }
@@ -1055,12 +1076,13 @@ function choreograph(before) {
     x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
       { duration: 300, delay: t, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
   });
-  const end = fresh.length && !REDUCED ? t + 380 : 0;
+  const end = fresh.length && !REDUCED ? t + (dn ? 520 : 380) : 0;
   // totals, tags, result and bet lines wait for the cards
   const late = [...document.querySelectorAll('#view [data-late]')];
-  const show = () => { const settled = !!document.querySelector('#view .result.still'); late.forEach(el => { el.classList.remove('late-hide'); if (!el.classList.contains('still')) el.classList.add(el.classList.contains('result') ? 'slide' : 'late-show'); }); document.querySelectorAll('#view [data-late-cls]').forEach(el => { if (el.dataset.lateCls) { el.classList.add(el.dataset.lateCls); if (settled) el.classList.add('still'); } }); resultSound(); };
+  const show = () => { late.forEach(el => { el.classList.remove('late-hide'); if (!el.classList.contains('still')) el.classList.add(el.classList.contains('result') ? 'slide' : 'late-show'); }); document.querySelectorAll('#view [data-late-cls]').forEach(el => { if (el.dataset.lateCls) el.classList.add(el.dataset.lateCls); }); resultSound(); };
   const row = document.querySelector('#view .slots');
-  if (end) { late.forEach(el => el.classList.add('late-hide')); if (row) row.classList.add('hold'); setTimeout(() => { show(); if (row) row.classList.remove('hold'); }, end); } else show();
+  // only what changed waits for the cards; totals and tags that didn't change stay on screen
+  if (end) { late.forEach(el => { if (!el.classList.contains('still')) el.classList.add('late-hide'); }); if (row) row.classList.add('hold'); setTimeout(() => { show(); if (row) row.classList.remove('hold'); }, end); } else show();
   lastEnd = end;
   rollBal(end);
 }
