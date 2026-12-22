@@ -118,11 +118,14 @@ html .sbar-sheet a.sbs-h:hover { background: none; color: #ece9fb; }
 }
 
 /* chips in open Board trades (Dec 16 2026): two-tone bar, green = to play, gold = in trades */
-html .sb-tb { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #8ee0b0 var(--p), #f1c75b var(--p)); z-index: 1; }
-html .sbc-tb { display: block; height: 8px; margin: 7px 0 6px; background: linear-gradient(90deg, #8ee0b0 var(--p), #f1c75b var(--p)); }
+html .sb-tb { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #8ee0b0 var(--p), #f1c75b var(--p) var(--q, 100%), #a48cff var(--q, 100%)); z-index: 1; }
+html .sbc-tb { display: block; height: 8px; margin: 7px 0 6px; background: linear-gradient(90deg, #8ee0b0 var(--p), #f1c75b var(--p) var(--q, 100%), #a48cff var(--q, 100%)); }
 html .sbc-lg { display: flex !important; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 html .sbc-lg b, html .sbc-lg a { font: inherit; color: #cfcaf0; text-decoration: none; white-space: nowrap; }
 html .sbc-lg a:hover { color: #f1c75b; }
 html .sbc-lg i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: #8ee0b0; }
 html .sbc-lg .t i { background: #f1c75b; }
+html .sbc-lg .f i { background: #a48cff; }
+html .sbc-lg .f:hover { color: #a48cff; }
 html .sbc-st .sbc-lg span { display: inline; font: inherit; letter-spacing: 0; color: inherit; }
+html .sbc-st .sb-tot { display: inline; font: inherit; letter-spacing: 0; color: inherit; text-transform: none; }

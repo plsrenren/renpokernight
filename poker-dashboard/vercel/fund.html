@@ -121,7 +121,21 @@ const day = wk => { const d = new Date(wk + 'T16:00:00Z'); return `${MON[d.getUT
 const fmtD = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return d ? `${d}d ${h}h` : `${h}h ${m}m`; };
 const short = n => money(n).replace(/\.\d\d$/, '');
-let F = null, side = 'in', amt = 100, early = false, busy = false, note = null;
+let F = null, side = 'in', amt = 100, early = false, busy = false, note = null, oamt = null;   // oamt = cash out amount (null = all of it)
+// Cash out any amount (Dec 22 2026, Renato): same order as the server (fundAction in _fund.js): unlocked first, then locked lots, lowest penalty first.
+let OUT = [];
+function outCalc(want) {
+  let gross = 0, pen = 0;
+  for (const l of OUT) { if (gross >= want - 0.004) break; const take = Math.min(l.v, want - gross); gross += take; pen += take * l.pen; }
+  return { gross, pen, get: gross - pen };
+}
+function outShow() {
+  const max = OUT.reduce((t, l) => t + l.v, 0), want = oamt == null ? max : Math.min(oamt, max), o = outCalc(want), q = id => document.getElementById(id);
+  if (q('oGross')) q('oGross').textContent = money(o.gross);
+  if (q('oPenR')) { q('oPenR').style.display = o.pen >= 0.005 ? '' : 'none'; q('oPen').textContent = money(-o.pen); }
+  if (q('oGet')) q('oGet').textContent = money(o.get);
+  const b = document.querySelector('[data-do="hf-out"]'); if (b) { b.disabled = !(o.get > 0); b.textContent = o.get > 0 ? 'Cash out ' + money(o.get) : max > 0 ? 'Pick an amount' : 'Nothing unlocked yet'; }
+}
 
 function chart() {
   const f = F, P0 = f.mon, px = f.price, now = Date.now(), MONC = f.week.start, NEXT = f.week.end;
@@ -206,16 +220,22 @@ function draw() {
         + `<div class="amt"><button class="btn" data-do="hf-in">Buy in ${money(amt)}</button></div>`
         : `<p class="note">You need at least ${short(c.min)} in chips to buy in.</p>`;
     } else {
-      const pen = early ? lck.reduce((t, l) => t + l.v * l.pen, 0) : 0, gross = early ? mine : vU, get = gross - pen;
+      OUT = [...unl.map(l => ({ v: l.v, pen: 0 })), ...(early ? lck.map(l => ({ v: l.v, pen: l.pen })).sort((x, z) => x.pen - z.pen) : [])];
+      const max = OUT.reduce((t, l) => t + l.v, 0);
+      if (oamt != null && oamt >= max - 0.004) oamt = null;
+      const picks = [[25, '25%'], [50, '50%'], [75, '75%']].map(([k, n]) => [Math.floor(max * k / 100), n]).filter(([v]) => v >= 1);
       y += (lck.length ? `<label class="chk"><input type="checkbox" id="earlyX" ${early ? 'checked' : ''}> Early exit: include locked chips (the penalty goes to the members who stay)</label>` : '')
-        + `<div class="row" style="margin-top:8px"><span>Cashing out</span><span>${money(gross)}</span></div>`
-        + (pen ? `<div class="row"><span>Early exit penalty</span><span class="neg">${money(-pen)}</span></div>` : '')
-        + `<div class="row"><span>You get, right away</span><span><b>${money(get)}</b></span></div>`
-        + `<div class="amt"><button class="btn pk" data-do="hf-out" ${get > 0 ? '' : 'disabled'}>${get > 0 ? 'Cash out ' + money(get) : 'Nothing unlocked yet'}</button></div>`
-        + `<p class="note">Cashes out all of it. Unlocked chips first${early ? ', then locked ones' : ''}.</p>`;
+        + (max > 0 ? `<div class="amt"><span class="seg">${picks.map(([v, n]) => `<button data-o="${v}" class="${oamt === v ? 'on' : ''}">${n}</button>`).join('')}<button data-o="all" class="${oamt == null ? 'on' : ''}">All</button></span></div>`
+          + `<div class="amt"><input id="oamt" type="number" inputmode="decimal" min="1" max="${(Math.floor(max * 100) / 100).toFixed(2)}" step="0.01" value="${oamt == null ? (Math.floor(max * 100) / 100).toFixed(2) : oamt}" aria-label="Amount to cash out"></div>` : '')
+        + `<div class="row" style="margin-top:8px"><span>Cashing out</span><span id="oGross"></span></div>`
+        + `<div class="row" id="oPenR"><span>Early exit penalty</span><span class="neg" id="oPen"></span></div>`
+        + `<div class="row"><span>You get, right away</span><span><b id="oGet"></b></span></div>`
+        + `<div class="amt"><button class="btn pk" data-do="hf-out"></button></div>`
+        + `<p class="note">Unlocked chips go first${early ? ', then locked ones' : ''}.</p>`;
     }
   }
   $('you').innerHTML = y + `<div class="msg ${note ? note.k : ''}" role="status">${note ? esc(note.t) : ''}</div>`;
+  outShow();
 
   // your stake: two rows at most
   $('stakeCard').style.display = me ? '' : 'none';
@@ -258,20 +278,22 @@ async function act(a, extra = {}) {
   busy = false;
   if (j.fund) F = j.fund;
   note = j.err ? { k: 'err', t: j.err } : { k: 'ok', t: j.msg || 'Done.' };
-  if (a === 'hf-out' && !j.err) { side = 'in'; early = false; }
+  if (a === 'hf-out' && !j.err) { side = 'in'; early = false; oamt = null; }
   if (window.SB && typeof j.bal === 'number') window.SB.bal(j.bal);
-  if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // fund chips count as in trades: refresh the badge total
+  if (window.SB && window.SB.sync && !j.err) window.SB.sync();   // fund chips moved: refresh the badge
   draw();
 }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-s]'); if (s) { side = s.dataset.s; note = null; draw(); return; }
+  const o = e.target.closest('[data-o]'); if (o) { oamt = o.dataset.o === 'all' ? null : +o.dataset.o; note = null; draw(); return; }
   const a = e.target.closest('[data-a]'); if (a) { amt = +a.dataset.a; note = null; draw(); return; }
   const d = e.target.closest('[data-do]'); if (!d) return;
   if (d.dataset.do === 'hf-in') act('hf-in', { amt: +($('amt') ? $('amt').value : amt) });
-  else if (d.dataset.do === 'hf-out') act('hf-out', { amt: 'all', early });
+  else if (d.dataset.do === 'hf-out') { const max = OUT.reduce((t, l) => t + l.v, 0); act('hf-out', { amt: oamt == null || oamt >= max - 0.004 ? 'all' : Math.round(oamt * 100) / 100, early }); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'earlyX') { early = e.target.checked; draw(); } if (e.target.id === 'payX') act('hf-pay', { on: e.target.checked }); });
-document.addEventListener('input', e => { if (e.target.id === 'amt') { amt = +e.target.value || 0; const b = document.querySelector('[data-do="hf-in"]'); if (b) b.textContent = 'Buy in ' + money(amt); } });
+document.addEventListener('input', e => { if (e.target.id === 'oamt') { const v = +e.target.value; oamt = v > 0 ? v : 0; document.querySelectorAll('[data-o]').forEach(x => x.classList.remove('on')); outShow(); return; }
+  if (e.target.id === 'amt') { amt = +e.target.value || 0; const b = document.querySelector('[data-do="hf-in"]'); if (b) b.textContent = 'Buy in ' + money(amt); } });
 load();
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
 </script>

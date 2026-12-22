@@ -711,11 +711,14 @@ export function boardFrom(bal, names, s, held) {
 }
 async function chips(i, opts, s) {
   const me = whoIs(i, s), wk = weekKey();
-  const [bal, names, net, vol, held] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held']);
+  const [bal, names, net, vol, held, hfHd] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held'], ['HGET', 'hf:hd', me.id || '-']);
   const all = boardFrom(bal, names, s, held), rows = all.slice(0, 15).map(r => [r.name, r.bal]);
   const week = weekLine(net, vol), mine = all.find(r => r.id === me.id);
   // chips in open Board trades (rides, table rides, pairs, Blue vs Red): the leaders count them, so show the split (Dec 16 2026, two-tone bar)
-  const split = mine && mine.held > 0 ? (() => { const p = Math.round((mine.bal - mine.held) / mine.bal * 10); return `\n${'🟩'.repeat(p)}${'🟨'.repeat(10 - p)}\n🟩 ${money(mine.bal - mine.held)} to play · 🟨 ${money(mine.held)} in trades`; })() : '';
+  // House Fund chips sit in rd:held too (hf:hd) but are shown apart, in purple: the fund is not a trade (Dec 22 2026, Renato)
+  const split = mine && mine.held > 0 ? (() => { const f = Math.min(mine.held, Math.max(0, +hfHd || 0)), t = mine.held - f, pl = mine.bal - mine.held;
+    const a = Math.round(pl / mine.bal * 10), c = Math.round(f / mine.bal * 10), b = Math.max(0, 10 - a - c);
+    return `\n${'🟩'.repeat(a)}${'🟨'.repeat(b)}${'🟪'.repeat(c)}\n🟩 ${money(pl)} to play${t >= 0.01 ? ` · 🟨 ${money(t)} in trades` : ''}${f >= 0.01 ? ` · 🟪 ${money(f)} in the House Fund` : ''}`; })() : '';
   const medal = ['🥇', '🥈', '🥉'];
   const lines = rows.map(([nm, v], k) => `${medal[k] || `\`${k + 1}.\``} **${nm}** · ${money(v)}${v < 1 ? ' · broke 💀' : ''}`);
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, title: '🪙 Blackjack chip leaders',
