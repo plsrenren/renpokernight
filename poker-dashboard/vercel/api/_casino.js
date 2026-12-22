@@ -148,12 +148,12 @@ async function fixNames(names, sn) {
 async function state(me, sheet) {
   // two storage trips: everything for the lobby at once, then any unfinished hands (+ your Back them rides alongside, see _ride.js)
   const ridesP = me ? myRides(me.id).catch(e => { console.error('rides', e); return null; }) : null;
-  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, huRaw, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw, frN] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
+  const [bal, names, feedRaw, last, cur, wkNetAll, wkVolAll, jp, ltRaw, pkRaw, hsWk, tmRaw, jpwMe, gwNet, gwN, gwPk, held, huRaw, bfRaw, rsRaw, lkOne, acN, acOwn, pcN, pcRaw, frN, hfHd] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['LRANGE', 'cas:feed', 0, FEED_KEEP - 1],
     ['HGET', 'bj:last', me ? me.id : '-'], ['HGETALL', 'cas:cur:' + (me ? me.id : '-')],
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...hustleReads(me ? me.id : null), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id]] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...hustleReads(me ? me.id : null), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id], ['HGET', 'hf:hd', me.id]] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh, held);   // chip leaders count chips in open rides (see _ride.js)
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -173,7 +173,7 @@ async function state(me, sheet) {
   body.rides = await ridesP;
   const mine0 = board.find(r => r.id === me.id), mine = mine0 && { ...mine0, bal: (() => { for (let k = 0; k < (bal || []).length; k += 2) if (bal[k] === me.id) return Math.round(+bal[k + 1] * 100) / 100; return 0; })() }, wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
-  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, held: mine0 ? mine0.held : 0, rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), rkf: rakeSlice(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
+  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, ...(() => { const f = Math.max(0, Math.round((+hfHd || 0) * 100) / 100); return { held: Math.max(0, Math.round(((mine0 ? mine0.held : 0) - f) * 100) / 100), fund: f }; })(), rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), rkf: rakeSlice(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // last week's rakeback still waiting for Wednesday's payout (Dec 21 2026, Renato's ask): 3 reads, only Monday to Wednesday (the week's first 3 days)
   { const ws = weekStart(Date.now());

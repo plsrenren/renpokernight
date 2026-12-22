@@ -349,12 +349,13 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .club .cheld summary { list-style: none; cursor: pointer; }
 .club .cheld summary::-webkit-details-marker { display: none; }
 .club .cheld summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-.club .cheld .tb { display: block; height: 12px; background: linear-gradient(90deg, var(--up) var(--p), var(--gold) var(--p)); }
+.club .cheld .tb { display: block; height: 12px; background: linear-gradient(90deg, var(--up) var(--p), var(--gold) var(--p) var(--q, 100%), #a48cff var(--q, 100%)); }
 .club .cheld .lg { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font: 500 12px var(--mono); color: var(--soft); }
 .club .cheld .lg span { white-space: nowrap; }
 .club .cheld .lg b { color: var(--fg); font-weight: 600; }
 .club .cheld .lg i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: var(--up); }
 .club .cheld .lg i.t { background: var(--gold); }
+.club .cheld .lg i.f { background: #a48cff; }
 .club .cheld .lg em { font-style: normal; display: inline-block; transition: transform .15s; }
 .club .cheld[open] .lg em { transform: rotate(180deg); }
 .club .cheld .tl { margin-top: 8px; border-top: 1px solid var(--line); }
@@ -1056,16 +1057,17 @@ async function load() {
 let heldOpen = false;
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('cheld')) heldOpen = e.target.open; }, true);
 function heldBal(me) {
-  const bal = me.bal || 0, held = Math.max(0, +me.held || 0);
-  if (!held) return `<div class="v">${money(bal)}</div>`;
-  const tot = Math.round((bal + held) * 100) / 100, p = tot > 0 ? Math.round(bal / tot * 1000) / 10 : 100;
+  // Dec 22 2026 (Renato): the headline is chips you can PLAY; the House Fund (me.fund) is not a trade, it gets its own purple part of the bar
+  const bal = me.bal || 0, held = Math.max(0, +me.held || 0), fund = Math.max(0, +me.fund || 0);
+  if (!held && !fund) return `<div class="v">${money(bal)}</div>`;
+  const tot = Math.round((bal + held + fund) * 100) / 100, p = tot > 0 ? Math.round(bal / tot * 1000) / 10 : 100, q = tot > 0 ? Math.round((bal + held) / tot * 1000) / 10 : 100;
   const rides = ((S.rides && S.rides.rides) || []).filter(r => !r.f && +r.l > 0);
   const rest = Math.round((held - rides.reduce((t, r) => t + (+r.l || 0), 0)) * 100) / 100;
   const rows = rides.map(r => `<div><span>${r.d ? 'Fade' : 'Back'} ${esc(r.pn)}</span><b>${money(r.l)}</b></div>`).join('')
-    + (rest >= 0.01 ? `<div><span>Tables, pairs, team + House Fund</span><b>${money(rest)}</b></div>` : '');
-  return `<div class="v">${money(tot)}</div><details class="cheld"${heldOpen ? ' open' : ''}><summary aria-label="Chips to play and chips in trades"><i class="tb" style="--p:${p}%"></i>
-    <span class="lg"><span><i class="p"></i><b>${money(bal)}</b> to play</span><span><i class="t"></i><b>${money(held)}</b> in trades <em>▾</em></span></span></summary>
-    <div class="tl">${rows}<a href="/board">Open trades on the Board →</a></div></details>`;
+    + (rest >= 0.01 ? `<div><span>Table rides, pairs + team</span><b>${money(rest)}</b></div>` : '');
+  return `<div class="v">${money(bal)}</div><details class="cheld"${heldOpen ? ' open' : ''}><summary aria-label="Chips to play, in trades and in the House Fund"><i class="tb" style="--p:${p}%;--q:${q}%"></i>
+    <span class="lg"><span><i class="p"></i><b>${money(bal)}</b> to play</span>${held ? `<span><i class="t"></i><b>${money(held)}</b> in trades</span>` : ''}${fund ? `<span><i class="f"></i><b>${money(fund)}</b> House Fund</span>` : ''}<span>${money(tot)} in all <em>▾</em></span></span></summary>
+    <div class="tl">${rows}${fund ? `<div><span>🏦 House Fund</span><b>${money(fund)}</b></div>` : ''}${held ? '<a href="/board">Open trades on the Board →</a>' : ''}${fund ? '<a href="/fund">House Fund →</a>' : ''}</div></details>`;
 }
 const setBal = b => { if (S.me && typeof b === 'number') S.me.bal = b; };
 

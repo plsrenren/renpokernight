@@ -22,7 +22,7 @@ export function quarterOf(recs, name) {
 
 export async function meWeb(me, sheet, out) {
   if (!me) return out({ me: null }, 200, { 'Set-Cookie': marker(false) });
-  const [L, s, bf] = await Promise.all([loadout(me.id), sheet ? sheet().catch(() => null) : null, kv(...buffReads(me.id), ['HGET', 'rd:held', me.id]).catch(() => [])]);
+  const [L, s, bf] = await Promise.all([loadout(me.id), sheet ? sheet().catch(() => null) : null, kv(...buffReads(me.id), ['HGET', 'rd:held', me.id], ['HGET', 'hf:hd', me.id]).catch(() => [])]);
   const ids = (s && s.ids) || {}, sheetName = Object.keys(ids).find(n => ids[n] === me.id) || null;
   // same count as /collection: pack items you have + accolades you've earned, out of everything in play (champion borders on top)
   const got = ITEMS.filter(i => L.owned[i.id]).length + ACC_ITEMS.filter(i => L.earned.includes(i.id)).length;
@@ -31,6 +31,8 @@ export async function meWeb(me, sheet, out) {
     own: got, all: ITEMS.length + ACC_ITEMS.length, champs: (champsFor(me.id, s) || []).length,
     q: sheetName && s ? quarterOf(s.recs, sheetName) : null,
     buffs: buffView(activeBuffs(bf[0], bf[1], me.id)),   // /daily buffs from poker nights (_buffs.js)
-    held: Math.max(0, Math.round((+bf[buffReads(me.id).length] || 0) * 100) / 100),   // chips in open Board trades (rd:held), the badge's two-tone bar
+    // rd:held also carries House Fund chips (hf:hd): the badge shows them apart from trades (Dec 22 2026, Renato: the fund is not a trade)
+    ...(() => { const n = buffReads(me.id).length, f = Math.max(0, Math.round((+bf[n + 1] || 0) * 100) / 100);
+      return { held: Math.max(0, Math.round(((+bf[n] || 0) - f) * 100) / 100), fund: f }; })(),
   } }, 200, { 'Set-Cookie': marker(true) });
 }
