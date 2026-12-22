@@ -965,7 +965,7 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
   .solo-shell .felt.bac .result .mc { display: block; margin: 6px -20px -4px; }
 }
 /* baccarat third card: a slow turn */
-.felt .card.flip.sq, .card.flip.sq::after { animation-duration: .72s; }
+.felt .card.flip.sq, .card.flip.sq::after { animation-duration: .52s; }
 .hand.win-glow.still .card::after { display: none; }
 
 @keyframes totPop {
@@ -1177,7 +1177,7 @@ function choreograph(before) {
   fresh.sort((a, b) => order(a) - order(b));
   const shoe = f.querySelector('.shoe'), sr = shoe ? shoe.getBoundingClientRect() : f.getBoundingClientRect();
   // the dealer's turn builds: the hole card turns over, then each card after it waits a little longer than the one before
-  // (600ms, 800ms, 1s, ... up to 1.5s), so a long dealer run has a sweat to it instead of dumping out at once
+  // (420ms, 510ms, 600ms, ... up to 0.8s), so a long dealer run has a sweat to it instead of dumping out at once
   let t = 0, dn = 0;
   const fly = (x, at) => { const e = x.c.getBoundingClientRect();
     x.c.animate([{ transform: `translate(${sr.left - e.left}px, ${sr.top - e.top}px) rotate(-12deg) scale(.8)`, opacity: .9 }, { transform: 'none', opacity: 1 }],
@@ -1187,15 +1187,15 @@ function choreograph(before) {
   else fresh.forEach((x, k) => {
     if (k) {
       const p = fresh[k - 1];
-      if (dealerTurn(x) && dealerTurn(p)) t += Math.min(600 + 200 * dn++, 1500);
-      else t += p.flip ? 380 : dealerTurn(x) ? 450 : x.j >= 2 ? 420 : 170;
+      if (dealerTurn(x) && dealerTurn(p)) t += Math.min(420 + 90 * dn++, 800);
+      else t += p.flip ? 380 : dealerTurn(x) ? 350 : x.j >= 2 ? 420 : 170;
     }
     if (REDUCED) return;
     setTimeout(x.flip ? SND.flip : SND.card, t);
     if (x.flip) { x.c.style.animationDelay = t + 'ms'; x.c.classList.add('flip'); if (bac && x.j >= 2) x.c.classList.add('sq'); return; }
     fly(x, t);
   });
-  const end = fresh.length && !REDUCED ? t + (dn ? 520 : 380) : 0;
+  const end = fresh.length && !REDUCED ? t + (dn ? 450 : 380) : 0;
   // totals, tags, result and bet lines wait for the cards
   const late = [...document.querySelectorAll('#view [data-late]')];
   const show = () => { late.forEach(el => { el.classList.remove('late-hide'); if (!el.classList.contains('still')) el.classList.add(el.classList.contains('result') ? 'slide' : 'late-show'); }); document.querySelectorAll('#view [data-late-cls]').forEach(el => { if (el.dataset.lateCls) el.classList.add(el.dataset.lateCls); }); resultSound(); };
@@ -1214,16 +1214,16 @@ function bacSweat(f, fresh, fly) {
   const turn = (x, at, slow) => { x.c.style.animationDelay = at + 'ms'; x.c.classList.add('flip'); if (slow) x.c.classList.add('sq'); setTimeout(SND.flip, at);
     // that side's running total shows once its card is face up
     sum[x.i] = (sum[x.i] + val(x.c)) % 10; const tot = tots[x.i], txt = String(sum[x.i]);
-    if (tot && x.j >= 1) setTimeout(() => { tot.textContent = txt; tot.classList.remove('late-hide', 'late-show'); void tot.offsetWidth; tot.classList.add('late-show'); }, at + (slow ? 700 : 380)); };
+    if (tot && x.j >= 1) setTimeout(() => { tot.textContent = txt; tot.classList.remove('late-hide', 'late-show'); void tot.offsetWidth; tot.classList.add('late-show'); }, at + (slow ? 520 : 380)); };
   const first = fresh.filter(x => x.j < 2), third = fresh.filter(x => x.j >= 2);
   let t = 0;
-  first.forEach((x, k) => { t = k * 230; fly(x, t); setTimeout(SND.card, t); });
-  t += 700;
-  [0, 1].forEach(side => first.filter(x => x.i === side).forEach((x, k) => { if (k || side) t += k ? 520 : 760; turn(x, t); }));
-  third.forEach(x => { t += 900; fly(x, t); setTimeout(SND.card, t); t += 650; turn(x, t, true); });
+  first.forEach((x, k) => { t = k * 180; fly(x, t); setTimeout(SND.card, t); });
+  t += 450;
+  [0, 1].forEach(side => first.filter(x => x.i === side).forEach((x, k) => { if (k || side) t += k ? 400 : 560; turn(x, t); }));
+  third.forEach(x => { t += 600; fly(x, t); setTimeout(SND.card, t); t += 450; turn(x, t, true); });
   // the shown totals end on the real ones (the server's numbers)
-  setTimeout(() => tots.forEach(el => el.classList.add('still')), t + 700);
-  return t + 320;
+  setTimeout(() => tots.forEach(el => el.classList.add('still')), t + 520);
+  return t + 160;
 }
 // a new result stamp: win / lose / push sound
 function resultSound() {
@@ -1914,7 +1914,7 @@ function bqNext() {
   const cur = BQ.seq[BQ.step];
   if (!cur) { BQ = null; render(); return; }
   if (cur.rev && cur.rev.some(([i, j]) => bqMine(i) && !BQ.rev.has(i + ':' + j))) return; // waiting on your peel
-  const wait = cur.deal ? 230 * cur.deal.length + 750 : cur.rev.some(([i]) => bqMine(i)) ? 650 : cur.rev[0][1] >= 2 ? 1500 : 1200;
+  const wait = cur.deal ? 180 * cur.deal.length + 450 : cur.rev.some(([i]) => bqMine(i)) ? 400 : cur.rev[0][1] >= 2 ? 1000 : 800;
   BQ.timer = setTimeout(() => { if (!BQ) return; BQ.step++; render(); bqNext(); }, wait);
 }
 function bqEnd() { if (BQ) clearTimeout(BQ.timer); BQ = null; }
@@ -1949,12 +1949,12 @@ function bqWire() {
       p = Math.max(0, Math.min(1, dir === 'b' ? -dy / r.height : dir === 't' ? dy / r.height : dir === 'r' ? -dx / r.width : dx / r.width)) * 0.92;
       bqSet(el, dir, p); };
     const up = () => { if (!down) return; down = false;
-      if (!dir) return bqPeel(el, 'b', 0, 700);          // a tap: a slow peel from the bottom
+      if (!dir) return bqPeel(el, 'b', 0, 460);          // a tap: a slow peel from the bottom
       if (p > 0.5) return bqPeel(el, dir, p, 260);        // pulled far enough: it comes off
       el.classList.remove('squeezing'); const from = p, d = dir, t0 = performance.now(); // not far enough: it settles back down
       const back = now => { const k = Math.min(1, (now - t0) / 220); bqSet(el, d, from * (1 - k)); if (k < 1) requestAnimationFrame(back); }; requestAnimationFrame(back); };
     el.onpointerup = up; el.onpointercancel = up;
-    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bqPeel(el, 'b', 0, 700); } };
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bqPeel(el, 'b', 0, 460); } };
   });
   document.querySelectorAll('[data-bq="all"]').forEach(b => b.onclick = () => { bqEnd(); render(); });
 }
