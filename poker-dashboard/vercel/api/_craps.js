@@ -124,7 +124,8 @@ export function mayRoll(t, me, now = Date.now()) {
 /** Settles one roll of d1 + d2 on table t (in place). Returns { n, nets, wager, back, title, kind, goldarm, by }. */
 export function settle(t, d1, d2, by) {
   const n = d1 + d2, nets = {}, wager = {}, back = {};
-  const add = (b, net, ret) => { nets[b.uid] = r2((nets[b.uid] || 0) + net); wager[b.uid] = r2((wager[b.uid] || 0) + b.amt); if (ret) back[b.uid] = r2((back[b.uid] || 0) + ret); b.done = true; };
+  const wonT = {};   // uid -> types won this roll (Side Hustle events)
+  const add = (b, net, ret) => { if (net > 0) (wonT[b.uid] = wonT[b.uid] || new Set()).add(b.type); nets[b.uid] = r2((nets[b.uid] || 0) + net); wager[b.uid] = r2((wager[b.uid] || 0) + b.amt); if (ret) back[b.uid] = r2((back[b.uid] || 0) + ret); b.done = true; };
   const win = (b, x) => add(b, b.amt * x, b.amt + b.amt * x), lose = b => add(b, -b.amt, 0), push = b => add(b, 0, b.amt);
   const on = !!t.point;   // Place + Hardways only work with a point on
   for (const b of t.bets) {
@@ -169,10 +170,16 @@ export function settle(t, d1, d2, by) {
   if (!t.shooter) t.shooter = { id: by.id, name: by.name };
   const goldarm = kind === 'sevenout' && t.srolls >= CR.golden ? t.shooter.id : null;
   const last = { d: [d1, d2], n, kind, title, nets, by: by.name, shooter: t.shooter.name, roll: t.roll };
+  // Side Hustle events per player with a bet decided (_hustle.js MISSIONS.craps): w = the roll's net sign, made = you shot a point made,
+  // hard = a Hardway won, one = a one-roll bet won (Any 7, Any Craps, Yo, Snake Eyes, Boxcars)
+  const ev = {};
+  for (const uid of Object.keys(wager)) { const w = wonT[uid] || new Set();
+    ev[uid] = { w: nets[uid] > 0.004 ? 1 : nets[uid] < -0.004 ? -1 : 0, made: kind === 'made' && t.shooter.id === uid ? 1 : 0,
+      hard: ['h4', 'h6', 'h8', 'h10'].some(k => w.has(k)) ? 1 : 0, one: ['any7', 'craps', 'yo', 'snake', 'box'].some(k => w.has(k)) ? 1 : 0 }; }
   if (kind === 'sevenout') { const nx = nextShooter(t); last.next = nx ? nx.name : null; last.made = (t.made || []).length; t.shooter = nx; t.srolls = 0; t.made = []; }
   t.hist = [{ n, k: kind }, ...(t.hist || [])].slice(0, CR.hist);
   t.last = last; t.rolledAt = t.since = Date.now(); t.at = Date.now();
-  return { n, nets, wager, back, title, kind, goldarm, last };
+  return { n, nets, wager, back, title, kind, goldarm, last, ev };
 }
 /** The next player at the table (bet here in the last CR.seat) after the current shooter, or null for "whoever rolls next". */
 export function nextShooter(t, now = Date.now()) {
@@ -314,7 +321,7 @@ export function rollCore(channel, me) {
     const players = {}; for (const b of t.bets) players[b.uid] = { id: b.uid, name: b.name, ...(b.src === 'site' ? { src: 'site' } : {}) };
     const s = settle(t, randomInt(1, 7), randomInt(1, 7), { id: me.id, name: me.name });
     const pay = Object.entries(s.back).filter(([, a]) => a > 0).map(([uid, a]) => ['HINCRBYFLOAT', 'bj:bal', uid, a]);
-    const feed = Object.keys(s.wager).flatMap(uid => feedCmds(players[uid], 'craps', s.nets[uid], s.wager[uid], s.goldarm === uid ? { goldarm: 1 } : {}));
+    const feed = Object.keys(s.wager).flatMap(uid => feedCmds(players[uid], 'craps', s.nets[uid], s.wager[uid], { ...(s.goldarm === uid ? { goldarm: 1 } : {}), hu: s.ev[uid] }));
     await kv(...pay, save(t), ...feed, ...(s.goldarm && !s.wager[s.goldarm] ? [['HINCRBY', 'ac:n:' + s.goldarm, 'goldarm', 1], ['SADD', 'ac:dirty', s.goldarm]] : []));
     later(afterJackpot().catch(e => console.error('jackpot', e))); // a roll can hit the mystery drop: post it now
     announce(t);

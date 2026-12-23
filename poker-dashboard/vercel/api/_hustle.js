@@ -21,13 +21,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const HUSTLE = { minBet: 5, round: 3, luck: 2, solo: 1, keep: 3 * 86400, lastHour: 3600e3 };
 const DAY = 864e5, START = '2026-12-15';
-export const HUSTLE_GAMES = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette', 'three card'];
+export const HUSTLE_GAMES = ['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'roulette', 'three card', 'craps'];
 // Three Card Poker joined the draw (Renato, Dec 15 2026) from the casino day ADDED['three card'] on; earlier days keep the old pool,
 // so days already picked (and the "not yesterday's" chain) don't change when it ships.
-const ADDED = { 'three card': '2026-12-16' };
-export const GAME_NAME = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'Ultimate Texas', baccarat: 'Baccarat', roulette: 'Roulette', 'three card': 'Three Card' };
-export const GAME_CMD = { blackjack: '/blackjack', 'free bet': '/freebet', madness: '/madness', UTH: '/uth', baccarat: '/baccarat', roulette: '/roulette', 'three card': '/threecard' };
-export const GAME_ROUTE = { blackjack: 'blackjack', 'free bet': 'freebet', madness: 'madness', UTH: 'uth', baccarat: 'baccarat', roulette: 'roulette', 'three card': 'threecard' };
+const ADDED = { 'three card': '2026-12-16', craps: '2026-12-24' };   // craps: Renato, Dec 23 2026
+export const GAME_NAME = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: 'Ultimate Texas', baccarat: 'Baccarat', roulette: 'Roulette', 'three card': 'Three Card', craps: 'Craps' };
+export const GAME_CMD = { blackjack: '/blackjack', 'free bet': '/freebet', madness: '/madness', UTH: '/uth', baccarat: '/baccarat', roulette: '/roulette', 'three card': '/threecard', craps: '/craps' };
+export const GAME_ROUTE = { blackjack: 'blackjack', 'free bet': 'freebet', madness: 'madness', UTH: 'uth', baccarat: 'baccarat', roulette: 'roulette', 'three card': 'threecard', craps: 'craps' };
 
 // Missions per game. s = 1: a run (a win adds 1, a loss starts over, anything else skips); else each hand adds f(e).
 // e = the hand's events (hustleEv* below): w main result sign, nat, dbl paid doubles won, fdbl free doubles won, sw side bets won,
@@ -71,6 +71,13 @@ export const MISSIONS = {
     { k: 'str', t: 'Get dealt a straight or better', d: 'Your three cards', n: 1, v: 15, f: e => (e.c3 || 0) >= 3 ? 1 : 0 },
     { k: 'six', t: 'Hit the 6 Card Bonus', d: 'Trips or better in all six cards', n: 1, v: 15, f: e => e.six || 0 },
     { k: 'run3', t: 'Win 3 hands in a row', d: 'Pushes skip, a fold or loss starts over', n: 3, v: 15, s: 1, f: run }],
+  // craps: one "hand" = one roll that decides $5+ of your bets (events built in settle() in _craps.js)
+  craps: [
+    { k: 'w5', t: 'Win 5 rolls', d: 'Come out ahead on a roll, $5+ decided', n: 5, v: 10, f: win },
+    { k: 'made2', t: 'Make 2 points as the shooter', d: 'Your roll hits the point', n: 2, v: 15, f: e => e.made || 0 },
+    { k: 'hard', t: 'Hit a Hardway', d: 'Hard 4, 6, 8 or 10', n: 1, v: 15, f: e => e.hard || 0 },
+    { k: 'one', t: 'Win a one-roll bet', d: 'Any 7, Any Craps, Yo, Snake Eyes or Boxcars', n: 1, v: 10, f: e => e.one || 0 },
+    { k: 'run3', t: 'Win 3 rolls in a row', d: 'Pushes skip, a losing roll starts over', n: 3, v: 15, s: 1, f: run }],
 };
 
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -190,6 +197,7 @@ export function hustleView(raw, names = {}, id = null, now = Date.now()) {
 /** Discord game reply: adds a "💼 Side hustle 2/5" footer when this tap moved the mission (no extra message). */
 export async function hustleTag(res, i, items = []) {
   try {
+    if (i.data && /^cr:/.test(i.data.custom_id || '')) return res;   // the craps table is one shared message: no personal footer on it
     const uid = (i.member && i.member.user && i.member.user.id) || (i.user && i.user.id), it = items.filter(x => x.id === uid).pop();
     if (!it || it.done || !res || !(res.headers.get('content-type') || '').includes('application/json')) return res;
     const j = JSON.parse(await res.clone().text()), dd = j && j.data, e = dd && dd.embeds && dd.embeds[0];

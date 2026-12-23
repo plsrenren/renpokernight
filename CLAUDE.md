@@ -255,7 +255,7 @@ poker-dashboard/
                        (hash cr:chip). Shooter taps Roll (no timer): first roller of an empty table shoots, CR.gap 2.5s between rolls, after CR.shooterIdle 45s anyone with a bet can roll
                        for them; seven out passes the dice to the next player who bet in the last 30 min (t.seat). Take down = everything but a line bet with a point on. Bets on a table with
                        no roll for an hour go back on the next touch. Each roll = one feedCmds line per player with a bet decided (game 'craps', wager = decided bets) -> house books,
-                       rakeback, jackpot, feed, Players vs the House, trophy room. NOT on the Board / GOTW / Side Hustle yet. Titles Crapshooter (250 rolls, ac:n craps) + Golden Arm
+                       rakeback, jackpot, feed, Players vs the House, trophy room. In the Side Hustle draw from the 2026-12-24 day (Renato, Dec 23 2026; events ev built in settle(): w/made/hard/one, missions w5/made2/hard/one/run3; a roll that decides $5+ of your bets = one hand; the shared Discord table message gets no hustle footer, only the roller gets the private note). Titles Crapshooter (250 rolls, ac:n craps) + Golden Arm
                        (20+ rolls before a seven out, ac:n goldarm). Picture bjcards?m=craps (dice + point row). Site /casino#craps plays the same #casino table: GET /api/casino?cr=1,
                        POST {a:'cr-bet'|'cr-roll'|'cr-down'}, Ably channel craps:table (craps() / cx* in casino.html). Needs ?setup=1 + /info.
                        Game of the Week: _featured.js (Nov 26 2026, Renato's pick, mockup https://claude.ai/artifact/WzSVBFfwQPHRjNk2CA4aov): one house game featured per casino week

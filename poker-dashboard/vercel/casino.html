@@ -2021,7 +2021,7 @@ function gotwBanner() {
       ${mine ? `<div class="hint" style="margin:8px 0 0">${mine}</div>` : ''}</div></div></section>`;
 }
 // ---------- Side Hustle (api/_hustle.js): one mission a day on one random game (never the Game of the Week) ----------
-const HU_C = { blackjack: '#f1c75b', 'free bet': '#e0507f', madness: '#ff9f5a', UTH: '#b9a3ff', baccarat: '#6fd6e8', roulette: '#8ee0b0', 'three card': '#9fe870' };
+const HU_C = { blackjack: '#f1c75b', 'free bet': '#e0507f', madness: '#ff9f5a', UTH: '#b9a3ff', baccarat: '#6fd6e8', roulette: '#8ee0b0', 'three card': '#9fe870', craps: '#f6f3ea' };
 const HU = () => S && S.hustle;
 const huLeft = h => { const m = Math.max(0, Math.round((h.ends - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
 const huNames = l => l.length <= 1 ? l.map(esc).join('') : l.slice(0, -1).map(esc).join(', ') + ' and ' + esc(l[l.length - 1]);
@@ -2245,7 +2245,7 @@ async function cxPost(body) {
   try {
     const r = await fetch('/api/casino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const j = await r.json().catch(() => ({ err: 'Something went wrong. Try again.' }));
-    if (j.signedOut) S.me = null; else if (j.err) { CX.err = j.err; cxTake(j); } else if (!j.busy) cxTake(j);
+    if (j.signedOut) S.me = null; else if (j.err) { CX.err = j.err; cxTake(j); } else if (!j.busy) { cxTake(j); if (j.hustle) hustleTake(j.hustle); }
   } catch (e) { CX.err = "Couldn't reach the table. Check your connection."; }
   finally { CX.busy = false; if (!CX.rolling) render(); cxSchedule(); }
 }
@@ -2296,7 +2296,7 @@ function craps() {
   const hist = (t.hist || []).map(h => `<span class="k-${h.k}">${h.n}</span>`).join('');
   const myAmt = sum(b => b.uid === me), myNet = !CX.rolling && L && L.nets ? L.nets[me] : undefined;
   const chips = [1, 5, 25, 100, 500].map(v => `<button class="chip c${v}" data-crchip="${v}" aria-pressed="${CX.chip === v}" aria-label="Chip ${money(v)}"><span>$${v}</span></button>`).join('');
-  return `${balBar('Craps', 0)}${CX.err ? `<div class="err">${esc(CX.err)}</div>` : ''}
+  return `${balBar('Craps', 0)}${gotwLine()}${hustleLine()}${CX.err ? `<div class="err">${esc(CX.err)}</div>` : ''}
     <div class="felt cr-felt" data-hid="cr">
       <div class="cr-top">${t.point ? '' : '<span class="cr-off">OFF</span>'}<span>${sh}</span><div class="cr-hist">${hist}</div></div>
       <div class="cr-mode" role="group" aria-label="Bets shown"><button data-cradv="0" aria-pressed="${!adv}">Basic</button><button data-cradv="1" aria-pressed="${adv}">All bets${hidden ? ` <i>${hidden} on</i>` : ''}</button></div>
