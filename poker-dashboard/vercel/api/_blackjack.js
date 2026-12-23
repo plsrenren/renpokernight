@@ -175,7 +175,7 @@ export const kvHooks = { onJackpot: null, onRide: null, onIndex: null, onPunch: 
 // returns, and remembers how many people ride each player (rideCount) so the Discord reply can show "🎯 N riding".
 const rideInfo = new WeakMap();
 export const rideCount = new Map();
-export const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']);
+export const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card', 'craps']);
 /** The Back button under a finished hand (Discord; pressed = rideButton in _ride.js). */
 export const backButton = (id, name) => ({ type: 2, style: 2, label: `Back ${String(name || 'them').slice(0, 30)}`, emoji: { name: '🎯' }, custom_id: `rd:pick:${id}` });
 export const ridingTag = id => { const n = rideCount.get(id) || 0; return n ? ` · 🎯 ${n} riding` : ''; };
@@ -368,7 +368,9 @@ function rideCmd(me, game, ride) {
 // skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
 export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005,
   // three card (Dec 15 2026): x = main result / ante (a fold = -1, Play counts like a blackjack double), edge solved exactly over every deal (Q-6-4 play)
-  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, 'three card': 0.0513, tie: 0.531 } };
+  // craps (Dec 23 2026, Renato): only Pass / Don't Pass move the price, x = the line bet's result / the line bet (+1, -1, 0 on a Don't Pass 12),
+  // Odds and every other bet left out; edge = the line's house edge (1.41% Pass, 1.36% Don't) + step x E[x^2] / 2
+  edge: { blackjack: 0.0029, 'free bet': 0.0168, madness: 0.0175, UTH: 0.042, baccarat: 0.0141, 'three card': 0.0513, craps: 0.0168, tie: 0.531 } };
 /** '2026-Q4': the quarter of the casino day (from the 4 PM reset) that `now` falls in. */
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
@@ -397,9 +399,9 @@ function stockCmd(me, game, ride) {
 // hand's normal result here. Rides on tables are price bets (_tables.js), so a hand costs only this one EVAL (~4 billed calls) and nothing per rider.
 // Keys: ix:lp:<q> hash key (all|bj|fb|mad|uth|bac|tc) -> log price; ix:c:<q> hash '<day>|<key>' -> log price at the day's last hand (week / quarter
 // charts, today's open); ix:h:<q> list 't|lp all|lp game|x|game|player id' newest first (INDEX.keep kept: today's charts).
-export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC', tc: '$3CP' },
-  key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac', 'three card': 'tc' },
-  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, 'three card': 0.0455, tie: 0.5261 },
+export const INDEX = { step: 0.0015, keep: 2999, names: { all: '$STUDY', bj: '$BJ', fb: '$FREE', mad: '$MAD', uth: '$UTH', bac: '$BAC', tc: '$3CP', cr: '$CRAPS' },
+  key: { blackjack: 'bj', 'free bet': 'fb', madness: 'mad', UTH: 'uth', baccarat: 'bac', 'three card': 'tc', craps: 'cr' },
+  edge: { blackjack: -0.0001, 'free bet': 0.0141, madness: 0.0115, UTH: 0.0335, baccarat: 0.0121, 'three card': 0.0455, craps: 0.0146, tie: 0.5261 },
   // skew (Renato, Dec 14 2026): the edges above assume perfect play, so real (looser) play sank every table. A little extra a hand per game,
   // sized to typical play: Q4 2026's first 855 table hands ran ~0.06 x a hand under flat, mostly UTH (passive play, few 4x bets; a sim of a
   // passive strategy loses ~0.09 x a hand more than a decent one). Baccarat has no choices, so none. $STUDY gets the skew of the hand's game.

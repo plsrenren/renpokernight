@@ -55,12 +55,12 @@ export const RIDE = { amts: [10, 25, 50, 100], free: 25, part: 10, hands: 40, id
   fee: 0.05, luck: 15, luckDay: 3, luckHands: 5,
   // The Board's ticket (Dec 2026): custom $5-$500, a share per hand, how long, take profit / stop loss. Quick picks = no end.
   lo: 5, hi: 500, pers: [5, 10, 20, 50], durs: ['gtc', 's', 10, 20, 40], week: 7 * 86400e3, minPer: 0.5, lock: 7 * 86400e3,
-  games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']),
+  games: new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card', 'craps']),
   // Rides pay the price move (Renato, Dec 15 2026): each hand pays x + the game's house edge + STOCK.skew, so a back earns what the Board
   // shows (perfect play = slightly +EV) and a fade pays the opposite (95% on wins). edge = the pure house edge per main bet, x capped at
   // +-cap first; = (4 x INDEX.edge - STOCK.edge) / 3, i.e. STOCK.edge without its variance part (rides add up, they don't compound).
   // A baccarat Tie bet uses 'tie'. Hands the price skips (main bet under STOCK.min, obvious throws) don't count for rides either.
-  edge: { blackjack: -0.0011, 'free bet': 0.0132, madness: 0.0095, UTH: 0.0307, baccarat: 0.0114, 'three card': 0.0436, tie: 0.5245 } };
+  edge: { blackjack: -0.0011, 'free bet': 0.0132, madness: 0.0095, UTH: 0.0307, baccarat: 0.0114, 'three card': 0.0436, craps: 0.0139, tie: 0.5245 } };
 const r2 = n => Math.round(n * 100) / 100;
 const isSes = r => r.v ? !!r.ses : true;                  // older rides = this session only
 const maxOf = r => r.v ? +r.mx || 0 : RIDE.hands;         // 0 = no hand limit
