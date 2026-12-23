@@ -1272,7 +1272,7 @@ function board(rail) {
     ${rows ? `<table class="lb pl-t">${rows}</table>` : '<p class="hint">Nobody has chips yet.</p>'}${more}</div>`;
 }
 // ---------- Back them (Dec 2026, api/_ride.js): ride a slice of each of someone's hands for the rest of their session ----------
-const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card']);
+const RIDE_GAMES = new Set(['blackjack', 'free bet', 'madness', 'UTH', 'baccarat', 'three card', 'craps']);
 const ridingNow = id => !!(S.rides && S.rides.rides.some(r => r.pid === id));
 // a Back button on a feed line: someone else, at a ridden game, who played in the last 10 minutes
 function backBtn(f) {
