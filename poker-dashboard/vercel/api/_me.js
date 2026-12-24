@@ -6,7 +6,7 @@ import { loadout, champsFor } from './_shop.js';
 import { marker } from './_casino.js';
 import { ITEMS, ACC_ITEMS } from '../loot.js';
 import { latestQuarter } from '../recap-core.js';
-import { kv } from './_blackjack.js';
+import { kv, fundRead, fundLive } from './_blackjack.js';
 import { buffReads, activeBuffs, buffView } from './_buffs.js';
 
 const r2 = n => Math.round(n * 100) / 100;
@@ -22,7 +22,7 @@ export function quarterOf(recs, name) {
 
 export async function meWeb(me, sheet, out) {
   if (!me) return out({ me: null }, 200, { 'Set-Cookie': marker(false) });
-  const [L, s, bf] = await Promise.all([loadout(me.id), sheet ? sheet().catch(() => null) : null, kv(...buffReads(me.id), ['HGET', 'rd:held', me.id], ['HGET', 'hf:hd', me.id]).catch(() => [])]);
+  const [L, s, bf] = await Promise.all([loadout(me.id), sheet ? sheet().catch(() => null) : null, kv(...buffReads(me.id), ['HGET', 'rd:held', me.id], fundRead(me.id)).catch(() => [])]);
   const ids = (s && s.ids) || {}, sheetName = Object.keys(ids).find(n => ids[n] === me.id) || null;
   // same count as /collection: pack items you have + accolades you've earned, out of everything in play (champion borders on top)
   const got = ITEMS.filter(i => L.owned[i.id]).length + ACC_ITEMS.filter(i => L.earned.includes(i.id)).length;
@@ -32,7 +32,8 @@ export async function meWeb(me, sheet, out) {
     q: sheetName && s ? quarterOf(s.recs, sheetName) : null,
     buffs: buffView(activeBuffs(bf[0], bf[1], me.id)),   // /daily buffs from poker nights (_buffs.js)
     // rd:held also carries House Fund chips (hf:hd): the badge shows them apart from trades (Dec 22 2026, Renato: the fund is not a trade)
-    ...(() => { const n = buffReads(me.id).length, f = Math.max(0, Math.round((+bf[n + 1] || 0) * 100) / 100);
-      return { held: Math.max(0, Math.round(((+bf[n] || 0) - f) * 100) / 100), fund: f }; })(),
+    // fund = units x the latest fund price (fundLive, same read as before); held still takes off the STORED fund dollars rd:held carries
+    ...(() => { const n = buffReads(me.id).length, F = fundLive(bf[n + 1]);
+      return { held: Math.max(0, Math.round(((+bf[n] || 0) - F.stored) * 100) / 100), fund: F.live }; })(),
   } }, 200, { 'Set-Cookie': marker(true) });
 }

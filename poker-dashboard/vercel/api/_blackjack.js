@@ -715,15 +715,22 @@ export function boardFrom(bal, names, s, held) {
   const b = pairs(bal), n = pairs(names), sn = sheetNames(s), h = pairs(held);
   return Object.entries(b).map(([id, v]) => ({ id, name: sn[id] || n[id] || 'Someone', bal: Math.round((+v + Math.max(0, +h[id] || 0)) * 100) / 100, held: Math.round(Math.max(0, +h[id] || 0) * 100) / 100 })).sort((x, y) => y.bal - x.bal);
 }
+/** House Fund chips for the badge, the lobby and /chips in ONE read (Dec 24 2026, Renato: keep it fresh without more Redis commands).
+ *  hf:hd holds, next to each member's stored fund dollars (what rd:held counts), their units under 'u:<id>' and the latest price under '~px'
+ *  (written by _fund.js at every checkpoint and by the 2-hour chart tick). fundLive(r) -> { stored, live }: live = units x latest price,
+ *  stored = the hf:hd dollars, which is what rd:held carries, so "in trades" stays rd:held minus stored. */
+export const fundRead = id => ['HMGET', 'hf:hd', id || '-', 'u:' + (id || '-'), '~px'];
+export const fundLive = r => { const [hd, u, px] = Array.isArray(r) ? r : [r], stored = Math.max(0, Math.round((+hd || 0) * 100) / 100);
+  return { stored, live: u != null && +px > 0 ? Math.max(0, Math.round(+u * +px * 100) / 100) : stored }; };
 async function chips(i, opts, s) {
   const me = whoIs(i, s), wk = weekKey();
-  const [bal, names, net, vol, held, hfHd] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held'], ['HGET', 'hf:hd', me.id || '-']);
+  const [bal, names, net, vol, held, hfHd] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held'], fundRead(me.id));
   const all = boardFrom(bal, names, s, held), rows = all.slice(0, 15).map(r => [r.name, r.bal]);
   const week = weekLine(net, vol), mine = all.find(r => r.id === me.id);
   // chips in open Board trades (rides, table rides, pairs, Blue vs Red): the leaders count them, so show the split (Dec 16 2026, two-tone bar)
   // House Fund chips sit in rd:held too (hf:hd) but are shown apart, in purple: the fund is not a trade (Dec 22 2026, Renato)
-  const split = mine && mine.held > 0 ? (() => { const f = Math.min(mine.held, Math.max(0, +hfHd || 0)), t = mine.held - f, pl = mine.bal - mine.held;
-    const a = Math.round(pl / mine.bal * 10), c = Math.round(f / mine.bal * 10), b = Math.max(0, 10 - a - c);
+  const split = mine && mine.held > 0 ? (() => { const F = fundLive(hfHd), t = Math.max(0, mine.held - Math.min(mine.held, F.stored)), f = F.live, pl = mine.bal - mine.held, tot = pl + t + f || 1;   // fund at the latest price
+    const a = Math.round(pl / tot * 10), c = Math.round(f / tot * 10), b = Math.max(0, 10 - a - c);
     return `\n${'🟩'.repeat(a)}${'🟨'.repeat(b)}${'🟪'.repeat(c)}\n🟩 ${money(pl)} to play${t >= 0.01 ? ` · 🟨 ${money(t)} in trades` : ''}${f >= 0.01 ? ` · 🟪 ${money(f)} in the House Fund` : ''}`; })() : '';
   const medal = ['🥇', '🥈', '🥉'];
   const lines = rows.map(([nm, v], k) => `${medal[k] || `\`${k + 1}.\``} **${nm}** · ${money(v)}${v < 1 ? ' · broke 💀' : ''}`);
