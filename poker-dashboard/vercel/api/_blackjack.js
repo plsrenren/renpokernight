@@ -494,11 +494,15 @@ export async function rollHouse(now = Date.now()) {
 }
 // Rakeback = a share of the week's net loss + a sliver of everything bet (kept under the house edge). No cap since Dec 3 2026
 // (Renato's call; was $250 a week, weeks already paid were topped up once by rakeUncap() in _rakeback.js).
-// House Fund slice (Dec 16 2026, Renato's "ship" of the fund mockup): from the week of RAKE.fundFrom on, RAKE.fund (25%) of every rakeback goes
+// House Fund slice (Dec 16 2026, Renato's "ship" of the fund mockup): from the week of RAKE.fundFrom on, a share of every rakeback goes
 // into the House Fund (_fund.js) and players get the rest. rakeFor = the players' part, rakeSlice = the fund's part, both for week wk.
-export const RAKE = { loss: 0.10, volume: 0.0025, fund: 0.10, fundFrom: '2026-12-21' };
+// The share is set PER WEEK in RAKE.fundCuts ([first week, share], oldest first) so a change never touches a week already being played:
+// 10% (#243; 25% before it ever paid), 15% from the week of Dec 28 2026 (Renato, Dec 24 2026). RAKE.fund = the share for the newest entry.
+const FUND_CUTS = [['2026-12-21', 0.10], ['2026-12-28', 0.15]];
+export const RAKE = { loss: 0.10, volume: 0.0025, fund: FUND_CUTS[FUND_CUTS.length - 1][1], fundFrom: FUND_CUTS[0][0], fundCuts: FUND_CUTS };
 const rakeAll = (net, vol) => Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume;
-const fundCut = wk => (wk || weekKey()) >= RAKE.fundFrom ? RAKE.fund : 0;
+/** The House Fund's share of rakeback for week wk (default this one): 0 before RAKE.fundFrom. */
+export const fundCut = wk => { wk = wk || weekKey(); let c = 0; for (const [from, v] of FUND_CUTS) if (wk >= from) c = v; return c; };
 /** What a week pays back (the Wednesday after it ends), from the player's net and total bet at the house games. wk = that week (default this one). */
 export const rakeFor = (net, vol = 0, wk) => Math.round(rakeAll(net, vol) * (1 - fundCut(wk)) * 100) / 100;
 /** The House Fund's slice of that same rakeback. */

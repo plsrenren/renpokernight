@@ -1,7 +1,7 @@
 // The House Fund (/fund). First built Dec 16 2026 (mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5) as a Monday-only pool; reworked
 // Dec 17 2026 (Renato's "looks good, do $25", page preview https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx) so it works like a trade:
 //   - LIVE PRICE. The fund sits on the other side of every paid player ride/fade and Blue vs Red ride, immediately books the leftover value
-//     when table rides + pairs liquidate at FUND.liq (20%) of their stake, and gets RAKE.fund (10%) of everyone's rakeback while covering FUND.jpCut (5%) of jackpot payouts, and from FUND.tableFrom shares FUND.tableCut (5%) of the house's table result. The price moves with all of it as it happens: closed rides
+//     when table rides + pairs liquidate at FUND.liq (20%) of their stake, and gets fundCut(week) of everyone's rakeback (RAKE.fundCuts: 10%, 15% from the week of Dec 28 2026) while covering FUND.jpCut (5%) of jackpot payouts, and from FUND.tableFrom shares FUND.tableCut (5%) of the house's table result. The price moves with all of it as it happens: closed rides
 //     (hf:wk 'rides'), liquidations ('liq'), the rakeback slice worked out live from rb:wk/rb:vol (rakeOf, from RAKE.fundFrom), jackpot share (jp, from hs:wk 'jackpot paid'), and paid player
 //     rides still open at what they're worth now (openMark, read like the Board does).
 //   - The house is always in with FUND.seed ($2,000): members get their share m/(m+seed) of each move, the house keeps FUND.cut (20%) of a win,
@@ -21,7 +21,7 @@
 //     row, rd:held brought up to what each member holds (hf:hd), one #casino post.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held), hf:nm, hf:pay, hf:st, hf:wk:<week>,
 //   hf:pos:ix / hf:pos:pr (taken-over trades), hf:hist, hf:px (price points for the chart), hf:done:<week>, hf:lk (lock), bf:hf.
-import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, RAKE, flowCmds, HOUSE_GAMES } from './_blackjack.js';
+import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, fundCut, RAKE, flowCmds, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
@@ -220,7 +220,7 @@ export async function fundState(me, now = Date.now()) {
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: L.mk.v, on: L.mk.n },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: RAKE.fund, jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
+    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */
