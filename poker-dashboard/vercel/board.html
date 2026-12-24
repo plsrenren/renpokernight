@@ -303,10 +303,6 @@ html .pl-ttl.in{display:inline;font-size:11.5px;margin:0;vertical-align:baseline
 html .pl-ttl.mv{display:block;font-size:10.5px;margin-top:2px;white-space:normal;line-height:1.05}
 html .mk .pl-stk.tstk{position:absolute;right:3px;top:2px;width:24px;height:24px;margin:0;z-index:2}
 html .strip #list>.mk .nm{padding-right:14px}
-html .strip #list>.mk.hasttl{grid-template-areas:"a n" "t t" "s s" "p p";gap:3px 8px;grid-template-rows:28px 12px 18px auto}
-html .strip #list>.mk>.trow{grid-area:t;min-width:0;line-height:12px;white-space:nowrap;overflow:hidden}
-html .strip #list>.mk .trow .pl-ttl{font-size:12px;letter-spacing:.06em}
-html .strip #list>.mk.hasttl>:nth-child(3){min-height:18px}html .strip #list>.mk.hasttl>:nth-child(3) svg{height:18px}
 html .ph.pl-wash{padding:16px 16px 14px;margin:-6px -6px 6px;align-items:center}
 html .ph.pl-wash .pl-bg{opacity:.95;-webkit-mask:linear-gradient(90deg,#000 35%,transparent 92%);mask:linear-gradient(90deg,#000 35%,transparent 92%)}
 html .ph.card-h .nm{font-size:52px;display:flex;align-items:center;gap:6px;overflow:visible}
@@ -317,8 +313,6 @@ html .ph.pl-wash .big,html .ph.pl-wash .chg{text-shadow:0 1px 3px #000,0 0 8px r
 html .pl-wash .pl-bg.rt{-webkit-mask:linear-gradient(270deg,#000,transparent 55%);mask:linear-gradient(270deg,#000,transparent 55%)}
 html .rv.pl-wash .pl-bg:not(.rt){-webkit-mask:linear-gradient(90deg,#000,transparent 55%);mask:linear-gradient(90deg,#000,transparent 55%)}
 html .rv.pl-wash .pl-bg{opacity:.5}
-html .rv .r3{display:flex;justify-content:space-between;gap:8px;line-height:12px}html .rv .r3 span{min-width:0;white-space:nowrap;overflow:hidden}html .rv .r3 span:last-child{text-align:right}
-html .rv .r3 .pl-ttl{font-size:11px;letter-spacing:.06em}
 html .rv .plf{flex:none}html .strip #list>.rv{width:290px}html .rv .r1{gap:5px}
 html .ph.hp .pl-bg:not(.rt){-webkit-mask:linear-gradient(90deg,#000 10%,transparent 50%);mask:linear-gradient(90deg,#000 10%,transparent 50%)}
 html .ph.hp .pl-bg.rt{-webkit-mask:linear-gradient(270deg,#000 10%,transparent 50%);mask:linear-gradient(270deg,#000 10%,transparent 50%)}
@@ -326,13 +320,8 @@ html .ph.hp .pl-bg{opacity:.9}
 html .ph.hp .duo{display:flex;gap:4px}html .ph.hp .duo .plf+.plf{margin-left:-6px}
 html .ph .tabs{display:flex;align-items:center;gap:8px;margin-bottom:4px}html .ph .tabs i{font:400 14px var(--title);color:var(--mu);font-style:normal}html .ph .tabs .pl-ttl.tab{margin:0}
 html .ph.pl-wash>div:last-child{background:rgba(13,11,29,.55);padding:6px 10px}
-html .strip #list>.mk.hasttl{grid-template-rows:30px 12px 17px auto}
-/* titles sit ON TOP of the frame art (Dec 24 2026, Renato's pick "slanted"): borders are bigger than the face cell, so the face column is the
-   bordered face's real width (no frame under the ticker) and the title is a dark slanted tab with a shadow in the title's colour, drawn above the frame */
+/* the face column is the bordered face's real width, so frames never sit under the ticker */
 html .strip #list>.mk{grid-template-columns:34px minmax(0,1fr);column-gap:6px}
-html .strip #list>.mk>.trow{position:relative;z-index:5;overflow:visible;line-height:14px}
-html .strip #list>.mk .trow .pl-ttl{display:inline-block;max-width:calc(100% - 8px);vertical-align:top;background:rgba(13,11,29,.9);padding:2px 6px 1px;margin:0 0 0 3px;transform:skewX(-12deg);box-shadow:2px 2px 0 var(--tc,#a9a3c9)}
-html .rv .r3{line-height:15px}html .rv .r3 span{padding:0 4px 2px}html .rv .r3 .pl-ttl{display:inline-block;max-width:100%;background:rgba(13,11,29,.9);padding:2px 6px 1px;transform:skewX(-12deg);box-shadow:2px 2px 0 var(--tc,#a9a3c9)}
 @media(max-width:640px){html .ph.card-h .nm{font-size:40px}html .ph.card-h .nm .pl-stk{width:40px;height:40px}}
 </style>
 </head>
@@ -536,7 +525,7 @@ function listRows() {
   if (view === 't') { $('list').innerHTML = [...T.values()].map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(innerWidth > 1100 && TSHORT[p.k] || p.n)}${isLive(p) ? '<span class="live" title="hands right now"></span>' : ''}</div><div class="tk">${esc(p.tk)}${p.b.length || p.f.length ? ` · ${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : ''}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('') || '<p class="note" style="padding:6px">Loading…</p>'; return; }
   const L = sorted();
   if (!L.length) { $('list').innerHTML = '<p class="note" style="padding:6px">Nobody has played a $5+ hand yet. A stock lists with its first hand.</p>'; return; }
-  $('list').innerHTML = L.map(p => { const c = chg(p), ttl = TITLE(p, 'in'); return `<div class="mk pl-wash${ttl ? ' hasttl' : ''}${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(p.n)}${isLive(p) ? '<span class="live" title="playing now"></span>' : ''}</div><div class="tk">${p.b.length || p.f.length ? `${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : p.qd ? 'last hand ' + esc(ago(p.t)) : 'no hands yet this quarter'}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div>${ttl ? `<div class="trow">${ttl}</div>` : ''}${WASH(p)}${STK(p, 'tstk')}</div>`; }).join('')
+  $('list').innerHTML = L.map(p => { const c = chg(p), ttl = ''; /* no title on tiles (Dec 24 2026, Renato): frames covered it; titles stay on the header card */ return `<div class="mk pl-wash${ttl ? ' hasttl' : ''}${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(p.n)}${isLive(p) ? '<span class="live" title="playing now"></span>' : ''}</div><div class="tk">${p.b.length || p.f.length ? `${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : p.qd ? 'last hand ' + esc(ago(p.t)) : 'no hands yet this quarter'}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div>${ttl ? `<div class="trow">${ttl}</div>` : ''}${WASH(p)}${STK(p, 'tstk')}</div>`; }).join('')
     + (D.hidden ? `<p class="note" style="padding:4px 6px 0">${D.hidden} player${D.hidden > 1 ? 's' : ''} with no hands in the last 30 days ${D.hidden > 1 ? 'are' : 'is'} off the board. A stock lists again with its next hand.</p>` : '');
 }
 function tape() {
@@ -600,7 +589,7 @@ function pairList() {
   const traded = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => [...k.split(':'), `${n} open pair${n > 1 ? 's' : ''}`]);
   const G = [...(ms.length ? [[`YOUR PAIRS · ${ms.length} OF ${pmax()}`, ms.map(m => [m.l, m.s, `${money(m.a)} · ${m.lev}x${m.f ? ' · 🎟' : ''}`])]] : []), ['HOME GAME RIVALS', rivalRows()], ['HOT VS COLD', suggest()], ['MOST TRADED', traded]].filter(g => g[1].length);
   const row = ([a, b, why]) => { const A = P.get(a), B = P.get(b); if (!A || !B) return ''; const id = pid2(a, b), c = (Math.exp((A.lp - B.lp) - (A.o - B.o)) - 1) * 100;
-    return `<div class="rv pl-wash${id === sel ? ' on' : ''}" data-p="${esc(id)}">${WASH(A)}${WASH(B, 1)}<div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div>${TITLE(A) || TITLE(B) ? `<div class="r3"><span>${TITLE(A, 'in')}</span><span>${TITLE(B, 'in')}</span></div>` : ''}</div>`; };
+    return `<div class="rv pl-wash${id === sel ? ' on' : ''}" data-p="${esc(id)}">${WASH(A)}${WASH(B, 1)}<div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div></div>`; };
   const cp = cur(), pick = cp && cp.pr && !G.some(g => g[1].some(r => pid2(r[0], r[1]) === sel)) ? [['PICKED', [[cp.A.id, cp.B.id, 'Your pick']]]] : [];
   return [...pick, ...G].map(([h, rows]) => `<div class="gh3">${h}</div>` + rows.map(row).join('')).join('') + '<p class="note" style="padding:6px 6px 0">Or pick any two players in the ticket.</p>';
 }
