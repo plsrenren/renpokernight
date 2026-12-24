@@ -1694,6 +1694,8 @@ function blackjack(mode) {
   const fm = mode === 'fb', mm = mode === 'mad', g = T[mode], bk = mode, bet = pref(bk, 20) || 0, live = g && !g.over;
   const flipOn = tapFlipOn(), hid = bjHid[mode];
   if (g && g.id !== hid.id) { hid.id = g.id; hid.s = new Set(); }
+  // a hidden doubled card turns over by itself once its hand busts or pushes (Dec 24 2026, Renato); wins and losses still wait for your tap
+  if (g && hid.s.size) g.hands.forEach((h, k) => { if (h.res === 'bust' || h.res === 'push') for (const x of [...hid.s]) if (x.startsWith(k + ':')) hid.s.delete(x); });
   const cardHidden = (k, j, c) => !!(flipOn && c && c !== 'XX' && hid.s.has(k + ':' + j));
   const anyHid = !!(g && flipOn && g.hands.some((h, k) => h.cards.some((c, j) => cardHidden(k, j, c))));
   const bjHold = !!(g && g.over && anyHid);
