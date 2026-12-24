@@ -16,7 +16,7 @@
 // Game of the Week (_featured.js): the featured game's losing hands put in 4% instead of 2%.
 // Run inside every house hand's own pipeline: houseCmds() in _blackjack.js appends jackpotCmds().
 import { randomInt } from 'node:crypto';
-import { kv, money, FEED_KEEP, weekKey, lastReset } from './_blackjack.js';
+import { kv, money, FEED_KEEP, weekKey, lastReset, feedCmds } from './_blackjack.js';
 import { BUFFS } from './_buffs.js';
 import { postCasino } from './_rewards.js';
 import { featuredGame, GOTW, GAME_INFO } from './_featured.js';
@@ -157,7 +157,63 @@ export async function afterJackpot() {
   const [news] = await kv(['EVAL', "local a=redis.call('LRANGE',KEYS[1],0,-1) if #a>0 then redis.call('DEL',KEYS[1]) end return a", 1, 'jp:news']);
   const wins = (news || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean).reverse();
   for (const w of wins) {
-    try { await postCasino({ content: `<@${w.id}>`, embeds: [w.eb ? ebEmbed(w) : winEmbed(w)], allowed_mentions: { users: [w.id] } }); } catch (e) { console.error('jackpot post', e); }
+    try { await postCasino({ content: `<@${w.id}>`, embeds: [w.eb ? ebEmbed(w) : winEmbed(w)], allowed_mentions: { users: [w.id] },
+      ...(w.eb ? {} : { components: [tipRow(`Tip all ${money(TIP_ALL.amt)}`, `jt:a:${w.id}:${w.at}`)] }) }); } catch (e) { console.error('jackpot post', e); }
   }
   return wins.length;
+}
+
+// ---------- Tip all (Dec 24 2026, Renato's ask) ----------
+// The jackpot win post carries a "Tip all $50" button. Only the winner can press it: it sends TIP_ALL.amt of the winner's own chips
+// to every other player who bet at the casino this week (rb:vol:<week>), once per win (jt:done:<win ms>). First press = a private
+// "are you sure" with the head count + total; the confirm moves the chips in one Lua step, greys out the button on the post and
+// posts one no-ping #casino line. Counts like /tip for Big Tipper (ac:n tips) and Make It Rain ($500+ in one go); no feed line per player.
+export const TIP_ALL = { amt: 50, keepDays: 30 };
+const TIPALL = "local amt=tonumber(ARGV[2]) local n=#ARGV-2 local b=tonumber(redis.call('HGET',KEYS[1],ARGV[1]) or '0') if b<amt*n then return {'-1',tostring(b)} end "
+  + "local a=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],-amt*n) for k=3,#ARGV do redis.call('HINCRBYFLOAT',KEYS[1],ARGV[k],amt) end return {a,tostring(n)}";
+const tipRow = (label, id, style = 3, disabled = false) => ({ type: 1, components: [{ type: 2, style, label, custom_id: id, disabled, emoji: { name: '💸' } }] });
+const priv = (content, components = [], type = 4) => ({ type, data: { content, flags: 64, components, allowed_mentions: { parse: [] } } });
+
+/** Everyone with a bet this week except `id`: [{ id, name }] (names from bj:name). */
+async function weekPlayers(id) {
+  const [vol] = await kv(['HGETALL', 'rb:vol:' + weekKey()]);
+  const ids = []; for (let k = 0; k < (vol || []).length; k += 2) if (+vol[k + 1] > 0 && vol[k] !== String(id)) ids.push(vol[k]);
+  if (!ids.length) return [];
+  const [names] = await kv(['HMGET', 'bj:name', ...ids]);
+  return ids.map((x, k) => ({ id: x, name: (names || [])[k] || 'someone' }));
+}
+
+/** Greys out the Tip all button on the win post (bot token, so it works long after the post). */
+async function markPost(ch, msg, label) {
+  if (!ch || !msg || !process.env.DISCORD_BOT_TOKEN) return;
+  await fetch(`https://discord.com/api/v10/channels/${ch}/messages/${msg}`, { method: 'PATCH',
+    headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ components: [tipRow(label, 'jt:x', 2, true)] }) }).catch(e => console.error('tip all edit', e));
+}
+
+/** Buttons jt:a:<winner>:<win ms> (on the post) and jt:go:<winner>:<win ms>:<post id> (the private confirm). me = whoIs(). Returns the interaction answer. */
+export async function tipAllButton(me, i) {
+  const [, act, winner, at, msg] = String(i.data.custom_id).split(':');
+  if (act === 'x') return priv('Already tipped.');
+  if (!me || me.id !== winner) return priv(`Only <@${winner}> can tip from this jackpot.`);
+  const doneKey = 'jt:done:' + at;
+  const [[done], list] = await Promise.all([kv(['GET', doneKey]), weekPlayers(me.id)]);
+  if (done) return priv(`You already tipped from this jackpot (${done}).`);
+  if (!list.length) return priv('Nobody else has played at the casino this week yet.');
+  const total = TIP_ALL.amt * list.length;
+  if (act === 'a') return priv(`Send **${money(TIP_ALL.amt)}** to each of the **${list.length}** players who played this week? That's **${money(total)}** of your chips.`,
+    [tipRow(`Tip ${list.length} players ${money(total)}`, `jt:go:${winner}:${at}:${i.message && i.message.id || ''}`)]);
+  if (act !== 'go') return priv('Unknown button.');
+  const [got] = await kv(['SET', doneKey, 'sending', 'NX', 'EX', TIP_ALL.keepDays * 86400]);
+  if (!got) return priv('You already tipped from this jackpot.', [], 7);
+  const [r] = await kv(['EVAL', TIPALL, 1, 'bj:bal', me.id, TIP_ALL.amt, ...list.map(p => p.id)]);
+  if (String(r[0]) === '-1') { await kv(['DEL', doneKey]); return priv(`That's **${money(total)}** and you have ${money(+r[1])}.`, [], 7); }
+  const n = +r[1], sent = TIP_ALL.amt * n, bal = +r[0];
+  await kv(['SET', doneKey, `${money(sent)} to ${n} players`, 'KEEPTTL'], ...feedCmds(me, 'tip to everyone', -sent),
+    ...(sent >= 500 ? [['HINCRBY', 'ac:n:' + me.id, 'tipbig', 1]] : []), // Make It Rain = TIP_BIG in _shop.js
+    ...list.map(p => ['HINCRBYFLOAT', 'ac:n:' + p.id, 'tips', TIP_ALL.amt])).catch(e => console.error('tip all books', e));
+  await Promise.all([markPost(i.channel_id, msg, `Tipped ${n} players ${money(sent)}`),
+    postCasino({ content: `💸 **${me.name}** tipped **${money(TIP_ALL.amt)}** to everyone who played this week: ${list.map(p => `<@${p.id}>`).join(' ')}`, allowed_mentions: { parse: [] } })
+      .catch(e => console.error('tip all post', e))]);
+  return priv(`Done. **${money(TIP_ALL.amt)}** each to **${n}** players (${money(sent)}). Balance ${money(bal)}.`, [], 7);
 }

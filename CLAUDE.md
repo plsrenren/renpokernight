@@ -317,6 +317,9 @@ poker-dashboard/
                        touch rakeback or accolade counts. Wins go to jp:news; afterJackpot() (fired by kvHooks.onJackpot the moment kv() sees a jackpot EVAL pay, + after roulette spins + the once-a-minute title check; Dec 3 2026) posts them in
                        #casino. Game replies do NOT mention the jackpot (removed Nov 22 by request). /jackpot command, /earn line, site lobby banner
                        (GET /api/casino?jp=1 once a minute, Vs the house every 5 min; back to the lobby within 30s of a load reuses it, Nov 28 2026), feed game 'jackpot'
+                       Tip all (Dec 24 2026, Renato's ask): the #casino win post (not early bird) has a 'Tip all $50' button (jt:a:<winner>:<win ms>); only the winner can press it,
+                       private confirm (jt:go) with the head count, then TIP_ALL.amt of THEIR chips to everyone else with a bet this week (rb:vol:<week>), one Lua step, once per win
+                       (jt:done:<win ms>, 30 days), the post's button greys out (bot PATCH) + one no-ping #casino line. Counts toward Big Tipper / Make It Rain; one feed line. No ?setup=1.
                        jackpot win on the site (Nov 26 2026, Renato's pick "Gold Card" + banner, mockup https://claude.ai/artifact/B4DAA1nAaMCZ3ER4aoJvof): kv() in _blackjack.js
                        pushes every paying jackpot EVAL into jpSink (AsyncLocalStorage list) when the request runs inside jpSink.run. _casino.js gameAct wraps game
                        actions (bj/bj-act/uth/uth-act/bac/ro-open/ro-bet): your win -> {jackpot:{win,game}} + real bal (1 extra read, wins only); plus one HMGET of

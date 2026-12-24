@@ -45,7 +45,7 @@ import { featuredTag, punchNote, luckyPunch } from './_featured.js';
 import { hustleSink, hustleTag, hustleNote, roundPost } from './_hustle.js';
 import { checkAccolades } from './_accolades.js';
 import { houseEmbed, TEAM } from './_team.js';
-import { afterJackpot, readJackpot, jackpotEmbed, JP } from './_jackpot.js';
+import { afterJackpot, readJackpot, jackpotEmbed, JP, tipAllButton } from './_jackpot.js';
 import { REWARD_LIST } from './_rewards.js';
 import { BUFFS } from './_buffs.js';
 import { BANK_MAX, DAILY_RESET_UTC, RAKE, kv, kvUrl, kvToken, kvMarks, money, punchSink, kvHooks, whoIs } from './_blackjack.js';
@@ -250,6 +250,9 @@ async function answer(i) {
   }
   if ((i.type === 3 || i.type === 5) && i.data && String(i.data.custom_id).startsWith('pr:')) { // Pair trades on the Board: picker, close, flip (see _board.js)
     try { return json(await pairButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id, (sheet.peek() || {}).recs, i.data.components)); } catch (e) { console.error('pair button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
+  }
+  if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('jt:')) { // jackpot win post: Tip all $50 (see _jackpot.js)
+    try { return json(await tipAllButton(whoIs(i, cache.recs ? cache : null), i)); } catch (e) { console.error('tip all', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
   }
   if (i.type === 3 && i.data && String(i.data.custom_id).startsWith('bv:')) { // /bluered: back your team, close, refresh (see _bluered.js)
     try { return json(await bvrButton(whoIs(i, cache.recs ? cache : null), i.data.custom_id)); } catch (e) { console.error('bvr button', e); return say("Couldn't reach the chip storage just now. Try again in a moment."); }
