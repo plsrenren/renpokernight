@@ -128,7 +128,7 @@ async function settle(field, r0, LP, why, quiet = false) {
   if (net > 0 && (+LP[r.l] || 0) < (+r.la || 0) && (+LP[r.s] || 0) < (+r.sa || 0)) n.push(['HSET', 'ac:n:' + id, 'prneutral', 1]);   // both fell, you still won
   if (n.length) cmds.push(...n, ['SADD', 'ac:dirty', id]);
   if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `paired ${r.ln} over ${r.sn}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
-  const seen = { pr: 1, pn: `${r.ln} / ${r.sn}`, l: r.l, s: r.s, lev: levOf(r), d: 0, n: 0, f: r.f ? 1 : 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
+  const seen = { pr: 1, pn: `${r.ln} / ${r.sn}`, l: r.l, s: r.s, a: r.a, st: r.st, lev: levOf(r), d: 0, n: 0, f: r.f ? 1 : 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
   cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, DONE_KEEP]);
   await kv(...cmds);
   if (r.f && !moved && r.cp) await giveBack(id, r).catch(e => console.error('coupon back', e));   // a desk coupon that never moved comes back

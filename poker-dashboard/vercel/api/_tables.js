@@ -109,7 +109,7 @@ async function settle(id, r0, lp, why, quiet = false) {
   if (r.k === 'all' && now - r.s >= TABLE.fund) n.push(['HSET', 'ac:n:' + id, 'ixfund', 1]);
   if (n.length) cmds.push(...n, ['SADD', 'ac:dirty', id]);
   if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `${r.f ? 'faded' : 'backed'} ${t}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
-  const seen = { ix: 1, lev: levOf(r), k: r.k, pn: t, d: r.f ? 1 : 0, n: 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
+  const seen = { ix: 1, lev: levOf(r), k: r.k, a: r.a, st: r.s, pn: t, d: r.f ? 1 : 0, n: 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
   cmds.push(['LPUSH', 'rd:done:' + id, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + id, 0, 4], ['EXPIRE', 'rd:done:' + id, DONE_KEEP]);
   await kv(...cmds);
   if (!quiet) say(fill(pick(LINES[why === 'bust' || why === 'liq' ? why : net > 0 ? 'won' : net < 0 ? 'lost' : 'even']), { r: r.nm, t, a: money(Math.abs(net)), i: px(r.e), p: px(lp) }));
