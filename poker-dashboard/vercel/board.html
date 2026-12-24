@@ -13,6 +13,8 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/badge.css">
+<link rel="stylesheet" href="/cosmetics.css">
+<link rel="stylesheet" href="/plates.css">
 <style>
 :root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--title:"Bebas Neue",Impact,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}
@@ -290,6 +292,42 @@ html .edm td.ch2{color:var(--gold);font-weight:600}
 html .edm .hint{font-size:12px;color:var(--mu);margin:10px 0 0}
 html .edm .er{color:var(--pink);font-size:12px;min-height:16px;margin-top:6px}
 html .edm .rk{color:var(--pink);font-size:12px;margin-top:6px}
+/* Tickers + players' Study Cards (Dec 24 2026, Renato's pick: A tiles + B header, mockup https://claude.ai/artifact/F4HC97WvnCPg1TpMqSvRGv).
+   Tiles: the bar as a soft wash, face in its border, sticker in the tile's corner, title on its own full-width line.
+   Header: the player's card (bar band, big border, title as a slanted tab, sticker by the ticker). Pairs: each bar washes in from its own side. */
+html .mk .nm{font-family:var(--mono);font-weight:600;font-size:12.5px;letter-spacing:.02em}
+html .ph .nm{font-family:var(--title);letter-spacing:.05em}
+html .mk{position:relative}html .mk .plf{margin:0 auto}
+html .mk.pl-wash .pl-bg{opacity:.55}
+html .pl-ttl.in{display:inline;font-size:11.5px;margin:0;vertical-align:baseline}
+html .pl-ttl.mv{display:block;font-size:10.5px;margin-top:2px;white-space:normal;line-height:1.05}
+html .mk .pl-stk.tstk{position:absolute;right:3px;top:2px;width:24px;height:24px;margin:0;z-index:2}
+html .strip #list>.mk .nm{padding-right:14px}
+html .strip #list>.mk.hasttl{grid-template-areas:"a n" "t t" "s s" "p p";gap:3px 8px;grid-template-rows:28px 12px 18px auto}
+html .strip #list>.mk>.trow{grid-area:t;min-width:0;line-height:12px;white-space:nowrap;overflow:hidden}
+html .strip #list>.mk .trow .pl-ttl{font-size:12px;letter-spacing:.06em}
+html .strip #list>.mk.hasttl>:nth-child(3){min-height:18px}html .strip #list>.mk.hasttl>:nth-child(3) svg{height:18px}
+html .ph.pl-wash{padding:16px 16px 14px;margin:-6px -6px 6px;align-items:center}
+html .ph.pl-wash .pl-bg{opacity:.95;-webkit-mask:linear-gradient(90deg,#000 35%,transparent 92%);mask:linear-gradient(90deg,#000 35%,transparent 92%)}
+html .ph.card-h .nm{font-size:52px;display:flex;align-items:center;gap:6px;overflow:visible}
+html .ph.card-h .nm .pl-stk{width:52px;height:52px;margin-left:10px}
+html .pl-ttl.tab{display:inline-block;background:var(--tc);color:#15132a;padding:4px 12px 3px;transform:skewX(-14deg);font-size:14px;letter-spacing:.12em;margin:0 0 6px 4px;box-shadow:3px 3px 0 #15132a}
+html .ph.pl-wash .tk{color:#ece9ff;text-shadow:0 1px 2px #000}
+html .ph.pl-wash .big,html .ph.pl-wash .chg{text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.6)}
+html .pl-wash .pl-bg.rt{-webkit-mask:linear-gradient(270deg,#000,transparent 55%);mask:linear-gradient(270deg,#000,transparent 55%)}
+html .rv.pl-wash .pl-bg:not(.rt){-webkit-mask:linear-gradient(90deg,#000,transparent 55%);mask:linear-gradient(90deg,#000,transparent 55%)}
+html .rv.pl-wash .pl-bg{opacity:.5}
+html .rv .r3{display:flex;justify-content:space-between;gap:8px;line-height:12px}html .rv .r3 span{min-width:0;white-space:nowrap;overflow:hidden}html .rv .r3 span:last-child{text-align:right}
+html .rv .r3 .pl-ttl{font-size:11px;letter-spacing:.06em}
+html .rv .plf{flex:none}html .strip #list>.rv{width:290px}html .rv .r1{gap:5px}
+html .ph.hp .pl-bg:not(.rt){-webkit-mask:linear-gradient(90deg,#000 10%,transparent 50%);mask:linear-gradient(90deg,#000 10%,transparent 50%)}
+html .ph.hp .pl-bg.rt{-webkit-mask:linear-gradient(270deg,#000 10%,transparent 50%);mask:linear-gradient(270deg,#000 10%,transparent 50%)}
+html .ph.hp .pl-bg{opacity:.9}
+html .ph.hp .duo{display:flex;gap:4px}html .ph.hp .duo .plf+.plf{margin-left:-6px}
+html .ph .tabs{display:flex;align-items:center;gap:8px;margin-bottom:4px}html .ph .tabs i{font:400 14px var(--title);color:var(--mu);font-style:normal}html .ph .tabs .pl-ttl.tab{margin:0}
+html .ph.pl-wash>div:last-child{background:rgba(13,11,29,.55);padding:6px 10px}
+html .strip #list>.mk.hasttl{grid-template-rows:30px 12px 17px auto}
+@media(max-width:640px){html .ph.card-h .nm{font-size:40px}html .ph.card-h .nm .pl-stk{width:40px;height:40px}}
 </style>
 </head>
 <body>
@@ -349,9 +387,33 @@ const bold = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/&lt;(ht
 const tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const lab = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 const ago = t => { const m = (Date.now() - t) / 60e3; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+// Tickers, no names (Dec 24 2026, Renato, mockup https://claude.ai/artifact/F4HC97WvnCPg1TpMqSvRGv): every player shows as their ticker
+// (sk:tk, saved once by api/_tickers.js). tickify() swaps rider/player names in each answer for tickers, by id (wire lines by name);
+// someone with no stock on the Board keeps their name.
+const TKID = new Map(), TKNM = new Map();
+function tickify(j) {
+  for (const s of j.players || []) if (s.tk) { TKID.set(s.id, '$' + s.tk); TKNM.set(s.n, '$' + s.tk); }
+  const by = (id, n) => TKID.get(String(id)) || n;
+  const walk = o => { if (Array.isArray(o)) { o.forEach(walk); return; } if (!o || typeof o !== 'object') return;
+    if (o.id && typeof o.n === 'string') o.n = by(o.id, o.n);
+    if (o.pid && typeof o.pn === 'string') o.pn = by(o.pid, o.pn);
+    if (o.l && typeof o.ln === 'string') o.ln = by(o.l, o.ln);
+    if (o.s && typeof o.sn === 'string') o.sn = by(o.s, o.sn);
+    for (const k in o) if (k !== 'h' && k !== 'c' && k !== 'lp') walk(o[k]); };
+  for (const s of j.players || []) { walk(s.b); walk(s.f); }
+  walk(j.pairs); walk(j.rides); walk(j.dv); walk(j.bvr); walk(j.ix && j.ix.on);
+  for (const w of j.wire || []) w.s = String(w.s).replace(/\*\*([^*]+)\*\*/g, (m, n) => TKNM.has(n) ? `**${TKNM.get(n)}**` : m);
+}
+// Players' Study Cards on the Board (same mockup; Renato's pick = option A tiles + option B header). plates.js draws the pieces.
+let PL = null;
+const LO = p => PL && p && !p.ix && !p.pr && p.rn !== undefined ? PL.bits(PL.L, PL.byId[p.id]) : null;
+const FACE = (p, size, inner) => { const b = LO(p); return b ? b.face(inner, size) : inner; };
+const TITLE = (p, cls) => { const b = LO(p); return b && b.title ? b.title.replace('class="pl-ttl"', `class="pl-ttl ${cls || ''}"`) : ''; };
+const WASH = (p, rt) => { const b = LO(p); return b && b.bar ? `<span class="pl-bg ${b.bar}${rt ? ' rt' : ''}"></span>` : ''; };
+const STK = (p, cls) => { const b = LO(p); return b && b.sticker ? (cls ? b.sticker.replace('pl-stk', 'pl-stk ' + cls) : b.sticker) : ''; };
 const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 const ava = (p, size = 30) => p.ix ? `<div class="ava ic" style="--c:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * (p.ic.length > 1 ? .5 : .58))}px"><span>${esc(p.ic)}</span></div>`
-  : `<div class="ava" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * .53)}px"><span>${esc(p.n[0] || '?')}</span><img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></div>`;
+  : FACE(p, size, `<div class="ava" style="background:${p.c};width:${size}px;height:${size}px;font-size:${Math.round(size * .53)}px"><span>${esc(p.n.replace('$', '')[0] || '?')}</span><img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></div>`);
 
 // ---------- data ----------
 const D = { at: 0, q: '', players: [], me: null, rides: null, bal: null, ride: { lo: 5, hi: 500, pers: [5, 10, 20, 50], amts: [10, 25, 50, 100], fee: .05, max: 3 }, wire: [], hidden: 0 };
@@ -391,13 +453,14 @@ function mergeIx(j, inc) {
 }
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
-  mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null; if (D.pairs && !D.pairs.mines) D.pairs.mines = D.pairs.mine ? [D.pairs.mine] : [];
+  tickify(j); mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null; if (D.pairs && !D.pairs.mines) D.pairs.mines = D.pairs.mine ? [D.pairs.mine] : [];
   D.bvr = j.bvr || null; D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
     seen.add(s.id);
     const p = P.get(s.id) || { id: s.id, h: [], c: colorOf(s.id) };
-    Object.assign(p, { n: s.n, tk: '$' + s.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10), lp: s.lp, o: s.o, t: s.t, b: s.b, f: s.f, qd: s.q });
+    const tk = '$' + (s.tk || s.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5));
+    Object.assign(p, { rn: s.n, n: tk, tk, lp: s.lp, o: s.o, t: s.t, b: s.b, f: s.f, qd: s.q });
     const add = (j.hist[s.id] || []).map(([t, lp, x, g, jp]) => ({ t, px: pxOf(lp), x, g, jp })).reverse();
     if ((j.fulls || [j.full]).includes(s.id)) { p.h = add; FULL.add(s.id); }
     else if (add.length) { const last = p.h.length ? p.h[p.h.length - 1].t : 0; p.h.push(...add.filter(h => h.t > last)); }
@@ -467,7 +530,7 @@ function listRows() {
   if (view === 't') { $('list').innerHTML = [...T.values()].map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(innerWidth > 1100 && TSHORT[p.k] || p.n)}${isLive(p) ? '<span class="live" title="hands right now"></span>' : ''}</div><div class="tk">${esc(p.tk)}${p.b.length || p.f.length ? ` · ${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : ''}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('') || '<p class="note" style="padding:6px">Loading…</p>'; return; }
   const L = sorted();
   if (!L.length) { $('list').innerHTML = '<p class="note" style="padding:6px">Nobody has played a $5+ hand yet. A stock lists with its first hand.</p>'; return; }
-  $('list').innerHTML = L.map(p => { const c = chg(p); return `<div class="mk${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(p.n)}${isLive(p) ? '<span class="live" title="playing now"></span>' : ''}</div><div class="tk">${p.b.length || p.f.length ? `${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : p.qd ? esc(p.tk) : 'no hands yet this quarter'}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div></div>`; }).join('')
+  $('list').innerHTML = L.map(p => { const c = chg(p), ttl = TITLE(p, 'in'); return `<div class="mk pl-wash${ttl ? ' hasttl' : ''}${p.id === sel ? ' on' : ''}" data-p="${esc(p.id)}">${ava(p)}<div><div class="nm">${esc(p.n)}${isLive(p) ? '<span class="live" title="playing now"></span>' : ''}</div><div class="tk">${p.b.length || p.f.length ? `${p.b.length ? `🎯${p.b.length} ` : ''}${p.f.length ? `🔻${p.f.length}` : ''}` : p.qd ? 'last hand ' + esc(ago(p.t)) : 'no hands yet this quarter'}</div></div><div>${spark(p)}</div><div class="px">${fmt(last(p))}<small class="${c >= 0 ? 'up chip-up' : 'dn chip-dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</small></div>${ttl ? `<div class="trow">${ttl}</div>` : ''}${WASH(p)}${STK(p, 'tstk')}</div>`; }).join('')
     + (D.hidden ? `<p class="note" style="padding:4px 6px 0">${D.hidden} player${D.hidden > 1 ? 's' : ''} with no hands in the last 30 days ${D.hidden > 1 ? 'are' : 'is'} off the board. A stock lists again with its next hand.</p>` : '');
 }
 function tape() {
@@ -497,7 +560,7 @@ function pairOf(id) {
   return p;
 }
 const pid2 = (a, b) => `pr:${a}:${b}`;
-const mini = p => `<span class="mini" style="background:${p.c}">${esc(p.n[0] || '?')}<img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+const mini = p => FACE(p, 22, `<span class="mini" style="background:${p.c}">${esc(p.n.replace('$', '')[0] || '?')}<img src="/api/avatar?id=${esc(p.id)}" alt="" loading="lazy" onerror="this.remove()"></span>`);
 // home game head to head (the poker night sheet, read once when PAIRS opens; names on the Board are the sheet names for linked players)
 let RIV = null;
 async function rivals() {
@@ -519,7 +582,7 @@ function rivalRows() {
   if (!RIV || !RIV.length) return [];
   const L = [...P.values()].filter(p => (!D.me || p.id !== D.me.id) && Date.now() - p.t < 30 * DAY), out = [];
   for (let i = 0; i < L.length; i++) for (let k = i + 1; k < L.length; k++) {
-    const a = L[i], b = L[k], an = a.n.toLowerCase(), bn = b.n.toLowerCase(); let w = 0, l = 0;
+    const a = L[i], b = L[k], an = (a.rn || a.n).toLowerCase(), bn = (b.rn || b.n).toLowerCase(); let w = 0, l = 0;
     for (const n of RIV) if (an in n && bn in n) { if (n[an] > n[bn]) w++; else if (n[bn] > n[an]) l++; }
     if (w + l >= 3) out.push(w >= l ? [a.id, b.id, `Home games ${w}–${l}`, 'riv', w + l] : [b.id, a.id, `Home games ${l}–${w}`, 'riv', w + l]);
   }
@@ -531,7 +594,7 @@ function pairList() {
   const traded = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => [...k.split(':'), `${n} open pair${n > 1 ? 's' : ''}`]);
   const G = [...(ms.length ? [[`YOUR PAIRS · ${ms.length} OF ${pmax()}`, ms.map(m => [m.l, m.s, `${money(m.a)} · ${m.lev}x${m.f ? ' · 🎟' : ''}`])]] : []), ['HOME GAME RIVALS', rivalRows()], ['HOT VS COLD', suggest()], ['MOST TRADED', traded]].filter(g => g[1].length);
   const row = ([a, b, why]) => { const A = P.get(a), B = P.get(b); if (!A || !B) return ''; const id = pid2(a, b), c = (Math.exp((A.lp - B.lp) - (A.o - B.o)) - 1) * 100;
-    return `<div class="rv${id === sel ? ' on' : ''}" data-p="${esc(id)}"><div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div></div>`; };
+    return `<div class="rv pl-wash${id === sel ? ' on' : ''}" data-p="${esc(id)}">${WASH(A)}${WASH(B, 1)}<div class="r1">${mini(A)}<span class="nn">${esc(A.n)}</span><span class="vsx">VS</span><span class="nn">${esc(B.n)}</span>${mini(B)}<b class="${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c).toFixed(2)}%</b></div><div class="r2"><span>${esc(why)}</span><span class="mono">${fmt(pxOf(A.lp - B.lp))}</span></div>${TITLE(A) || TITLE(B) ? `<div class="r3"><span>${TITLE(A, 'in')}</span><span>${TITLE(B, 'in')}</span></div>` : ''}</div>`; };
   const cp = cur(), pick = cp && cp.pr && !G.some(g => g[1].some(r => pid2(r[0], r[1]) === sel)) ? [['PICKED', [[cp.A.id, cp.B.id, 'Your pick']]]] : [];
   return [...pick, ...G].map(([h, rows]) => `<div class="gh3">${h}</div>` + rows.map(row).join('')).join('') + '<p class="note" style="padding:6px 6px 0">Or pick any two players in the ticket.</p>';
 }
@@ -629,7 +692,7 @@ function head() {
   if (p.ix) return headIx(p);
   if (p.pr) return headPair(p);
   const c = chg(p), o = openToday(p), hs = p.h.filter(h => h.t >= Math.max(dayStart(), qStart(D.q))), v = hs.map(h => h.px);
-  $('head').innerHTML = `${ava(p, 56)}<div><div class="nm">${esc(p.n)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · <a href="/trophy?u=${esc(p.id)}" style="color:var(--mu)">trophy room</a>${isLive(p) ? '' : ` · last hand ${ago(p.t)}`}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
+  $('head').className = 'ph pl-wash card-h'; $('head').innerHTML = `${WASH(p)}${ava(p, innerWidth < 640 ? 56 : 76)}<div>${TITLE(p, 'tab')}<div class="nm">${esc(p.n)}${STK(p)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk"><a href="/trophy?u=${esc(p.id)}" style="color:var(--mu)">trophy room</a>${isLive(p) ? '' : ` · last hand ${ago(p.t)}`}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
   let run = 0, rk = null; for (let k = p.h.length - 1; k >= 0; k--) { const s = Math.sign(p.h[k].x); if (!s) continue; if (rk === null) rk = s; if (s !== rk) break; run++; }
   const wkS = Math.max(qStart(D.q), Date.now() - 7 * DAY), wk = p.h.filter(h => h.t >= wkS), wkc = wk.length ? (last(p) / openOf(p, wkS) - 1) * 100 : 0;
   $('stats').innerHTML = `<div><small>TODAY HIGH / LOW</small><b>${v.length ? fmt(Math.max(o, ...v)) + ' / ' + fmt(Math.min(o, ...v)) : '—'}</b></div><div><small>HANDS TODAY</small><b>${hs.length}</b></div><div><small>STREAK</small><b class="${rk > 0 ? 'up' : rk < 0 ? 'dn' : ''}">${run ? run + (rk > 0 ? ' won' : ' lost') : '—'}${rk > 0 && run >= 5 ? ' 🔥' : ''}</b></div><div><small>THIS WEEK</small><b class="${wkc >= 0 ? 'up' : 'dn'}">${wkc >= 0 ? '+' : ''}${wkc.toFixed(2)}%</b></div>`;
@@ -637,6 +700,7 @@ function head() {
 }
 
 function headIx(p) {
+  $('head').className = 'ph';
   const c = chg(p), o = openToday(p), hs = p.h.filter(h => !h.close && h.t >= Math.max(dayStart(), qStart(D.q))), v = hs.map(h => h.px);
   $('head').innerHTML = `${ava(p, 56)}<div><div class="nm">${esc(p.n)}${isLive(p) ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● HANDS NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · ${p.k === 'all' ? 'every $5+ hand in the casino' : 'every $5+ ' + esc(p.n.toLowerCase()) + ' hand'}</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
   const wkS = Math.max(qStart(D.q), Date.now() - 7 * DAY), wkc = (last(p) / openOf(p, wkS) - 1) * 100;
@@ -644,8 +708,9 @@ function headIx(p) {
   $('hands').innerHTML = p.h.filter(h => !h.close).slice(-30).map(h => `<i class="${h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${h.who && P.get(h.who) ? esc(P.get(h.who).n) + ' · ' : ''}${esc(h.g)}: ${word(h)}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
 }
 function headPair(p) {
+  $('head').className = 'ph pl-wash card-h hp';
   const c = chg(p), o = openToday(p), day = Math.max(dayStart(), qStart(D.q)), hs = p.h.filter(h => h.t >= day), v = hs.map(h => h.px), live = isLive(p.A) || isLive(p.B);
-  $('head').innerHTML = `<div class="duo">${ava(p.A, 50)}${ava(p.B, 50)}</div><div><div class="nm">${esc(p.A.n)}<i>VS</i>${esc(p.B.n)}${live ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">${esc(p.tk)} · up when ${esc(p.A.n)} runs better</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
+  $('head').innerHTML = `${WASH(p.A)}${WASH(p.B, 1)}<div class="duo">${ava(p.A, innerWidth < 640 ? 44 : 64)}${ava(p.B, innerWidth < 640 ? 44 : 64)}</div><div>${TITLE(p.A) || TITLE(p.B) ? `<div class="tabs">${TITLE(p.A, 'tab') || '<span></span>'}<i>VS</i>${TITLE(p.B, 'tab')}</div>` : ''}<div class="nm">${esc(p.A.n)}<i>VS</i>${esc(p.B.n)}${live ? ' <span style="font-size:14px;color:var(--up);vertical-align:middle;letter-spacing:.08em">● PLAYING NOW</span>' : ''}</div><div class="tk">up when ${esc(p.A.n)} runs better</div></div><div style="margin-left:auto;text-align:right"><div class="big" id="bigpx">${fmt(last(p))}</div><div class="chg ${c >= 0 ? 'up' : 'dn'}">${c >= 0 ? '▲ +' : '▼ '}${(last(p) - o).toFixed(last(p) < 10 ? 3 : 2)} (${c >= 0 ? '+' : ''}${c.toFixed(2)}%) today</div></div>`;
   const leg = x => { const cc = chg(x); return `<b>${fmt(last(x))} <span class="${cc >= 0 ? 'up' : 'dn'}">${cc >= 0 ? '+' : ''}${cc.toFixed(1)}%</span></b>`; };
   const n = x => hs.filter(h => h.who === x.id).length, qc = (last(p) / 100 - 1) * 100;
   $('stats').innerHTML = `<div><small>${esc(p.A.n.toUpperCase())} (LONG) TODAY</small>${leg(p.A)}</div><div><small>${esc(p.B.n.toUpperCase())} (SHORT) TODAY</small>${leg(p.B)}</div><div><small>HANDS TODAY</small><b>${n(p.A)} · ${n(p.B)}</b></div><div><small>THIS QUARTER</small><b class="${qc >= 0 ? 'up' : 'dn'}">${qc >= 0 ? '+' : ''}${qc.toFixed(2)}%</b></div>`;
@@ -826,7 +891,7 @@ function posCard() {
 function feed() { $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 5).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Quiet so far.</p>'; }
 function movers() {
   const L = sorted().filter(p => p.lp !== p.o), by = [...L].sort((a, b) => chg(b) - chg(a));
-  const row = (p, v) => `<div class="r" data-p="${esc(p.id)}">${ava(p, 26)}<span>${esc(p.n)} <span class="mu mono" style="font-size:11px">${esc(p.tk)}</span></span>${v}</div>`;
+  const row = (p, v) => `<div class="r" data-p="${esc(p.id)}">${ava(p, 26)}<span>${esc(p.n)}${p.ix ? ` <span class="mu mono" style="font-size:11px">${esc(p.tk)}</span>` : TITLE(p, 'mv')}</span>${v}</div>`;
   const up = by.filter(p => chg(p) > 0).slice(0, 4), dn = by.filter(p => chg(p) < 0).slice(-4).reverse();
   $('mvUp').innerHTML = up.map(p => row(p, `<b class="up">▲ ${chg(p).toFixed(2)}%</b>`)).join('') || '<p class="note">—</p>';
   $('mvDn').innerHTML = dn.map(p => row(p, `<b class="dn">▼ ${Math.abs(chg(p)).toFixed(2)}%</b>`)).join('') || '<p class="note">—</p>';
@@ -846,6 +911,7 @@ function dvBar() {
   const y = D.dv && D.dv.day === new Date(since - DAY).toISOString().slice(0, 10) ? [D.dv.p && D.dv.p.n, D.dv.t && D.dv.t.tk].filter(Boolean).join(' + ') : '';
   $('dv').innerHTML = `<span class="cd">💰 ${h}h ${m}m</span><p><b style="color:var(--tx)">Daily dividend</b><span class="dx"> · backers of the top stock + pairs long it get ${Math.round(D.div.pct * 100)}%${D.div.hold ? ` (rides open ${D.div.hold}h+ before the reset)` : ''}</span> · leading ${who(pl)} · ${who(tb)}${y ? ` · yesterday ${esc(y)}` : ''}</p>`;
 }
+import('/plates.js').then(m => m.loadouts().then(lo => { PL = { ...lo, bits: m.bits }; if (D.at) all(); })).catch(() => {});
 function all() { bvr(); list(); tape(); head(); chart(); trade(); posCard(); feed(); movers(); qcBar(); dvBar(); }
 function toast(s) { const t = $('toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 3600); }
 
