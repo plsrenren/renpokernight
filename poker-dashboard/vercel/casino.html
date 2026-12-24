@@ -1136,10 +1136,14 @@ function render() {
 // Only newly dealt cards (and a new result stamp, total or tag) animate. Anything already on the table keeps still when the page redraws
 // (a tap to flip, the next split hand, a hit), so nothing replays its animation.
 // Without a set: returns what's on the table now. With one: marks the things that were already there.
+// SHOWN remembers what has already been on screen, so a table you come back to (lobby, Deal again, another game and back)
+// doesn't play the last hand out again (Dec 24 2026, Renato: baccarat redid its cards).
+const SHOWN = new Set();
 function onTable(before) {
   const now = new Set(), f = document.querySelector('.felt'), hid = route() + '|' + (f ? f.dataset.hid : '');
   now.backs = new Set();
-  const mark = (el, key) => { if (before) { if (before.has(key)) el.classList.add('still'); } else now.add(key); };
+  if (!before && SHOWN.size > 2000) SHOWN.clear();
+  const mark = (el, key) => { if (before) { if (before.has(key) || SHOWN.has(key)) el.classList.add('still'); } else { now.add(key); SHOWN.add(key); } };
   document.querySelectorAll('.felt .hand').forEach((h, i) => {
     // a face-down card that becomes tappable (tap to flip) is the same card, not a new one
     [...h.children].forEach((c, j) => {
