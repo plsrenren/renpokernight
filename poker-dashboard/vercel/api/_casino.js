@@ -16,7 +16,7 @@
 // https://www.thepoker.study/api/login (and the old https://renpokernight.vercel.app/api/login) added there. The app's client ID is looked up with DISCORD_BOT_TOKEN.
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { buffReads, buffView } from './_buffs.js';
-import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, withRisk, weekKey, weekStart, rakeFor, rakeSlice, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
+import { kv, jpSink, punchSink, kvUrl, kvToken, MAX_BET, FEED_KEEP, claimDaily, dailyStatus, boardFrom, dailyFrom, withRisk, weekKey, weekStart, rakeFor, rakeSlice, fundRead, fundLive, sheetNames, hasIds, newHand as bjStart, handAction, publicHand, MAX_PUSH22, MAX_SIDE } from './_blackjack.js';
 import { teamView, jpBackfill } from './_team.js';
 import { rakeUncap } from './_rakeback.js';
 import { newHand as uthStart, uthAction, publicUth, MAX_ANTE, MAX_TRIPS, UTH_PAYTABLE } from './_uth.js';
@@ -40,7 +40,7 @@ import { startRide, stopRide, myRides, editRide } from './_ride.js';
 import { boardWeb, boardBust } from './_board.js';
 import { deskWeb } from './_desk.js';   // the owner's desk (/desk)
 import { moneyWeb } from './_money.js';
-import { fundState, fundAction, fundMigrate, fundStartAll } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
+import { fundState, fundAction, fundMigrate, fundStartAll, fundUnits } from './_fund.js';   // the House Fund page (/fund)   // the owner's money flow page (/money)
 import { startTable, stopTable, myTables, editTable } from './_tables.js';
 import { startPair, stopPair, editPair } from './_pairs.js';
 import { editOpts } from './_edit.js';
@@ -153,7 +153,7 @@ async function state(me, sheet) {
     // the whole week's nets + bets: your rakeback, and the Vs the house card (rakeback owed so far, see _team.js)
     ['HGETALL', 'rb:wk:' + weekKey()], ['HGETALL', 'rb:vol:' + weekKey()], ['HGETALL', 'jp'],
     // what's open right now (live table, poker room) + your counters for the "next unlock" line, in the same trip
-    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...hustleReads(me ? me.id : null), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id], ['HGET', 'hf:hd', me.id]] : []));
+    ['GET', 'lt:t'], ['GET', 'pk:t'], ['HGETALL', 'hs:wk:' + weekKey()], ['HGETALL', 'tm'], ['HGET', 'jpw:' + weekKey(), me ? me.id : '-'], ...raceReads(), ['HGETALL', 'rd:held'], ...hustleReads(me ? me.id : null), ...(me ? [...buffReads(me.id), ['HGET', 'lk', me.id], ['HGETALL', 'ac:n:' + me.id], ['HKEYS', 'ac:own:' + me.id], ...punchReads(me.id), ['HGET', 'jp:fr', me.id], fundRead(me.id)] : []));
   const sh = sheet ? await sheet().catch(() => null) : null, sn = sheetNames(sh);
   const board = boardFrom(bal, names, sh, held);   // chip leaders count chips in open rides (see _ride.js)
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
@@ -173,7 +173,7 @@ async function state(me, sheet) {
   body.rides = await ridesP;
   const mine0 = board.find(r => r.id === me.id), mine = mine0 && { ...mine0, bal: (() => { for (let k = 0; k < (bal || []).length; k += 2) if (bal[k] === me.id) return Math.round(+bal[k + 1] * 100) / 100; return 0; })() }, wkOf = raw => { for (let k = 0; k < (raw || []).length; k += 2) if (raw[k] === me.id) return raw[k + 1]; return null; };
   const wkNet = wkOf(wkNetAll), wkVol = wkOf(wkVolAll);
-  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, ...(() => { const f = Math.max(0, Math.round((+hfHd || 0) * 100) / 100); return { held: Math.max(0, Math.round(((mine0 ? mine0.held : 0) - f) * 100) / 100), fund: f }; })(), rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), rkf: rakeSlice(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
+  body.me = { id: me.id, name: me.name, bal: mine ? mine.bal : null, ...(() => { const F = fundLive(hfHd); return { held: Math.max(0, Math.round(((mine0 ? mine0.held : 0) - F.stored) * 100) / 100), fund: F.live }; })(), rank: mine ? board.indexOf(mine0) + 1 : null, daily: withRisk(dailyFrom(last, Date.now(), bfRaw, rsRaw, me.id, lkOne), mine ? mine.bal : 0), rake: rakeFor(wkNet, wkVol), rkf: rakeSlice(wkNet, wkVol), vol: Math.round((+wkVol || 0) * 100) / 100,   // rakeback so far this week + what you've bet (the rakeback hover; never the loss itself)
     next: (() => { const n = {}; for (let k = 0; k < (acN || []).length; k += 2) n[acN[k]] = +acN[k + 1] || 0; try { return nextAccolade(n, acOwn || []); } catch (e) { return null; } })() };   // the casino title you're closest to
   // last week's rakeback still waiting for Wednesday's payout (Dec 21 2026, Renato's ask): 3 reads, only Monday to Wednesday (the week's first 3 days)
   { const ws = weekStart(Date.now());
@@ -322,7 +322,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'money') return await moneyWeb(req, me, sheet, out); // owner-only money flow (/money), see _money.js
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
-    if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); await fundStartAll().catch(e => console.error('fund start', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
+    if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); await fundUnits().catch(e => console.error('fund units', e)); await fundStartAll().catch(e => console.error('fund start', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
