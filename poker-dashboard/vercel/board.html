@@ -327,6 +327,12 @@ html .ph.hp .duo{display:flex;gap:4px}html .ph.hp .duo .plf+.plf{margin-left:-6p
 html .ph .tabs{display:flex;align-items:center;gap:8px;margin-bottom:4px}html .ph .tabs i{font:400 14px var(--title);color:var(--mu);font-style:normal}html .ph .tabs .pl-ttl.tab{margin:0}
 html .ph.pl-wash>div:last-child{background:rgba(13,11,29,.55);padding:6px 10px}
 html .strip #list>.mk.hasttl{grid-template-rows:30px 12px 17px auto}
+/* titles sit ON TOP of the frame art (Dec 24 2026, Renato's pick "slanted"): borders are bigger than the face cell, so the face column is the
+   bordered face's real width (no frame under the ticker) and the title is a dark slanted tab with a shadow in the title's colour, drawn above the frame */
+html .strip #list>.mk{grid-template-columns:34px minmax(0,1fr);column-gap:6px}
+html .strip #list>.mk>.trow{position:relative;z-index:5;overflow:visible;line-height:14px}
+html .strip #list>.mk .trow .pl-ttl{display:inline-block;max-width:calc(100% - 8px);vertical-align:top;background:rgba(13,11,29,.9);padding:2px 6px 1px;margin:0 0 0 3px;transform:skewX(-12deg);box-shadow:2px 2px 0 var(--tc,#a9a3c9)}
+html .rv .r3{line-height:15px}html .rv .r3 span{padding:0 4px 2px}html .rv .r3 .pl-ttl{display:inline-block;max-width:100%;background:rgba(13,11,29,.9);padding:2px 6px 1px;transform:skewX(-12deg);box-shadow:2px 2px 0 var(--tc,#a9a3c9)}
 @media(max-width:640px){html .ph.card-h .nm{font-size:40px}html .ph.card-h .nm .pl-stk{width:40px;height:40px}}
 </style>
 </head>
