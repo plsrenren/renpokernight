@@ -620,6 +620,73 @@ function bucketToday(p) {
   }
   return out;
 }
+// ---------- your trades on the chart (Dec 24 2026, Renato's pick A, mockup https://claude.ai/artifact/VeWtnPT5FHUH8Cg42HQ72y) ----------
+// Only you see yours: open rides/table rides/pairs (s / st = start) + finished ones from rd:done (st + a since Dec 24 2026; older ones
+// have no start, so they show only the exit). Your stretch of the line is redrawn in gold (back) / pink (fade) / purple (pair), a dot at
+// the price you got in at, a square where you got out; open = NOW tag + dashed line at your in price. QUARTER = marks only. Line view only.
+function myTrades(p) {
+  const X = R(), out = [], done = X.done || [];
+  if (p.ix) {
+    for (const r of D.tables || []) if (r.k === p.k) out.push({ d: r.f ? 1 : 0, a: r.a, s: r.s, ip: pxOf(r.e), net: r.net, open: 1, lev: r.lev });
+    for (const x of done) if (x.ix && x.k === p.k && !x.dv) out.push({ d: x.d, a: x.a, s: x.st, ip: +x.in || 0, at: x.at, net: x.profit, lev: x.lev });
+  } else if (p.pr) {
+    for (const m of (D.pairs && D.pairs.mines) || []) if (pid2(m.l, m.s) === p.id) out.push({ d: 0, pr: 1, a: m.a, s: m.st, ip: pxOf(m.e), net: m.net, open: 1, lev: m.lev, fr: m.f });
+    for (const x of done) if (x.pr && x.l && pid2(x.l, x.s) === p.id) out.push({ d: 0, pr: 1, a: x.a, s: x.st, ip: +x.in || 0, at: x.at, net: x.profit, lev: x.lev, fr: x.f });
+  } else {
+    for (const r of X.rides) if (r.pid === p.id) out.push({ d: r.d, a: r.a, s: r.s, net: r.net, open: 1, n: r.n, fr: r.f });
+    for (const x of done) if (!x.ix && !x.pr && !x.dv && x.pid === p.id) out.push({ d: x.d, a: x.a, s: x.st, at: x.at, net: x.profit, n: x.n, fr: x.f });
+  }
+  return out;
+}
+const tagW = s => [...s].length * 6.4 + 12;
+function tag(x, yy, s, col, anchor) {   // a small rounded label; anchor 'l' = starts at x, 'r' = ends at x, else centered
+  const w = tagW(s), x0 = anchor === 'l' ? x : anchor === 'r' ? x - w : x - w / 2;
+  return `<rect x="${x0.toFixed(1)}" y="${(yy - 9).toFixed(1)}" width="${w.toFixed(1)}" height="17" rx="3" fill="${col}"/><text x="${(x0 + w / 2).toFixed(1)}" y="${(yy + 3.5).toFixed(1)}" fill="#14122b" font-size="10.5" font-weight="600" text-anchor="middle" font-family="IBM Plex Mono">${esc(s)}</text>`;
+}
+function marks(p, pts, xs, y, o, G) {
+  geo.mk = [];
+  const L = D.me ? myTrades(p) : []; if (!L.length) return '';
+  const { W, pr, pl, pt, H, pb } = G, xr = W - pr, compact = range === 'q'; let out = '', lines = '';
+  L.forEach(r => {
+    const col = r.pr ? '#8f78f0' : r.d ? '#ff6b9d' : '#f2c14e', side = r.pr ? 'PAIR' : r.d ? 'FADE' : 'BACK', won = r.net >= 0, nc = won ? '#4fd18b' : '#ff6b7a';
+    let j = pts.length - 1;   // exit: the last hand before it closed (open = the live end)
+    if (!r.open) { j = -1; for (let k = 0; k < pts.length; k++) if (pts[k].t <= r.at) j = k; if (j < 0) return; }   // closed before this stretch
+    // entry: the price just before the first hand it saw; started before this stretch = pinned to the left edge
+    let ei = null, early = false;
+    if (r.s) { const k = pts.findIndex(h => h.t >= r.s); if (k === -1) ei = pts.length - 1; else if (k === 0) early = true; else ei = k - 1; }
+    if (ei !== null && ei > j) return;
+    // started before this stretch: its in price (tables + pairs keep it; players = the last hand before it started), held inside the chart
+    let ip0 = r.ip || o; if (early && !r.ip) for (const h of p.h) { if (h.t >= r.s) break; ip0 = h.px; }
+    const inPx = ei !== null ? pts[ei].px : early ? ip0 : null, ex = ei !== null ? xs[ei] : early ? pl : null, ey = early ? y(o) : y(inPx ?? o), iy = Math.max(pt, Math.min(H - pb, y(inPx ?? o))), jx = xs[j], jy = y(pts[j].px);
+    geo.mk.push({ ...r, side, col, inPx, outPx: pts[j].px });
+    if (ex != null) {   // your stretch of the line, over it in the trade's color
+      const seg = []; if (early) seg.push(`${pl},${ey.toFixed(1)}`, `${xs[0].toFixed(1)},${ey.toFixed(1)}`);   // early: the line holds at the open until the first hand
+      for (let k = early ? 0 : ei; k <= j; k++) seg.push(`${xs[k].toFixed(1)},${y(pts[k].px).toFixed(1)}`); if (r.open) seg.push(`${xr},${jy.toFixed(1)}`);
+      lines += `<polyline fill="none" stroke="${col}" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" opacity=".95" points="${seg.join(' ')}"/>`;
+      if (r.open) lines += `<line x1="${ex}" x2="${xr}" y1="${iy}" y2="${iy}" stroke="${col}" stroke-dasharray="5 4" opacity=".8"/>` + tag(xr + 2, iy, fmt(inPx), col, 'l');
+    }
+    let m = `<g data-mk="${geo.mk.length - 1}" style="cursor:pointer">`;
+    if (ex != null) {
+      const up = ey > pt + 34, ty = up ? ey - 20 : ey + 20, lbl = `${early ? '◀ ' : ''}${side} ${money(r.a || 0).replace('.00', '')}`;
+      if (!compact) m += `<line x1="${ex}" x2="${ex}" y1="${ey}" y2="${ty + (up ? 8 : -8)}" stroke="${col}"/>` + tag(Math.max(pl + tagW(lbl) / 2, ex), ty, lbl, col);
+      m += `<circle cx="${ex}" cy="${ey}" r="${compact ? 5 : 5.5}" fill="#14122b" stroke="${col}" stroke-width="2.5"/>`;
+    }
+    if (!r.open) {
+      const lbl = `OUT ${won ? '+' : '-'}${money(Math.abs(r.net))}`, up = jy < H - pb - 34, ty = up ? jy + 22 : jy - 22;
+      if (!compact) m += `<line x1="${jx}" x2="${jx}" y1="${jy}" y2="${ty + (up ? -8 : 8)}" stroke="${nc}"/>` + tag(Math.min(xr - tagW(lbl) / 2, jx), ty, lbl, nc);
+      m += `<rect x="${jx - 5}" y="${jy - 5}" width="10" height="10" fill="#14122b" stroke="${nc}" stroke-width="2.5"/>`;
+    } else if (!compact) m += tag(xr - 4, jy > pt + 40 ? jy - 22 : jy + 22, `NOW ${won ? '+' : '-'}${money(Math.abs(r.net))}`, nc, 'r');
+    out += m + '</g>';
+  });
+  return lines + out;
+}
+function markTip(r) {
+  const p = cur(), when = t => `${lab(t)} ${tm(t)}`;
+  const head = `<b style="color:${r.col}">${r.side}${r.a ? ' ' + money(r.a) : ''}</b> on ${p ? esc(p.n) : ''}${r.lev ? ` · ${r.lev}x` : ''}${r.fr ? ' · 🎟 free' : ''}`;
+  const inL = r.s ? `in ${when(r.s)}${r.inPx != null ? ' @ ' + fmt(r.inPx) : ''}` : 'in: before start times were kept';
+  const outL = r.open ? `still open · now ${fmt(r.outPx)}` : `out ${when(r.at)} @ ${fmt(r.outPx)}`;
+  return `${head}<br>${inL}<br>${outL}<br><span class="${r.net >= 0 ? 'up' : 'dn'}">${r.net >= 0 ? '+' : '-'}${money(Math.abs(r.net))}</span>${r.open ? ' if you close now' : ''}${r.n ? ` · ${r.n} hand${r.n === 1 ? '' : 's'}` : ''}`;
+}
 let geo = null;
 function chart() {
   const svg = $('svg'), p = cur();
@@ -656,6 +723,7 @@ function chart() {
       if (range === 'w') { let ld = '', lx = -99; pts.forEach((h, i) => { const d = lab(h.t); if (d === ld) return; ld = d; const x = xs[i]; if (i) out += `<line x1="${x - 2}" x2="${x - 2}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; if (x - lx < 46 || x > W - pr - 30) return; lx = x; out += `<text x="${x + 3}" y="${H - 6}" fill="#a49fd0" font-size="10" font-family="IBM Plex Mono">${d}</text>`; }); }   // one label + divider a day
       else if (range === 'd') [0, ...bursts].forEach(i => { const x = xs[i]; if (i) out += `<line x1="${x - gw * .012}" x2="${x - gw * .012}" y1="${pt}" y2="${H - pb}" stroke="#3a3566" stroke-dasharray="2 3"/>`; out += `<text x="${x}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${i ? 'middle' : 'start'}" font-family="IBM Plex Mono">${tm(pts[i].t)}</text>`; });
       else for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; out += `<text x="${pl + gw * k / 4}" y="${H - 6}" fill="#a49fd0" font-size="10" text-anchor="${k === 0 ? 'start' : k === 4 ? 'end' : 'middle'}" font-family="IBM Plex Mono">${lab(tt)}</text>`; }
+      out += marks(p, pts, xs, y, o, { W, pr, pl, pt, H, pb });
       pts.forEach((h, i) => { if (h.jp) out += `<text x="${xs[i]}" y="${y(h.px) - 8}" font-size="15" text-anchor="middle">${h.jp === 2 ? '🐣' : '💥'}</text>`; });   // jp 1 = jackpot, 2 = early bird
       if (range === 'q' && Date.now() - qStart(D.q) < 8 * DAY) out += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${pt + 12}" fill="#f2c14e" font-size="10" font-family="IBM Plex Mono">NEW QUARTER</text>`;
     } else out += `<text x="${W / 2}" y="${H / 2}" fill="#a49fd0" text-anchor="middle" font-size="14">${range === 'd' ? 'No hands yet today. The price holds at the last close.' : 'No hands in this stretch yet.'}</text>`;
@@ -665,7 +733,10 @@ function chart() {
 }
 const word = h => h.close ? 'day close' : h.jp === 2 ? '🐣 grabbed the early bird (counts as a 1x win)' : h.jp ? '💥 hit the jackpot (counts as a 4x win)' : h.x > 0 ? (h.x >= 1.95 ? `won ${+h.x.toFixed(2)}x` : h.x === 1.5 && h.g !== 'baccarat' ? 'blackjack' : 'won') : h.x < 0 ? (h.x <= -1.95 ? `lost ${+(-h.x).toFixed(2)}x` : 'lost') : 'push';
 function hover(e) {
-  if (!geo) return; const svg = $('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) * (geo.W / r.width), tip = $('tip'); let html = '', cx = null;
+  if (!geo) return;
+  const mkEl = e.target && e.target.closest && e.target.closest('[data-mk]');   // over one of your trade marks: its details instead of the hand
+  if (mkEl && geo.mk && geo.mk[+mkEl.dataset.mk]) { const tp = $('tip'), r0 = $('svg').getBoundingClientRect(), q = e.touches ? e.touches[0] : e; tp.innerHTML = markTip(geo.mk[+mkEl.dataset.mk]); tp.style.display = 'block'; tp.style.left = Math.min(r0.width - tp.offsetWidth - 4, Math.max(4, q.clientX - r0.left + 12)) + 'px'; tp.style.top = Math.max(4, Math.min(r0.height - tp.offsetHeight - 4, q.clientY - r0.top - tp.offsetHeight - 10)) + 'px'; const xh = document.getElementById('xh'); if (xh) xh.setAttribute('opacity', 0); return; }
+  const svg = $('svg'), r = svg.getBoundingClientRect(), pt = e.touches ? e.touches[0] : e, x = (pt.clientX - r.left) * (geo.W / r.width), tip = $('tip'); let html = '', cx = null;
   if (geo.kind === 'candle') {
     const cs = geo.S.c, cw = (geo.W - geo.pl - geo.pr) / cs.length, i = Math.floor((x - geo.pl) / cw); if (i < 0 || i >= cs.length) { tip.style.display = 'none'; return; }
     const c = cs[i]; cx = geo.pl + cw * i + cw / 2; const ch = (c.c / c.o - 1) * 100;

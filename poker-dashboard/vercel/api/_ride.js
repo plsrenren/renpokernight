@@ -25,7 +25,7 @@
 //   rd:on:<player>   hash rider id -> ride JSON { a amt, l chips left, p slice, n hands, f free, fw free week, s start, t last hand,
 //                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game, d 1 = fade }
 //   rd:my:<rider>    set of players they ride (max RIDE.max)       rd:act   zset player -> last hand (the idle sweep)
-//   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby)
+//   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby; st start + a amount since Dec 24 2026 = the Board's chart marks)
 //   rd:bk:<day>      set 'rider:player' backed today (Snake)       rd:lk:<day>      hash id -> luck from rides today
 // The Board (Dec 2026, /board, see STOCK in _blackjack.js): rides started there can pick any $5-$500, 5/10/20/50% a hand, and how long
 // (r.v = 2: mx max hands, 0 = none; ses 1 = this session only (ends after RIDE.idle), else no end: closes by itself once the player skips
@@ -140,7 +140,7 @@ async function finish(pid, rid, r, why, quiet = false) {
   const out = await kv(...cmds);
   const luck = rolls[0] ? +out[luckAt] || 0 : 0;
   if (r.f && r.cp && !(r.n > 0)) await giveBack(rid, r).catch(e => console.error('coupon back', e));   // a desk coupon that never saw a hand comes back
-  const seen = { pid, pn: r.pn, d: r.d ? 1 : 0, n: r.n, profit: r.n ? profit : 0, back, tip, luck, why, f: r.f ? 1 : 0, at: Date.now() };
+  const seen = { pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, st: r.s, n: r.n, profit: r.n ? profit : 0, back, tip, luck, why, f: r.f ? 1 : 0, at: Date.now() };
   await kv(['LPUSH', 'rd:done:' + rid, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + rid, 0, 4], ['EXPIRE', 'rd:done:' + rid, DONE_KEEP]).catch(() => {});
   if (r.n > 0 && !quiet) say(endLine(r, profit, tip));
   return seen;
