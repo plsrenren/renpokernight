@@ -1130,6 +1130,7 @@ function render() {
   onTable(before);
   wire();
   choreograph(before);
+  bjAutoFlip();
   rlAfterRender();
   cxAfterRender();
 }
@@ -1167,6 +1168,17 @@ function onTable(before) {
 // Plays out what just changed: new cards fly from the shoe one at a time in deal order (you, dealer, you, dealer),
 // a face-down card turns over, the dealer's extra cards come out with a pause each, and only then do the totals,
 // result and new balance show. The server already settled the hand; this is just how it's shown.
+// turns a bust/push doubled card over after the dealer's cards have landed (lastEnd = this render's deal time); the time is
+// fixed on the first render that sees it, so redraws during the dealer's run don't move it
+let bjAutoT = 0;
+function bjAutoFlip() {
+  const m = { blackjack: 'bj', freebet: 'fb', madness: 'mad' }[route()], hid = m && bjHid[m];
+  clearTimeout(bjAutoT);
+  if (!hid || !hid.auto || !hid.auto.length) return;
+  if (!hid.autoAt) hid.autoAt = Date.now() + (lastEnd || 0) + 350;
+  const id = hid.id, keys = hid.auto;
+  bjAutoT = setTimeout(() => { if (hid.id !== id) return; let n = 0; keys.forEach(k => { if (hid.s.delete(k)) n++; }); if (n) render(); }, Math.max(0, hid.autoAt - Date.now()));
+}
 function choreograph(before) {
   const f = document.querySelector('.felt');
   if (!f) return rollBal(0);
@@ -1693,9 +1705,10 @@ const bjUpVal = c => !c || c === 'XX' ? 0 : c[0] === 'A' ? 11 : 'TJQK'.includes(
 function blackjack(mode) {
   const fm = mode === 'fb', mm = mode === 'mad', g = T[mode], bk = mode, bet = pref(bk, 20) || 0, live = g && !g.over;
   const flipOn = tapFlipOn(), hid = bjHid[mode];
-  if (g && g.id !== hid.id) { hid.id = g.id; hid.s = new Set(); }
-  // a hidden doubled card turns over by itself once its hand busts or pushes (Dec 24 2026, Renato); wins and losses still wait for your tap
-  if (g && hid.s.size) g.hands.forEach((h, k) => { if (h.res === 'bust' || h.res === 'push') for (const x of [...hid.s]) if (x.startsWith(k + ':')) hid.s.delete(x); });
+  if (g && g.id !== hid.id) { hid.id = g.id; hid.s = new Set(); hid.autoAt = 0; }
+  // a hidden doubled card on a hand that busts or pushes turns over by itself once the dealer's whole hand is showing
+  // (Dec 24 2026, Renato); bjAutoFlip() times it after the deal, wins and losses still wait for your tap
+  hid.auto = g && g.over && flipOn ? [...hid.s].filter(x => { const h = g.hands[+x.split(':')[0]]; return h && (h.res === 'bust' || h.res === 'push'); }) : [];
   const cardHidden = (k, j, c) => !!(flipOn && c && c !== 'XX' && hid.s.has(k + ':' + j));
   const anyHid = !!(g && flipOn && g.hands.some((h, k) => h.cards.some((c, j) => cardHidden(k, j, c))));
   const bjHold = !!(g && g.over && anyHid);
