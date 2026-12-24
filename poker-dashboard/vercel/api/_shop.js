@@ -336,7 +336,7 @@ export async function shopInteraction(i, s) {
 // ---------- the site: /api/shop ----------
 const sitePack = p => ({ id: p.id, d: p.d, torn: !!p.torn, f: p.f, cards: p.cards.map(([id, dup]) => ({ id, dup: !!dup })) });
 //   GET  /api/shop            your chips, cards and loadout (signed in), plus everyone's equipped items by player name
-//   POST /api/shop {a: 'buy'} / {a: 'equip', id} / {a: 'equip', slot, id: null}
+//   POST /api/shop {a: 'buy'} / {a: 'equip', id} / {a: 'equip', slot, id: null} / {a: 'random'}
 export async function shopWeb(req, me, sheet, out) {
   if (req.method === 'GET') {
     const sh = sheet ? await sheet().catch(() => null) : null, ids = (sh && sh.ids) || {};
@@ -378,6 +378,22 @@ export async function shopWeb(req, me, sheet, out) {
     const sh = champ && sheet ? await sheet().catch(() => null) : null;
     const r = await equip(me.id, b.slot, id, champ ? champsFor(me.id, sh) : null);
     return r.err ? out({ err: r.err }) : out({ eq: r.eq });
+  }
+  // randomize (Dec 24 2026, Renato's ask, the /collection Randomize button): one random owned item in every slot,
+  // a different one from what's on whenever there's a choice; slots you own nothing for stay empty. One write.
+  if (b.a === 'random') {
+    const [L, sh] = await Promise.all([loadout(me.id), sheet ? sheet().catch(() => null) : null]);
+    const champs = champsFor(me.id, sh) || [];
+    const mine = [...Object.keys(L.owned).filter(id => L.owned[id] > 0), ...L.earned, ...champs].map(itemFor).filter(Boolean);
+    const eq = {};
+    for (const s of SLOT_NAMES) {
+      const all = [...new Set(mine.filter(it => it.slot === s).map(it => it.id))];
+      const pool = all.length > 1 ? all.filter(id => id !== L.eq[s]) : all;
+      if (pool.length) eq[s] = pool[Math.floor(Math.random() * pool.length)];
+    }
+    if (!Object.keys(eq).length) return out({ err: 'Open a pack first: you need cosmetics to randomize.' });
+    await kv(['HSET', 'sh:eq', me.id, JSON.stringify(eq)]);
+    return out({ eq });
   }
   return out({ err: 'Unknown action.' }, 400);
 }
