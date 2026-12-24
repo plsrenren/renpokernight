@@ -25,7 +25,8 @@
 //   rd:on:<player>   hash rider id -> ride JSON { a amt, l chips left, p slice, n hands, f free, fw free week, s start, t last hand,
 //                    w wagered, k win run, c coattails, nm rider name, pn player name, g last game, d 1 = fade }
 //   rd:my:<rider>    set of players they ride (max RIDE.max)       rd:act   zset player -> last hand (the idle sweep)
-//   rd:free:<payday> set of riders who used the week's free ride   rd:done:<rider>  last 5 finished rides (the lobby; st start + a amount since Dec 24 2026 = the Board's chart marks)
+//   rd:free:<payday> set of riders who used the week's free ride   rd:pd:<player> last 20 finished rides on them (their own Board chart)
+//   rd:done:<rider>  last 5 finished rides (the lobby; st start + a amount since Dec 24 2026 = the Board's chart marks)
 //   rd:bk:<day>      set 'rider:player' backed today (Snake)       rd:lk:<day>      hash id -> luck from rides today
 // The Board (Dec 2026, /board, see STOCK in _blackjack.js): rides started there can pick any $5-$500, 5/10/20/50% a hand, and how long
 // (r.v = 2: mx max hands, 0 = none; ses 1 = this session only (ends after RIDE.idle), else no end: closes by itself once the player skips
@@ -101,6 +102,7 @@ const pairs = a => { const o = []; for (let k = 0; k < (a || []).length; k += 2)
 export const freeKey = (now = Date.now()) => 'rd:free:' + new Date(paydayStart(now)).toISOString().slice(0, 10);
 const luckKey = (now = Date.now()) => 'rd:lk:' + new Date(lastReset(now)).toISOString().slice(0, 10);
 const DONE_KEEP = 30 * 86400;
+export const PD_KEEP = 20;   // rd:pd:<player> = the last 20 finished rides ON that player (who, back/fade, amount, start, end, profit), for their own Board chart
 
 // +1 luck for ARGV[1] unless they already got ARGV[2] from rides today (KEYS[1] = rd:lk:<day>). Returns 1 when it landed.
 const LUCK = "local c=redis.call('HINCRBY',KEYS[1],ARGV[1],1) redis.call('EXPIRE',KEYS[1],172800) if c>tonumber(ARGV[2]) then redis.call('HINCRBY',KEYS[1],ARGV[1],-1) return 0 end redis.call('HINCRBY','lk',ARGV[1],1) return 1";
@@ -141,7 +143,8 @@ async function finish(pid, rid, r, why, quiet = false) {
   const luck = rolls[0] ? +out[luckAt] || 0 : 0;
   if (r.f && r.cp && !(r.n > 0)) await giveBack(rid, r).catch(e => console.error('coupon back', e));   // a desk coupon that never saw a hand comes back
   const seen = { pid, pn: r.pn, d: r.d ? 1 : 0, a: r.a, st: r.s, n: r.n, profit: r.n ? profit : 0, back, tip, luck, why, f: r.f ? 1 : 0, at: Date.now() };
-  await kv(['LPUSH', 'rd:done:' + rid, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + rid, 0, 4], ['EXPIRE', 'rd:done:' + rid, DONE_KEEP]).catch(() => {});
+  const onMe = r.n > 0 ? [['LPUSH', 'rd:pd:' + pid, JSON.stringify({ id: rid, n: r.nm, d: r.d ? 1 : 0, a: r.a, st: r.s, at: seen.at, profit: seen.profit })], ['LTRIM', 'rd:pd:' + pid, 0, PD_KEEP - 1], ['EXPIRE', 'rd:pd:' + pid, DONE_KEEP]] : [];   // the player's own chart shows who rode them (Board)
+  await kv(['LPUSH', 'rd:done:' + rid, JSON.stringify(seen)], ['LTRIM', 'rd:done:' + rid, 0, 4], ['EXPIRE', 'rd:done:' + rid, DONE_KEEP], ...onMe).catch(() => {});
   if (r.n > 0 && !quiet) say(endLine(r, profit, tip));
   return seen;
 }

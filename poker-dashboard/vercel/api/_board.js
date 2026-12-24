@@ -9,7 +9,7 @@
 // Cost: one pipeline of 13 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
 // + one LRANGE per player who played since your last look (all listed players on the first load), + your rides (3 + your rides).
 import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_blackjack.js';
-import { myRides, RIDE, freeKey } from './_ride.js';
+import { myRides, RIDE, freeKey, PD_KEEP } from './_ride.js';
 import { TABLE, tableMoney, myTables } from './_tables.js';
 import { DIV } from './_dividend.js';
 import { pairRows, pairCfg, startPair, stopPair, editPair, myPairs, PAIR } from './_pairs.js';
@@ -74,12 +74,13 @@ export async function boardWeb(req, me, out) {
   const fulls = u.searchParams.get('full') ? String(u.searchParams.get('p') || '').split(',').map(x => x.replace(/\D/g, '')).filter(x => listed.some(p => p.id === x)).slice(0, 2) : [];
   const full = fulls[0] || null;
   const need = listed.filter(p => !since || p.t > since || fulls.includes(p.id)).map(p => p.id);
-  const cmds = [...(me ? [['HGET', 'bj:bal', me.id]] : []), ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, fulls.includes(id) ? STOCK.keep : SPARK - 1])];
-  const res = cmds.length ? await kv(...cmds) : [], bal = me ? res[0] : null, lists = me ? res.slice(1) : res;
+  const cmds = [...(me ? [['HGET', 'bj:bal', me.id], ['LRANGE', 'rd:pd:' + me.id, 0, PD_KEEP - 1]] : []), ...need.map(id => ['LRANGE', `sk:h:${B.q}:${id}`, 0, fulls.includes(id) ? STOCK.keep : SPARK - 1])];
+  const res = cmds.length ? await kv(...cmds) : [], bal = me ? res[0] : null, lists = me ? res.slice(2) : res;
+  const onMe = me ? (res[1] || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) : null;   // finished rides on you (your own chart)
   const hist = {};
   need.forEach((id, k) => { hist[id] = (lists[k] || []).map(s => { const [t, lp, x, g, j] = String(s).split('|'); return j ? [+t, +lp, +x, g, j === 'eb' ? 2 : 1] : [+t, +lp, +x, g]; }); });
   return out({ at: B.at, now, q: B.q, players: listed, hidden, hist, full, fulls, pairs: { on: B.pairs, mines: me ? B.pairs.filter(x => x.id === me.id) : [], ...pairCfg() }, bal: me ? Math.floor((+bal || 0) * 100) / 100 : null, wire: B.wire, me: me ? { id: me.id, name: me.name } : null,
-    rides: mine, tables, bvr: B.bvr, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands, hold: DIV.late / 3600e3 }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
+    rides: mine, onMe, tables, bvr: B.bvr, dv: B.dv ? { day: B.dv.day, p: B.dv.p && { id: B.dv.p.id, n: B.dv.p.n, c: B.dv.p.c }, t: B.dv.t && { k: B.dv.t.k, tk: B.dv.t.tk, c: B.dv.t.c } } : null, div: { pct: DIV.pct, min: DIV.minHands, hold: DIV.late / 3600e3 }, ix: { lp: B.ix.lp, c: B.ix.c, on: B.ix.on, h: since ? B.ix.h.filter(r => r[0] > since - 15e3) : B.ix.h, names: INDEX.names, lev: TABLE.lev, levs: TABLE.levs, fee: TABLE.fee, amts: TABLE.amts, lo: TABLE.lo, hi: TABLE.hi, step: INDEX.step },
     ride: { lo: RIDE.lo, hi: RIDE.hi, pers: RIDE.pers, amts: RIDE.amts, fee: RIDE.fee, tip: RIDE.tip, max: RIDE.max }, step: STOCK.step });
 }
 
