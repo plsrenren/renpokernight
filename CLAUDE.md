@@ -141,7 +141,7 @@ poker-dashboard/
     collection.html    Public cosmetics collection (Nov 24 2026, Renato's ask): every cosmetic like the vault, but ones the signed-in player
                        doesn't own are blurred with no name (titles drawn as dots; locked tiles only say WHERE it comes from, never how, by request:
                        From packs / Hall of Fame / Earned in the casino|shop|poker room / at poker night / with /beg, lists in where()); signed out = all blurred. Owned/earned/champs from GET /api/shop; sign-in = /api/login?to=collection. Owner count tag on every tile (Nov 25 2026, same as the /shop loadout tag: count, ONLY YOU, 0 = nobody yet; tap = who has it + who's wearing it) from the owners list /api/shop already returns (sh:cnt cache, no extra reads); blurred tiles show it too, the popup keeps the name hidden. Linked
-                       from the /shop loadout ("See your whole collection"). Blur is a look only (loot.js is public). vault-r7q2.html stays
+                       from the /shop loadout ("See your whole collection"). Randomize loadout button (Dec 24 2026, Renato's ask, signed in only): POST /api/shop {a:'random'} picks one random owned item per slot (a different one from what's on when there's a choice, champion borders + earned included), one HSET sh:eq; tiles you're wearing get a gold WEARING tag. Blur is a look only (loot.js is public). vault-r7q2.html stays
                        unblurred + unlinked for Renato.
     poker.html         Poker room (Nov 2026) = copy of src/poker-src.html. Host-run no-limit Hold'em, one table, 8 seats, casino chips (bj:bal).
                        Server: api/_poker.js (web/IO, /api/poker = vercel.json rewrite into discord.js?web=poker) + api/_pokergame.js (pure rules:
