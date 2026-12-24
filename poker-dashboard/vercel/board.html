@@ -401,7 +401,7 @@ function tickify(j) {
     if (o.s && typeof o.sn === 'string') o.sn = by(o.s, o.sn);
     for (const k in o) if (k !== 'h' && k !== 'c' && k !== 'lp') walk(o[k]); };
   for (const s of j.players || []) { walk(s.b); walk(s.f); }
-  walk(j.pairs); walk(j.rides); walk(j.dv); walk(j.bvr); walk(j.ix && j.ix.on);
+  walk(j.pairs); walk(j.rides); walk(j.onMe); walk(j.dv); walk(j.bvr); walk(j.ix && j.ix.on);
   for (const w of j.wire || []) w.s = String(w.s).replace(/\*\*([^*]+)\*\*/g, (m, n) => TKNM.has(n) ? `**${TKNM.get(n)}**` : m);
 }
 // Players' Study Cards on the Board (same mockup; Renato's pick = option A tiles + option B header). plates.js draws the pieces.
@@ -454,7 +454,7 @@ function mergeIx(j, inc) {
 function merge(j, inc) {
   if (D.q && j.q !== D.q) { IXH = []; inc = false; }
   tickify(j); mergeIx(j, inc); D.tables = j.tables || null; D.pairs = j.pairs || null; if (D.pairs && !D.pairs.mines) D.pairs.mines = D.pairs.mine ? [D.pairs.mine] : [];
-  D.bvr = j.bvr || null; D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
+  D.bvr = j.bvr || null; D.dv = j.dv || null; if (j.div) D.div = j.div; D.at = j.at; D.q = j.q; D.me = j.me; D.rides = j.rides; D.onMe = j.onMe || []; D.wire = j.wire || []; D.hidden = j.hidden || 0; if (j.ride) D.ride = j.ride; if (j.bal != null) D.bal = j.bal;
   const seen = new Set();
   for (const s of j.players) {
     seen.add(s.id);
@@ -645,7 +645,7 @@ function tag(x, yy, s, col, anchor) {   // a small rounded label; anchor 'l' = s
 }
 function marks(p, pts, xs, y, o, G) {
   geo.mk = [];
-  const L = D.me ? myTrades(p) : []; if (!L.length) return '';
+  const L = D.me ? myTrades(p) : [], O = othersOn(p); if (!L.length && !O.length) return '';
   const { W, pr, pl, pt, H, pb } = G, xr = W - pr, compact = range === 'q'; let out = '', lines = '';
   L.forEach(r => {
     const col = r.pr ? '#8f78f0' : r.d ? '#ff6b9d' : '#f2c14e', side = r.pr ? 'PAIR' : r.d ? 'FADE' : 'BACK', won = r.net >= 0, nc = won ? '#4fd18b' : '#ff6b7a';
@@ -678,9 +678,42 @@ function marks(p, pts, xs, y, o, G) {
     } else if (!compact) m += tag(xr - 4, jy > pt + 40 ? jy - 22 : jy + 22, `NOW ${won ? '+' : '-'}${money(Math.abs(r.net))}`, nc, 'r');
     out += m + '</g>';
   });
+  // your own stock: everyone who backed / faded you (open ones from players[].b/f, finished ones from rd:pd). Smaller marks, no stretch:
+  // ▲ gold = backed you, ▼ pink = faded you, at the price they got in at; a small square where they got out. Ticker tags only when there are few.
+  const few = !compact && O.length <= 6;
+  O.forEach(r => {
+    const col = r.d ? '#ff6b9d' : '#f2c14e';
+    let j = pts.length - 1;
+    if (!r.open) { j = -1; for (let k = 0; k < pts.length; k++) if (pts[k].t <= r.at) j = k; if (j < 0) return; }
+    let ei = null, early = false;
+    if (r.s) { const k = pts.findIndex(h => h.t >= r.s); if (k === -1) ei = pts.length - 1; else if (k === 0) early = true; else ei = k - 1; }
+    if (ei !== null && ei > j) return;
+    const ex = ei !== null ? xs[ei] : early ? pl : null, ey = ei !== null ? y(pts[ei].px) : y(o), jx = xs[j], jy = y(pts[j].px);
+    geo.mk.push({ ...r, side: r.d ? 'FADED YOU' : 'BACKED YOU', col, inPx: ei !== null ? pts[ei].px : null, outPx: pts[j].px });
+    if (ex != null) lines += `<line x1="${ex}" y1="${ey}" x2="${r.open ? xr : jx}" y2="${jy}" stroke="${col}" stroke-dasharray="2 4" opacity=".55"/>`;   // ties each rider's in to their out
+    let m = `<g data-mk="${geo.mk.length - 1}" style="cursor:pointer">`;
+    if (ex != null) {
+      const tri = r.d ? `${ex - 6},${ey - 4} ${ex + 6},${ey - 4} ${ex},${ey + 6}` : `${ex - 6},${ey + 4} ${ex + 6},${ey + 4} ${ex},${ey - 6}`;
+      m += `<polygon points="${tri}" fill="${col}" stroke="#14122b" stroke-width="1.5"/>`;
+      if (few) { const ty = r.d ? ey + 18 : ey - 18; m += tag(Math.max(pl + tagW(r.n) / 2, ex), ty, `${early ? '◀ ' : ''}${r.n}`, col); }
+    }
+    if (!r.open) m += `<rect x="${jx - 3.5}" y="${jy - 3.5}" width="7" height="7" fill="#14122b" stroke="${col}" stroke-width="2"/>`;
+    out += m + '</g>';
+  });
   return lines + out;
 }
+// riders on your own stock (only you see this list on your chart; open trades are public anyway)
+function othersOn(p) {
+  if (!D.me || p.ix || p.pr || p.id !== D.me.id) return [];
+  const out = [];
+  for (const x of p.b || []) out.push({ who: 1, n: x.n, d: 0, a: x.a, s: x.s, net: x.net, open: 1, h: x.h, fr: x.fr });
+  for (const x of p.f || []) out.push({ who: 1, n: x.n, d: 1, a: x.a, s: x.s, net: x.net, open: 1, h: x.h, fr: x.fr });
+  for (const x of D.onMe || []) out.push({ who: 1, n: x.n, d: x.d, a: x.a, s: x.st, at: x.at, net: x.profit });
+  return out;
+}
 function markTip(r) {
+  if (r.who) { const when = t => `${lab(t)} ${tm(t)}`;
+    return `<b style="color:${r.col}">${esc(r.n)} ${r.d ? 'faded' : 'backed'} you</b>${r.a ? ' · ' + money(r.a) : ''}${r.fr ? ' · 🎟 free' : ''}<br>in ${r.s ? when(r.s) : '?'}${r.inPx != null ? ' @ ' + fmt(r.inPx) : ''}<br>${r.open ? `still open · now ${fmt(r.outPx)}` : `out ${when(r.at)} @ ${fmt(r.outPx)}`}<br>their result <span class="${r.net >= 0 ? 'up' : 'dn'}">${r.net >= 0 ? '+' : '-'}${money(Math.abs(r.net))}</span>${r.open ? ' so far' : ''}${r.h ? ` · ${r.h} hand${r.h === 1 ? '' : 's'}` : ''}`; }
   const p = cur(), when = t => `${lab(t)} ${tm(t)}`;
   const head = `<b style="color:${r.col}">${r.side}${r.a ? ' ' + money(r.a) : ''}</b> on ${p ? esc(p.n) : ''}${r.lev ? ` · ${r.lev}x` : ''}${r.fr ? ' · 🎟 free' : ''}`;
   const inL = r.s ? `in ${when(r.s)}${r.inPx != null ? ' @ ' + fmt(r.inPx) : ''}` : 'in: before start times were kept';
