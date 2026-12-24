@@ -6,7 +6,7 @@
 // Open trades are public (Renato, Dec 14 2026): every ride in players[].b/f and ix.on carries { id, n rider, a amount, s start, net now, h hands | lev }.
 // Tables (_tables.js): the same answer carries ix = { lp, c (daily closes), h (index hands newer than ?since), on (money on each table) }
 // and your table rides; the index history is kept in memory per warm instance and topped up with a short LRANGE (IX_TOP) after the first read.
-// Cost: one pipeline of 10 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
+// Cost: one pipeline of 13 reads (kept 10s per warm instance, shared by everyone), + one HGETALL rd:on per player someone rides,
 // + one LRANGE per player who played since your last look (all listed players on the first load), + your rides (3 + your rides).
 import { kv, quarterOf, lastReset, STOCK, INDEX, money, backButton } from './_blackjack.js';
 import { myRides, RIDE, freeKey } from './_ride.js';
@@ -16,6 +16,7 @@ import { pairRows, pairCfg, startPair, stopPair, editPair, myPairs, PAIR } from 
 import { editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 import { nextFree } from './_coupons.js';
 import { teamView } from './_bluered.js';
+import { assignTickers } from './_tickers.js';
 
 const LIST_MS = 30 * 86400e3, CACHE_MS = 60e3, SPARK = 60;
 let cache = null, ixH = { q: '', list: [] };
@@ -30,8 +31,8 @@ async function base(now) {
   const q = quarterOf(now), day = new Date(lastReset(now)).toISOString().slice(0, 10);
   if (cache && cache.q === q && cache.day === day && now - cache.at < CACHE_MS) return cache;
   const top = ixH.q === q && ixH.list.length ? IX_TOP : INDEX.keep;
-  const [tRaw, lpRaw, oRaw, names, wire, act, ixLp, ixC, ixNew, ixOn, dvRaw, prOn] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
-    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'ix:lp:' + q], ['HGETALL', 'ix:c:' + q], ['LRANGE', 'ix:h:' + q, 0, top], ['HGETALL', 'ix:on'], ['GET', 'dv:last'], ['HGETALL', 'pr:on']);
+  const [tRaw, lpRaw, oRaw, names, wire, act, ixLp, ixC, ixNew, ixOn, dvRaw, prOn, tkRaw] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + q], ['HGETALL', 'sk:o:' + day], ['HGETALL', 'bj:name'],
+    ['LRANGE', 'rd:wire', 0, 29], ['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'ix:lp:' + q], ['HGETALL', 'ix:c:' + q], ['LRANGE', 'ix:h:' + q, 0, top], ['HGETALL', 'ix:on'], ['GET', 'dv:last'], ['HGETALL', 'pr:on'], ['HGETALL', 'sk:tk']);
   // index hands, oldest first: [t, log price all, log price of its game, x, game, player id]
   const rows = (ixNew || []).map(s => { const [t, a, g, x, gm, id] = String(s).split('|'); return [+t, +a, +g, +x, gm, id]; }).reverse();
   if (ixH.q !== q || top === INDEX.keep) ixH = { q, list: rows };
@@ -50,6 +51,10 @@ async function base(now) {
     const lp = +LP[id] || 0, o = O[id] !== undefined ? +O[id] : lp, r = riders[id] || { b: [], f: [] };
     return { id, n: clean(N[id]), t: +T[id] || 0, lp, o, q: LP[id] !== undefined ? 1 : 0, b: r.b, f: r.f };
   });
+  // tickers (_tickers.js): saved once per player in sk:tk; new players get one here (HSETNX, so two instances can't give out two)
+  const tk = assignTickers(pairs(tkRaw), players);
+  if (tk.add.length) await kv(...tk.add).catch(e => console.error('tickers', e));
+  players.forEach(p => { p.tk = tk.map[p.id]; });
   const feed = (wire || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
   let dv = null; try { dv = dvRaw ? JSON.parse(dvRaw) : null; } catch (e) {}
   const bvr = await teamView(T, num(lpRaw), N, now).catch(e => { console.error('bvr', e); return null; });   // Blue vs Red (_bluered.js)
@@ -135,7 +140,7 @@ export async function boardCommand(who, me, table = null, pair = null, recs = nu
     if (p.b.length || p.f.length) fields.push(
       { name: `🎯 Backing · ${money(sum(p.b))}`, value: p.b.map(x => bn(x.n)).join(', ') || 'Nobody', inline: true },
       { name: `🔻 Fading · ${money(sum(p.f))}`, value: p.f.map(x => bn(x.n)).join(', ') || 'Nobody', inline: true });
-    const tk = '$' + p.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    const tk = '$' + (p.tk || p.n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5));
     const desc = [live ? `🟢 Playing now${last ? ` · ${last.g === 'madness' ? 'double down madness' : last.g}` : ''}` : `Last hand <t:${Math.floor(p.t / 1000)}:R>`, lastTen ? `Last ${Math.min(10, H.length)}: ${lastTen}` : 'No hands this quarter yet.'].join('\n');
     return { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, url: `${SITE}/board`, title: `${tk} · ${px(p.lp)} ${pct(p.lp, p.o)} today`, description: desc, fields,
       footer: { text: 'Price moves with each $5+ hand, never shows chips won or lost' } }],
