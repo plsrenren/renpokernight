@@ -23,7 +23,7 @@ import { readJackpot } from './_jackpot.js';
 import { checkAccolades, weeklyAccolades, checkPoker } from './_accolades.js';
 import { tablesWeek } from './_tables.js';
 import { snapshotWeek } from './_trophy.js';
-import { rollWeek } from './_bluered.js';
+import { rollEvents } from './_events.js';
 import { fundWeek } from './_fund.js';
 import { pokerSweep } from './_poker.js';
 import { tipFill, tipFillPage } from './_tipfill.js';
@@ -77,7 +77,7 @@ export default async function handler(req, res) {
       try { out.houseRoll = await rollHouse(); } catch (e) { console.error('house roll', e); out.houseRoll = { error: e.message }; }   // last week's house games into hs:all (_blackjack.js)
       try { out.team = await teamWeek(); } catch (e) { console.error('team', e); out.team = { error: e.message }; }
       try { out.featured = await awardWeek(Date.now(), (await readJackpot()).pot); } catch (e) { console.error('gotw', e); out.featured = { error: e.message }; }
-      try { out.blueRed = await rollWeek(); } catch (e) { console.error('blue vs red', e); out.blueRed = { error: e.message }; }   // last week's Blue vs Red result + the new teams (_bluered.js)
+      try { out.events = await rollEvents(); } catch (e) { console.error('events', e); out.events = { error: e.message }; }   // weekly event: last week's payout + this week's draw, incl. Blue vs Red (_events.js)
       try { out.fund = await fundWeek(); } catch (e) { console.error('house fund', e); out.fund = { error: e.message }; }   // the House Fund's Monday close (_fund.js)
       try { out.tables = await tablesWeek(); } catch (e) { console.error('tables', e); out.tables = { error: e.message }; }   // Bull Run (_tables.js), before the accolade check
       try { out.accolades = { weekly: await weeklyAccolades(), everyone: await checkAccolades({ all: true }) }; } catch (e) { console.error('accolades', e); out.accolades = { error: e.message }; }

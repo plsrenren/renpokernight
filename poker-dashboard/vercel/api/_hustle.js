@@ -110,7 +110,7 @@ export function hustleEvBj(g, main) {
   const won = h => (h.won || 0) > 0, sd = g.sides || {};
   return { w: sign(main), nat: g.nat || 0,
     dbl: g.hands.filter(h => h.doubled && !h.freeDbl && won(h)).length, fdbl: g.hands.filter(h => h.freeDbl && won(h)).length,
-    sw: ((g.bstWin || 0) > 0 ? 1 : 0) + (sd.tlx && sd.tlx.res === 'win' ? 1 : 0),
+    sw: ((g.bstWin || 0) > 0 ? 1 : 0) + (sd.tlx && sd.tlx.res === 'win' ? 1 : 0), bst: (g.bstWin || 0) > 0 ? 1 : 0, tlx: sd.tlx && sd.tlx.res === 'win' ? 1 : 0,   // bst/tlx apart for Side Quest (_events.js)
     p22: (g.sideWin || 0) > 0 ? 1 : 0, pog: (g.pogWin || 0) > 0 ? 1 : 0,
     war: sd.war && sd.war.res === 'win' ? 1 : 0, match: sd.match && sd.match.res === 'win' && /pair/.test(sd.match.kind || '') ? 1 : 0,
     mad2: g.mode === 'mad' && (g.hands[0].doubles || 0) >= 2 && won(g.hands[0]) ? 1 : 0 };

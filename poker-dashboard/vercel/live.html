@@ -641,7 +641,7 @@ function bindClosed() {
 function barHTML(t) {
   const me = S.me, seated = mySeat() >= 0;
   const max = t.betMax;
-  return `<div class="tbar"><span class="live${liveOn ? ' on' : ''}" id="live">${liveOn ? 'LIVE' : S.ably ? 'SYNCING' : 'LIVE'}</span><span class="gm g-${t.game}">${GAMES[t.game]}</span>${t.fg === t.game ? `<span class="fw g-${t.game}" title="Losing hands put 4% in the jackpot, and every hand counts in the Headliner race">★ GAME OF THE WEEK</span>` : ''}<span class="meta">${t.game === 'uth' ? 'Ante ' : ''}$${t.cfg.min}–$${max} · hosted by ${esc(t.host ? t.host.name : '…')}${t.pause ? ' · <b style="color:var(--gold)">paused</b>' : ''}${t.closing ? ' · <b style="color:var(--pink)">closing after this round</b>' : ''}</span>
+  return `<div class="tbar"><span class="live${liveOn ? ' on' : ''}" id="live">${liveOn ? 'LIVE' : S.ably ? 'SYNCING' : 'LIVE'}</span><span class="gm g-${t.game}">${GAMES[t.game]}</span>${t.fg === t.game ? `<span class="fw g-${t.game}" title="Losing hands put 3% in the jackpot, and every hand counts in the Headliner race">★ GAME OF THE WEEK</span>` : ''}<span class="meta">${t.game === 'uth' ? 'Ante ' : ''}$${t.cfg.min}–$${max} · hosted by ${esc(t.host ? t.host.name : '…')}${t.pause ? ' · <b style="color:var(--gold)">paused</b>' : ''}${t.closing ? ' · <b style="color:var(--pink)">closing after this round</b>' : ''}</span>
     <span class="r">${K.sndButton()}${me && me.host ? `<button class="tbtn${drop ? ' on' : ''}" id="hostBtn">Host</button>` : ''}${seated ? '<button class="tbtn" id="leaveBtn">Leave seat</button>' : ''}</span>
     ${drop && me && me.host ? hostHTML(t) : ''}</div>`;
 }
