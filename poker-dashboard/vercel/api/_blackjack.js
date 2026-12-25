@@ -217,12 +217,14 @@ export async function kv(...cmds) {
   cmds.forEach((c, i) => { if (c && c[0] === 'HINCRBY' && c[1] === 'jp:fr' && out[i]) { const n = +out[i].result; if (n > 0 && n % FRESH.every === 0 && n <= FRESH.every * FRESH.max) luck.push(['HINCRBY', 'lk', c[2], 1]); } });
   if (luck.length) try { await kv(...luck); } catch (e) { console.error('fresh luck', e); }
   if ((paid || early) && kvHooks.onJackpot) try { kvHooks.onJackpot(); } catch (e) { console.error('jackpot hook', e); }
+  // the move STOCK_LUA really applied (smaller than s[8] when the cushion under 100 kicked in)
+  const applied = s => { const r = out[cmds.indexOf(s)], m = r && String(r.result || '').split('|')[1]; return m !== undefined && m !== '' && isFinite(+m) ? +m : +s[8]; };
   // The Board: a jackpot hand counts as a STOCK.cap (4x) win for the player's price (Renato, Dec 11 2026), so the STOCK EVAL sent with it is corrected here
   if (paid) for (const [i, c] of cmds.entries()) {
     if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && +out[i].result > 0)) continue;
     const s = cmds.find(x => x && x[0] === 'EVAL' && x[1] === STOCK_LUA && x[7] === c[11]);
     if (!s) continue;
-    const delta = Math.log(1 + STOCK.step * STOCK.cap) - +s[8], game = String(s[10]).split('|')[1];
+    const delta = Math.log(1 + STOCK.step * STOCK.cap) - applied(s), game = String(s[10]).split('|')[1];
     const nm = String(c[17] || 'Someone').replace(/[*_~`|]/g, '');
     try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.cap + '|' + game + '|jp',
       JSON.stringify({ t: Date.now(), s: `💥 **${nm}** hit the jackpot. Counts as a ${STOCK.cap}x win: stock up ${(STOCK.step * STOCK.cap * 100).toFixed(1)}%.` })]); } catch (e) { console.error('jackpot stock', e); }
@@ -233,7 +235,7 @@ export async function kv(...cmds) {
     if (!(c && c[0] === 'EVAL' && c[3] === 'jp' && c[4] === 'bj:bal' && out[i] && String(out[i].result || '')[0] === 'e')) continue;
     const s = cmds.find(x => x && x[0] === 'EVAL' && x[1] === STOCK_LUA && x[7] === c[11]);
     if (!s) continue;
-    const delta = Math.log(1 + STOCK.step * STOCK.early) - +s[8], game = String(s[10]).split('|')[1];
+    const delta = Math.log(1 + STOCK.step * STOCK.early) - applied(s), game = String(s[10]).split('|')[1];
     const nm = String(c[17] || 'Someone').replace(/[*_~`|]/g, '');
     try { await kv(['EVAL', JACKPOT_STOCK, 2, s[3], s[6], s[7], delta.toFixed(6), s[9], STOCK.early + '|' + game + '|eb',
       JSON.stringify({ t: Date.now(), s: `🐣 **${nm}** grabbed the early bird. Counts as a ${STOCK.early}x win: stock up ${(STOCK.step * STOCK.early * 100).toFixed(1)}%.` })]); } catch (e) { console.error('early bird stock', e); }
@@ -367,7 +369,7 @@ function rideCmd(me, game, ride) {
 // sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
 // skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
-export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005,
+export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005, cushion: 5,
   // three card (Dec 15 2026): x = main result / ante (a fold = -1, Play counts like a blackjack double), edge solved exactly over every deal (Q-6-4 play)
   // craps (Dec 23 2026, Renato): only Pass / Don't Pass move the price, x = the line bet's result / the line bet (+1, -1, 0 on a Don't Pass 12),
   // Odds and every other bet left out; edge = the line's house edge (1.41% Pass, 1.36% Don't) + step x E[x^2] / 2
@@ -376,10 +378,16 @@ export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
 export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0) + STOCK.skew));
-const STOCK_LUA = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) if ARGV[7]~='0' then redis.call('HSETNX',KEYS[2],ARGV[1],tostring(tonumber(lp)-tonumber(ARGV[2]))) end "
+// Cushion under 100 (Dec 25 2026, Renato: "create the cushion for under 100", Medium): a LOSING hand on a stock already below 100.00 moves it
+// only 1 / (1 + STOCK.cushion x |log price|) of the normal drop (Iverson at 52 = 24%, 76 = 42%, 95 = 80%). Wins and stocks at 100+ move as before.
+// Price only: rides still pay the hand's own result (x + edge + skew); pairs and Blue vs Red follow the price, so they feel it. Tables untouched.
+// The second HINCRBYFLOAT runs only on a cushioned hand. Returns 'lp|move applied' (the jackpot / early bird fix-ups below read the move).
+const STOCK_LUA = "local mv=tonumber(ARGV[2]) local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local old=tonumber(lp)-mv "
+  + "if mv<0 and old<0 then local cm=mv/(1+" + STOCK.cushion + "*(-old)) lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],string.format('%.6f',cm-mv)) mv=cm end "
+  + "if ARGV[7]~='0' then redis.call('HSETNX',KEYS[2],ARGV[1],tostring(old)) end "
   + "local nw=redis.call('HSET',KEYS[3],ARGV[1],ARGV[3]) redis.call('LPUSH',KEYS[4],ARGV[3]..'|'..lp..'|'..ARGV[4]) "
   + "if ARGV[5]=='1' then redis.call('LTRIM',KEYS[4],0," + 2999 + ") redis.call('EXPIRE',KEYS[2],172800) redis.call('EXPIRE',KEYS[4],10368000) end "
-  + "if nw==1 then redis.call('LPUSH','rd:wire',ARGV[6]) redis.call('LTRIM','rd:wire',0,29) end return lp";
+  + "if nw==1 then redis.call('LPUSH','rd:wire',ARGV[6]) redis.call('LTRIM','rd:wire',0,29) end return lp..'|'..string.format('%.6f',mv)";
 // KEYS sk:lp:<q>, sk:h:<q>:<id>; ARGV id, log move to add, hand ms, "x|game|jp" (the newest history entry is rewritten if it's that hand), wire line
 const JACKPOT_STOCK = "local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local h=redis.call('LINDEX',KEYS[2],0) "
   + "if h and string.sub(h,1,string.len(ARGV[3])+1)==ARGV[3]..'|' then redis.call('LSET',KEYS[2],0,ARGV[3]..'|'..lp..'|'..ARGV[4]) end "
