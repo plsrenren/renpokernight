@@ -621,7 +621,7 @@ function closedHTML() {
   const signIn = `<a class="dbtn" href="/api/login?to=live">${DISCORD_SVG}Sign in with Discord</a>`;
   const opt = (arr, cur, f) => arr.map(x => `<option value="${x}"${x == cur ? ' selected' : ''}>${f ? f(x) : x}</option>`).join('');
   return `<section class="panel"><h2>No table open</h2>
-    <p class="hint">Anyone in the Discord can open one: blackjack, Free Bet, Double Down Madness, UTH or baccarat. Up to 5 players, one dealer.</p>
+    <p class="hint">Any Discord member can open one. Up to 5 players.</p>
     ${S.me ? `${gameCards(oGame)}<button class="cbtn" id="oGo">Open the table</button><p class="hint" style="margin-top:10px">Posts in #casino. You run it until you leave.</p>` : signIn}
     ${err ? `<div class="err">${esc(err)}</div>` : ''}</section>
     <section class="panel"><h2 class="p">How it plays</h2><ul class="howto">
@@ -651,7 +651,7 @@ function hostHTML(t) {
   return `<div class="drop" id="drop">
     <div class="glbl">Game</div>${gameCards(t.game, true, !between)}
     <div class="hb"><button id="hPause">${t.pause ? 'Resume' : 'Pause after round'}</button><button class="go" id="hClose">Close table</button></div>
-    <p class="note">${between ? 'The game can change now.' : 'The game changes between rounds.'} Closing waits for the round to finish; bets not dealt yet go back.</p></div>`;
+    <p class="note">${between ? 'The game can change now.' : 'The game changes between rounds.'} Closing waits for the round.</p></div>`;
 }
 function feltHTML(t) {
   const uth = t.game === 'uth', bac = t.game === 'bac', done = t.phase === 'done';
