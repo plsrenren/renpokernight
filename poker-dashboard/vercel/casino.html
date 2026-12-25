@@ -2057,7 +2057,7 @@ function huRound(h) {
 function eventLine() {
   const e = S && S.ev; if (!e) return '';
   const ms = Math.max(0, e.end - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
-  return `<a class="evl" href="/events" style="--ec:${esc(e.c)}"><span class="ek">THIS WEEK</span><b>${esc(e.name)}</b><span>${esc(e.kind)} · ends in ${d ? d + 'd ' : ''}${h}h</span><em>EVENTS ›</em></a>`;
+  return `<a class="evl" href="/events" style="--ec:${esc(e.c)}"><span class="ek">THIS WEEK</span><b>${e.name === 'Blue vs Red' ? '<span style="color:#4c8dff">Blue</span> <span style="color:#f2c14e">vs</span> <span style="color:#ff4f5e">Red</span>' : esc(e.name)}</b><span>${esc(e.kind)} · ends in ${d ? d + 'd ' : ''}${h}h</span><em>EVENTS ›</em></a>`;
 }
 function hustleCard() {
   const h = HU(); if (!h) return '';

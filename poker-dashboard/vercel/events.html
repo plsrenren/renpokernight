@@ -74,6 +74,7 @@ a{color:var(--gold)}
 /* teams */
 .tms{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tm{padding:12px;background:linear-gradient(120deg,rgba(76,141,255,.35),rgba(76,141,255,.06))}
+.tm.R .faces{justify-content:flex-end}
 .tm.R{background:linear-gradient(240deg,rgba(255,79,94,.35),rgba(255,79,94,.06));text-align:right}
 .tm .n{font:400 26px/1 var(--t)}.tm .p{font:600 22px var(--m)}
 /* pool */
@@ -82,11 +83,18 @@ a{color:var(--gold)}
 .pl b{font:400 19px/1 var(--t);letter-spacing:.04em;display:block}
 .pl.off{opacity:.5}
 .pl small{color:var(--mu)}
+/* player pictures (same as the lobby: Discord pfp over coloured initials) */
+.av{--h:260;position:relative;width:30px;height:30px;flex:none;display:inline-grid;place-items:center;overflow:hidden;font:700 12px "Space Grotesk",sans-serif;background:hsl(var(--h) 75% 82%);color:hsl(var(--h) 45% 25%);vertical-align:middle;margin-right:8px;border-radius:6px}
+.av.me{box-shadow:0 0 0 2px var(--gold)}
+.faces{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.faces .av{margin:0}.faces .av.out{filter:grayscale(1);opacity:.55}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.av.lg{width:42px;height:42px;font-size:15px;margin:0 0 4px}
+.who{display:inline-flex;align-items:center;min-width:0}.who>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* charts (plain divs, no library) */
 .hb{display:grid;grid-template-columns:minmax(70px,max-content) minmax(0,1fr) minmax(58px,max-content);gap:5px 10px;align-items:center;font-size:14px}
 .hb .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hb .lb.me{color:var(--gold);font-weight:700}
-.hb .tr{position:relative;height:16px;background:rgba(255,255,255,.04)}
+.hb .tr{position:relative;height:18px;background:rgba(255,255,255,.04)}
 .hb .tr i{position:absolute;top:0;bottom:0;background:var(--ec)}
 .hb .tr i.b{background:#4c8dff}.hb .tr i.r{background:#ff4f5e}
 .hb .tr i.neg{background:var(--dn)}.hb .tr i.pos{background:var(--up)}.hb .tr i.dim{opacity:.35}
@@ -101,6 +109,11 @@ a{color:var(--gold)}
 .days b{display:block;font:400 13px/1 var(--t);letter-spacing:.08em;color:var(--mu);margin-bottom:4px}
 .days .on{background:linear-gradient(180deg,rgba(242,193,78,.3),rgba(242,193,78,.06))}
 .days .now{outline:1px solid var(--ec)}
+@media(max-width:600px){.tms.ro{grid-template-columns:minmax(0,1fr)}}
+.tline{display:block;width:100%;height:auto;margin:12px 0 4px;background:rgba(0,0,0,.12)}
+.ros>div{display:grid;grid-template-columns:minmax(0,1fr) auto 38px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ros>div.me .who{color:var(--gold);font-weight:700}.ros span:not(.who):not(.av){font:13px var(--m)}.ros small{text-align:right;font:12px var(--m);color:var(--mu)}
+.days .av{display:grid;margin:0 auto 4px}
 .days span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tug{display:flex;height:6px}.tug i{display:block}
 .stk{display:flex;height:14px;margin:10px 0 6px}.stk i{display:block}
@@ -143,9 +156,16 @@ function hbar(rows, o = {}) {
   const bar = r => { const v = +r.v || 0, w = Math.min(100, Math.abs(v) / max * 100);
     if (!o.div) return `<i class="${r.c || ''}" style="left:0;width:${w}%"></i>`;
     return `<i class="${r.c || cls(v)}" style="${v >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`}"></i><span class="z" style="left:50%"></span>`; };
-  return `<div class="hb" role="list">${rows.map((r, i) => `${o.cut === i ? `<div class="cutl"><span>CUT LINE</span></div>` : ''}<div class="lb${r.id && r.id === me() ? ' me' : ''}" role="listitem">${esc(r.n)}</div><div class="tr">${bar(r)}${o.th ? `<span class="th" style="left:${o.th / max * 100}%"></span>` : ''}</div><div class="vl ${o.div ? cls(+r.v) : ''}">${r.t}</div>`).join('')}</div>`;
+  return `<div class="hb" role="list">${rows.map((r, i) => `${o.cut === i ? `<div class="cutl"><span>CUT LINE</span></div>` : ''}<div class="lb${r.id && r.id === me() ? ' me' : ''}" role="listitem">${r.id ? who(r.id, r.nm || r.n, r.n) : esc(r.n)}</div><div class="tr">${bar(r)}${o.th ? `<span class="th" style="left:${o.th / max * 100}%"></span>` : ''}</div><div class="vl ${o.div ? cls(+r.v) : ''}">${r.t}</div>`).join('')}</div>`;
 }
 const mvPct = lp => (Math.exp(+lp || 0) - 1) * 100;
+/** Event name as HTML: Blue vs Red is drawn in its team colours with a gold vs. */
+const evName = (k, n) => k === 'bvr' ? '<span style="color:#4c8dff">Blue</span> <span style="color:#f2c14e">vs</span> <span style="color:#ff4f5e">Red</span>' : esc(n);
+const hue = n => [...String(n)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+const initials = n => String(n).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const av = (id, name, lg, x = '') => `<span title="${esc(name)}" class="av${lg ? ' lg' : ''}${id && id === me() ? ' me' : ''}${x}" style="--h:${hue(name)}">${esc(initials(name))}${id && /^\d+$/.test(id) ? `<img src="/api/avatar?id=${esc(id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+const faces = (L, x = '') => `<div class="faces">${L.map(p => av(p.id, p.n, 0, x)).join('')}</div>`;
+const who = (id, name, label = name) => `<span class="who">${av(id, name)}<span>${esc(label)}</span></span>`;
 const nameRow = (r, extra = '') => `<tr class="${r.id === me() ? 'me' : ''}${extra}">`;
 
 function header() {
@@ -153,7 +173,7 @@ function header() {
   document.documentElement.style.setProperty('--ec', E.c);
   const nextK = { surv: 'NEXT CUT', king: 'NEXT CROWN', bracket: 'ROUND ENDS', quest: 'HOT SIDE CHANGES', big: 'NEW DAY', bvr: 'NEW DAY' }[V.k];
   const nextAt = V.k === 'bracket' && V.st.ends ? (V.st.ends.find(t => t > V.now) || V.end) : V.next;
-  $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${esc(E.name)}</i></h1></div>
+  $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${evName(V.k, E.name)}</i></h1></div>
     <div class="timers"><div class="tmr"><div class="k">${nextK}</div><div class="v" data-t="${nextAt}"></div></div><div class="tmr"><div class="k">ENDS</div><div class="v" data-t="${V.end}"></div></div></div>`;
   tickTimers();
 }
@@ -170,18 +190,18 @@ function stand() {
     } else {
       const n = S.rows.length, cutFrom = n - S.cutN;
       h = `<h2>Still in · ${n}</h2>${hbar(S.rows.map((r, i) => ({ ...r, v: mvPct(r.c), t: `${pct(r.c)} · ${r.h}/5${r.h < 5 ? ' ⚠' : ''}`, c: i >= cutFrom || r.h < 5 ? 'neg' : 'pos' })), { div: 1, cut: S.cutN ? cutFrom : undefined })}
-        <p class="note">Today's move. Below the line or under 5 hands at the reset = out.</p>${S.out.length ? `<p class="note">Out: ${S.out.map(o => esc(o.n)).join(', ')}</p>` : ''}`;
+        <p class="note">Today's move. Below the line or under 5 hands at the reset = out.</p>${S.out.length ? `<div class="ch-h">OUT · ${S.out.length}</div>${faces(S.out, ' out')}` : ''}`;
     }
   }
   if (k === 'king') {
-    h = `<h2>👑 Today: ${S.today ? esc(S.today.n) + ` <span class="pos">${pct(Math.log(1 + S.today.c))}</span>` : 'nobody yet'}</h2>
+    h = `<h2>👑 Today: ${S.today ? av(S.today.id, S.today.n) + esc(S.today.n) + ` <span class="pos">${pct(Math.log(1 + S.today.c))}</span>` : 'nobody yet'}</h2>
       ${kingDays(S)}${S.rows.length ? hbar(S.rows.map(r => ({ ...r, v: r.d, t: '👑'.repeat(r.d) }))) : '<p class="empty">No crowns yet.</p>'}`;
   }
   if (k === 'bracket') {
     if (!S.size) h = '<h2>Bracket</h2><p class="empty">Not enough players this week. The pot rolls over.</p>';
     else {
       const names = S.size === 8 ? ['QUARTERS', 'SEMIS', 'FINAL'] : ['SEMIS', 'FINAL'];
-      const side = (p, o, w) => `<div class="${w ? (w.includes(p.id) ? 'w' : 'l') : ''}"><span>${esc(p.n)}</span><span class="${cls(p.mv)}">${pct(p.mv)}</span></div>`;
+      const side = (p, o, w) => `<div class="${w ? (w.includes(p.id) ? 'w' : 'l') : ''}">${who(p.id, p.n)}<span class="${cls(p.mv)}">${pct(p.mv)}</span></div>`;
       h = `<h2>Bracket</h2><div class="br${S.size === 4 ? ' s4' : ''}">${names.map((nm, i) => { const R = S.rounds[i];
         return `<div><h3>${nm}</h3>${R ? R.pairs.map(p => `<div class="mt">${side(p.a, p.b, R.win)}${tug(p)}${side(p.b, p.a, R.win)}</div>`).join('') : '<p class="empty">TBD</p>'}</div>`; }).join('')}</div>`;
     }
@@ -191,17 +211,18 @@ function stand() {
     h = `<h2>${me() ? `Your card · ${have.size} / ${S.stamps.length}` : 'The card'}</h2>
       <div class="stamps">${S.stamps.map(([key, nm]) => { const c = S.rows.filter(r => r.s.includes(key)).length, w = S.rows.length ? c / S.rows.length * 100 : 0;
         return `<div class="stp${have.has(key) ? ' on' : ''}${key === S.hot ? ' hot' : ''}" title="${c} player${c === 1 ? '' : 's'} have it">${esc(nm)}<span class="own"><i style="width:${w}%"></i></span><small>${c} have it</small></div>`; }).join('')}</div>
-      ${S.rows.length ? hbar(S.rows.map(r => ({ ...r, n: r.n + (r.full ? ' ⭐' : ''), v: r.p, t: `${r.p} pts · ${r.s.length}`, c: r.s.length >= S.need ? '' : 'dim' }))) + `<p class="note">Faded = under ${S.need} stamps.</p>`
+      ${S.rows.length ? hbar(S.rows.map(r => ({ ...r, n: r.n + (r.full ? ' ⭐' : ''), nm: r.n, v: r.p, t: `${r.p} pts · ${r.s.length}`, c: r.s.length >= S.need ? '' : 'dim' }))) + `<p class="note">Faded = under ${S.need} stamps.</p>`
         : '<p class="empty">No stamps yet.</p>'}`;
   }
   if (k === 'big') {
-    h = `<h2>Biggest hits</h2>${S.rows.length ? hbar(S.rows.map((r, i) => ({ ...r, n: `${i + 1}. ${r.n}`, v: r.x, t: `${r.x}x · ${money(r.b)}`, c: i < 3 ? '' : 'dim' }))) + `<p class="note">Top 3 get paid.</p>` : '<p class="empty">No 3x wins yet.</p>'}`;
+    h = `<h2>Biggest hits</h2>${S.rows.length ? hbar(S.rows.map((r, i) => ({ ...r, n: `${i + 1}. ${r.n}`, nm: r.n, v: r.x, t: `${r.x}x · ${money(r.b)}`, c: i < 3 ? '' : 'dim' }))) + `<p class="note">Top 3 get paid.</p>` : '<p class="empty">No 3x wins yet.</p>'}`;
   }
   if (k === 'bvr') {
     const t = S.m ? S : null;
-    h = t ? `<h2>Blue vs Red</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div></div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div></div></div>
-      ${hbar([{ n: 'Blue', v: mvPct(t.B), t: pct(t.B), c: 'b' }, { n: 'Red', v: mvPct(t.R), t: pct(t.R), c: 'r' }], { div: 1 })}
-      <p class="note"><a href="/board#bvr">Rosters + back your team on the Board ›</a></p>` : '<h2>Blue vs Red</h2><p class="empty">Teams are being drafted.</p>';
+    h = t ? `<h2>${evName('bvr')}</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div>${faces(t.m.filter(x => x.k === 'B'))}</div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div>${faces(t.m.filter(x => x.k === 'R'))}</div></div>
+            ${teamLine(t.ser)}
+      ${rosters(t)}
+      <p class="note"><a href="/board#bvr">Back your team on the Board ›</a></p>` : `<h2>${evName('bvr')}</h2><p class="empty">Teams are being drafted.</p>`;
   }
   $('stand').innerHTML = h;
 }
@@ -211,11 +232,34 @@ function tug(p) {
   const d = mvPct(p.a.mv) - mvPct(p.b.mv), a = Math.max(8, Math.min(92, 50 + d * 10));
   return `<div class="tug" style="padding:0;gap:0" title="${esc(p.a.n)} ${pct(p.a.mv)} vs ${esc(p.b.n)} ${pct(p.b.mv)}"><i style="width:${a}%;background:var(--gold)"></i><i style="flex:1;background:var(--vio)"></i></div>`;
 }
+/** Blue vs Red: both teams' players, best mover first. ✅ = counts (10+ $5+ hands), else hands so far. */
+/** Blue vs Red: both team prices this week as a line chart (SVG, one point an hour). ser = { t, B, R } log moves. */
+function teamLine(ser) {
+  if (!ser || !ser.t || ser.t.length < 2) return '';
+  const W = innerWidth < 600 ? 340 : 640, H = innerWidth < 600 ? 190 : 200, L = 46, Rp = 52, T = 12, Bm = 24, t0 = V.start, t1 = V.end;
+  const all = [...ser.B, ...ser.R].map(mvPct), hi = Math.max(0.5, ...all), lo = Math.min(-0.5, ...all), pad = (hi - lo) * 0.12, y1 = hi + pad, y0 = lo - pad;
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - Rp), Y = v => T + (y1 - v) / (y1 - y0) * (H - T - Bm);
+  const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${X(ser.t[i]).toFixed(1)},${Y(mvPct(v)).toFixed(1)}`).join('');
+  const step = (y1 - y0) > 6 ? 2 : (y1 - y0) > 3 ? 1 : 0.5, ticks = [];
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) ticks.push(+v.toFixed(2));
+  const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const x = X(t0 + i * 864e5); return `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - Bm}" stroke="#3a3566" stroke-width="1"/><text x="${x + 4}" y="${H - 8}" fill="#a49fd0" font-size="11" font-family="Bebas Neue">${WD[new Date(t0 + i * 864e5).getUTCDay()]}</text>`; }).join('');
+  const n = ser.t.length - 1, end = (arr, c) => { const v = mvPct(arr[n]); return `<circle cx="${X(ser.t[n])}" cy="${Y(v)}" r="4" fill="${c}"/><text x="${X(ser.t[n]) + 7}" y="${Y(v) + 4}" fill="${c}" font-size="12" font-family="IBM Plex Mono">${(v >= 0 ? '+' : '') + v.toFixed(2)}%</text>`; };
+  return `<svg class="tline" viewBox="0 0 ${W} ${H}" role="img" aria-label="Team Blue ${pct(ser.B[n])}, Team Red ${pct(ser.R[n])} this week">
+    ${days}${ticks.map(v => `<line x1="${L}" x2="${W - Rp}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 ? '#a49fd0' : '#2c2852'}" stroke-width="1" ${v === 0 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" fill="#a49fd0" font-size="11" font-family="IBM Plex Mono">${v > 0 ? '+' : ''}${v}%</text>`).join('')}
+    <path d="${path(ser.B)}" fill="none" stroke="#4c8dff" stroke-width="2.5" stroke-linejoin="round"/><path d="${path(ser.R)}" fill="none" stroke="#ff4f5e" stroke-width="2.5" stroke-linejoin="round"/>
+    ${end(ser.B, '#4c8dff')}${end(ser.R, '#ff4f5e')}</svg>`;
+}
+function rosters(t) {
+  const col = (k, nm) => { const L = t.m.filter(x => x.k === k).sort((a, b) => b.mv - a.mv);
+    return `<div><div class="ch-h" style="color:${k === 'B' ? '#4c8dff' : '#ff4f5e'}">${nm} · ${L.length}</div>${L.length ? `<div class="ros">${L.map(x => `<div class="${x.id === me() ? 'me' : ''}">${who(x.id, x.n)}<span class="${cls(x.mv)}">${pct(x.mv)}</span><small>${x.c ? '✅' : `${x.h || 0}/10`}</small></div>`).join('')}</div>` : '<p class="empty">Nobody yet.</p>'}</div>`; };
+  return `<div class="tms ro" style="margin-top:4px">${col('B', 'TEAM BLUE')}${col('R', 'TEAM RED')}</div><p class="note">✅ = counts toward the team (10 hands).</p>`;
+}
 function kingDays(S) {
   const by = {}; S.days.forEach(x => { by[x.d] = x; });
   const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   return `<div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const t = V.start + i * 864e5, d = new Date(t).toISOString().slice(0, 10), c = by[d], now = V.now >= t && V.now < t + 864e5;
-    return `<div class="${c ? 'on' : ''}${now ? ' now' : ''}"><b>${WD[new Date(t).getUTCDay()]}</b>${c ? `👑<span>${esc(c.n)}</span>` : now && S.today ? `<span class="mu">${esc(S.today.n)}?</span>` : ''}</div>`; }).join('')}</div>`;
+    return `<div class="${c ? 'on' : ''}${now ? ' now' : ''}"><b>${WD[new Date(t).getUTCDay()]}</b>${c ? `${av(c.id, c.n, 1)}<span>👑 ${esc(c.n)}</span>` : now && S.today ? `${av(S.today.id, S.today.n, 1)}<span class="mu">${esc(S.today.n)}?</span>` : ''}</div>`; }).join('')}</div>`;
 }
 function rules() { $('rules').innerHTML = `<h2>How to win</h2><p style="margin:0">${esc(V.ev.rules)}</p><p class="note">Hands count at $5+. Board moves = your stock on <a href="/board">the Board</a>.</p>`; }
 
@@ -241,13 +285,13 @@ function sidePot() {
 }
 function pool() {
   const E = V.events;
-  $('pool').innerHTML = `<h2>Next Monday's draw</h2><div class="pool">${V.pool.map(p => `<div class="pl${p.ok ? '' : ' off'}" style="--c:${E[p.k].c}"><b>${esc(E[p.k].name)}</b><small>${p.ok ? 'In the draw' : p.k === V.k ? 'On now' : `Back in ${p.back} wk${p.back === 1 ? '' : 's'}`}</small></div>`).join('')}</div>
+  $('pool').innerHTML = `<h2>Next Monday's draw</h2><div class="pool">${V.pool.map(p => `<div class="pl${p.ok ? '' : ' off'}" style="--c:${E[p.k].c}"><b>${evName(p.k, E[p.k].name)}</b><small>${p.ok ? 'In the draw' : p.k === V.k ? 'On now' : `Back in ${p.back} wk${p.back === 1 ? '' : 's'}`}</small></div>`).join('')}</div>
     <p class="note">Drawn at random at the reset. An event sits out 3 weeks after it runs.</p>`;
 }
 function hist() {
   const E = V.events;
   const H = V.hist.slice().reverse(), hm = Math.max(1, ...H.map(h => +h.pot || 0));
-  $('hist').innerHTML = `<h2>Past weeks</h2>${H.length > 1 ? `<div class="cols">${H.map(h => `<div>${money(h.pot).replace('.00', '')}<i style="height:${Math.max(3, h.pot / hm * 80)}px;background:${(E[h.k] || {}).c || 'var(--vio)'}" title="${esc((E[h.k] || {}).name || h.k)}"></i><small>${wkDay(h.wk)}</small></div>`).join('')}</div>` : ''}${V.hist.length ? `<table><tr><th>Week</th><th>Event</th><th>Pot</th><th>Top</th></tr>${V.hist.map(h => `<tr><td>${wkDay(h.wk)}</td><td style="text-align:left">${esc((E[h.k] || {}).name || h.k)}</td><td>${money(h.pot)}</td><td style="text-align:left;font-family:inherit">${h.top.length ? esc(h.top[0].n) : '—'}</td></tr>`).join('')}</table>` : '<p class="empty">This is the first one.</p>'}`;
+  $('hist').innerHTML = `<h2>Past weeks</h2>${H.length > 1 ? `<div class="cols">${H.map(h => `<div>${money(h.pot).replace('.00', '')}<i style="height:${Math.max(3, h.pot / hm * 80)}px;background:${(E[h.k] || {}).c || 'var(--vio)'}" title="${esc((E[h.k] || {}).name || h.k)}"></i><small>${wkDay(h.wk)}</small></div>`).join('')}</div>` : ''}${V.hist.length ? `<table><tr><th>Week</th><th>Event</th><th>Pot</th><th>Winners</th></tr>${V.hist.map(h => `<tr><td>${wkDay(h.wk)}</td><td style="text-align:left">${esc((E[h.k] || {}).name || h.k)}</td><td>${money(h.pot)}</td><td style="text-align:left;font-family:inherit">${h.top.length ? `<span class="faces" style="margin:0;flex-wrap:nowrap">${h.top.map(p => av(p.id, p.n)).join('')}</span>` : '—'}</td></tr>`).join('')}</table>` : '<p class="empty">This is the first one.</p>'}`;
 }
 function draw() {
   if (!V) return;

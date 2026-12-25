@@ -78,6 +78,35 @@ async function weekData(wk, now = Date.now()) {
   return { wk, q, q0, Tm, O, IN: num(inRaw), LP: num(lpRaw), OLD };
 }
 
+// ---------- team price line (events page chart) ----------
+/** Both teams' log price every hour this week, rebuilt from the counting players' price histories (sk:h, "ms|logprice|...").
+ *  One LRANGE per counting player (two when the week crossed a quarter), cached 5 minutes per instance. { t: [ms], B: [lp], R: [lp] } */
+let serCache = { at: 0, wk: '', v: null };
+export async function teamSeries(now = Date.now()) {
+  const wk = weekKey(now);
+  if (serCache.v && serCache.wk === wk && now - serCache.at < 300e3) return serCache.v;
+  const W = await weekData(wk, now), from = weekStart(now), ids = Object.keys(W.Tm).filter(id => W.IN[id] && (W.Tm[id] === 'B' || W.Tm[id] === 'R'));
+  const qs = W.OLD ? [W.q0, W.q] : [W.q];
+  const got = ids.length ? await kv(...ids.flatMap(id => qs.map(q => ['LRANGE', `sk:h:${q}:${id}`, 0, 999]))) : [];
+  const pts = {};   // id -> [[ms, move]] oldest first
+  ids.forEach((id, i) => {
+    const L = [];
+    qs.forEach((q, j) => { for (const s of got[i * qs.length + j] || []) { const [t, lp] = String(s).split('|'), ms = +t; if (!(ms >= from)) continue;
+      const mv = W.OLD && q === W.q ? (+W.OLD[id] || 0) + (+lp || 0) - (+W.O[id] || 0) : (+lp || 0) - (+W.O[id] || 0); L.push([ms, mv]); } });
+    pts[id] = L.sort((a, b) => a[0] - b[0]);
+  });
+  const t = [], B = [], R = [], idx = {};
+  const end = Math.min(now, from + WEEK);
+  for (let x = from; ; x = Math.min(end, x + 3600e3)) {
+    const s = { B: 0, R: 0 }, n = { B: 0, R: 0 };
+    for (const id of ids) { const L = pts[id]; let k = idx[id] || 0; while (k < L.length && L[k][0] <= x) k++; idx[id] = k; s[W.Tm[id]] += k ? L[k - 1][1] : 0; n[W.Tm[id]]++; }
+    t.push(x); B.push(n.B ? Math.round(s.B / n.B * 1e5) / 1e5 : 0); R.push(n.R ? Math.round(s.R / n.R * 1e5) / 1e5 : 0);
+    if (x >= end) break;
+  }
+  serCache = { at: now, wk, v: { t, B, R } };
+  return serCache.v;
+}
+
 // ---------- hands this week (who counts) ----------
 // A player counts once they have BVR.min $5+ hands this week. Read from their price history (sk:h, newest first), only for players who played
 // since we last looked; once someone counts it's saved in bvr:in:<week>, so it's never read again that week.

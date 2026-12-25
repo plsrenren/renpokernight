@@ -23,6 +23,7 @@ const postCasino = async (...a) => (await import('./_rewards.js')).postCasino(..
 const dayTop = async (...a) => (await import('./_dividend.js')).winners(...a);
 const bvrRoll = async (...a) => (await import('./_bluered.js')).rollWeek(...a);
 const teamView = async (...a) => (await import('./_bluered.js')).teamView(...a);
+const teamSeries = async (...a) => (await import('./_bluered.js')).teamSeries(...a);
 import { createHash } from 'node:crypto';
 
 export const EV = { start: '2026-12-28', prior: { '2026-12-21': 'bvr' }, cool: 3, cut: 0.15, floor: 50, cap: 300, roMax: 300,
@@ -420,7 +421,8 @@ async function shared(wk, k, now) {
   if (k === 'bvr') {
     const [tRaw, lpRaw] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + quarterOf(now)]);
     const V = await teamView(num(tRaw), num(lpRaw), N, now).catch(() => null);
-    st = V && !V.soon ? { B: V.B, R: V.R, nB: V.nB, nR: V.nR, pot: V.pot, m: V.m.map(x => ({ id: x.id, n: x.n, k: x.k, c: x.c, mv: x.mv })) } : {};
+    const ser = V && !V.soon ? await teamSeries(now).catch(() => null) : null;
+    st = V && !V.soon ? { ser, B: V.B, R: V.R, nB: V.nB, nR: V.nR, pot: V.pot, m: V.m.map(x => ({ id: x.id, n: x.n, k: x.k, c: x.c, mv: x.mv, h: x.h })) } : {};
   }
   const [histRaw] = await kv(['LRANGE', 'ev:hist', 0, 5]);
   const hist = (histRaw || []).map(json).filter(Boolean).map(h => ({ wk: h.wk, k: h.k, pot: h.pot, top: (h.top || []).slice(0, 3) }));
