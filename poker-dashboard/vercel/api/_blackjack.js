@@ -369,7 +369,7 @@ function rideCmd(me, game, ride) {
 // sk:h:<quarter>:<id> list "ms|logprice|x|game" newest first (charts, 3,000 kept). <quarter> = '2026-Q4' from the daily reset
 // (quarterOf), so a new quarter starts at 100.00 by itself at its first 4 PM reset. One EVAL (~4 billed calls) a hand.
 // skew (Renato, Dec 13 2026): a little extra on every hand, so good play creeps up (~+0.3% per 100 hands) instead of staying flat.
-export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005, cushion: 5,
+export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 0.005, cushion: 0.15,
   // three card (Dec 15 2026): x = main result / ante (a fold = -1, Play counts like a blackjack double), edge solved exactly over every deal (Q-6-4 play)
   // craps (Dec 23 2026, Renato): only Pass / Don't Pass move the price, x = the line bet's result / the line bet (+1, -1, 0 on a Don't Pass 12),
   // Odds and every other bet left out; edge = the line's house edge (1.41% Pass, 1.36% Don't) + step x E[x^2] / 2
@@ -378,8 +378,8 @@ export const STOCK = { step: 0.006, cap: 4, early: 1, min: 5, keep: 2999, skew: 
 export const quarterOf = (now = Date.now()) => { const d = new Date(lastReset(now)); return d.getUTCFullYear() + '-Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
 /** The price move (log) for one hand: x = main result / main bet. */
 export const stockMove = (x, game, tie) => Math.log(1 + STOCK.step * (Math.max(-STOCK.cap, Math.min(STOCK.cap, x)) + (tie ? STOCK.edge.tie : STOCK.edge[game] || 0) + STOCK.skew));
-// Cushion under 100 (Dec 25 2026, Renato: "create the cushion for under 100", Medium): a LOSING hand on a stock already below 100.00 moves it
-// only 1 / (1 + STOCK.cushion x |log price|) of the normal drop (Iverson at 52 = 24%, 76 = 42%, 95 = 80%). Wins and stocks at 100+ move as before.
+// Cushion under 100 (Dec 25 2026, Renato: "create the cushion for under 100", then "need it very slight"): a LOSING hand on a stock already below
+// 100.00 moves it only 1 / (1 + STOCK.cushion x |log price|) of the normal drop (0.15: 52 = 91%, 76 = 96%, 95 = 99%). Wins and stocks at 100+ move as before.
 // Price only: rides still pay the hand's own result (x + edge + skew); pairs and Blue vs Red follow the price, so they feel it. Tables untouched.
 // The second HINCRBYFLOAT runs only on a cushioned hand. Returns 'lp|move applied' (the jackpot / early bird fix-ups below read the move).
 const STOCK_LUA = "local mv=tonumber(ARGV[2]) local lp=redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],ARGV[2]) local old=tonumber(lp)-mv "
