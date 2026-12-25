@@ -802,6 +802,15 @@ a { color: inherit; }
 .own-a:hover{outline:1.5px solid #fff}
 .colink{display:inline-block;margin:-8px 0 12px;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;color:var(--gold);text-decoration:none}
 .colink:hover{text-decoration:underline}
+/* Randomize loadout (Dec 24 2026 on /collection, moved here Dec 25 2026, Renato's ask): one random owned item in every slot */
+.rnd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px;font-family:'Space Grotesk',system-ui,sans-serif}
+.rnd button{font:400 18px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.08em;color:#15132a;background:var(--gold);border:0;padding:8px 14px 6px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.rnd button:hover{filter:brightness(1.08)}.rnd button:disabled{opacity:.6;cursor:wait}
+.rnd button svg{width:16px;height:16px;margin-top:-2px}
+.rnd button.spin svg{animation:rndspin .6s linear infinite}
+@keyframes rndspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rnd button.spin svg{animation:none}}
+.rnd .msg{font-size:12.5px;color:var(--muted)}.rnd .msg b{color:#ece9ff}.rnd .msg.err{color:var(--pink)}
 .srt{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-family:'Space Grotesk',system-ui,sans-serif;font-size:12.5px;color:var(--muted)}
 .srt button{font-family:'Bebas Neue',Impact,sans-serif;font-size:15px;letter-spacing:.06em;padding:4px 10px 2px;background:var(--panel2);color:var(--muted)}
 .srt button[aria-pressed="true"]{background:#3a3566;color:#fff}
@@ -840,7 +849,7 @@ a { color: inherit; }
     <div class="rcol">
       <div id="ps"><div class="pstage" id="pstage"><div id="packslot"></div><div class="row" id="row"></div></div><div class="pbar" id="bar"></div></div>
       <div class="odds2" id="odds"></div>
-      <div class="lo" id="lo"><div class="slots" id="slots"></div><a class="colink" href="/collection">See your whole collection &rarr;</a><div class="srt hidden" id="srt">Sort <button data-s="rarity">Rarity</button><button data-s="few">Fewest owners</button></div><div class="items" id="items"></div></div>
+      <div class="lo" id="lo"><div class="slots" id="slots"></div><a class="colink" href="/collection">See your whole collection &rarr;</a><div class="rnd"><button type="button" id="rndb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><circle cx="16" cy="8" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="8" cy="16" r="1.7" fill="currentColor"/><circle cx="16" cy="16" r="1.7" fill="currentColor"/></svg>Randomize loadout</button><span class="msg" id="rndm" aria-live="polite"></span></div><div class="srt hidden" id="srt">Sort <button data-s="rarity">Rarity</button><button data-s="few">Fewest owners</button></div><div class="items" id="items"></div></div>
     </div>
   </div>
 </div>
@@ -1014,6 +1023,19 @@ function renderLoadout() {
   $('items').querySelectorAll('button.ti').forEach(b => b.onclick = () => setEq(tab, b.dataset.n || null));
   fitText('#items .nm2,#items .ttlsw');
 }
+// Randomize: the server picks one random owned item per slot (a different one from what's on when it can) and saves it
+$('rndb').onclick = async () => {
+  const btn = $('rndb'), m = $('rndm');
+  btn.disabled = true; btn.classList.add('spin'); m.className = 'msg'; m.textContent = '';
+  await revealQ; // a card you just flipped counts once the server knows
+  const j = await api({ a: 'random' });
+  btn.disabled = false; btn.classList.remove('spin');
+  if (!ME) return;
+  if (!j.eq) { m.className = 'msg err'; m.textContent = j.err || "Couldn't save that. Try again."; return; }
+  ME.eq = j.eq; renderCard(); renderLoadout(); markEquipped();
+  m.innerHTML = 'Now wearing ' + SLOT_NAMES.map(s => itemFor(j.eq[s])).filter(Boolean).map(it => `<b>${esc(it.name)}</b>`).join(' · ');
+  if (window.SB && window.SB.sync) window.SB.sync(); // the sign-in badge redraws with the new look
+};
 const note = t => { $('note').innerHTML = t ? `<div class="note">${esc(t)}</div>` : ''; };
 $('odds').innerHTML = TIERS.map(t => `<span><i style="background:${TCOL[t]}"></i>${t} ${ODDS[t]}% · dupe +${money(REFUND[t])}</span>`).join('') + `<span>${ITEMS.length} items</span>`;
 
