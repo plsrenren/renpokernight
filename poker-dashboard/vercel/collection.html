@@ -172,7 +172,7 @@ function ownTag(it) {
   if (!OWN) return '';
   const l = ownersOf(it), n = l.length;
   if (!n) return `<span class="own-a none" title="Nobody has this yet">${PERSON}0</span>`;
-  if (n === 1 && l[0] === (ME && ME.id)) return `<span class="own-a solo" data-who="${esc(it.id)}" role="button" tabindex="0" title="Only you have this">ONLY YOU</span>`;
+  if (n === 1 && l[0] === (ME && ME.id)) return `<span class="own-a solo" data-who="${esc(it.id)}" role="button" tabindex="0" title="Only you have this">1/1</span>`;
   return `<span class="own-a" data-who="${esc(it.id)}" role="button" tabindex="0" title="${n} ${n > 1 ? 'people have' : 'person has'} this. Tap to see who">${PERSON}${n}</span>`;
 }
 const BADPFP = window.BADPFP = new Set();

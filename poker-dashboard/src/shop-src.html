@@ -800,7 +800,7 @@ a { color: inherit; }
 .own-a svg{width:11px;height:11px;margin-top:-2px;fill:currentColor}
 .own-a.solo{background:var(--gold);color:#15132a}
 .own-a:hover{outline:1.5px solid #fff}
-/* owner counts only when they matter (Dec 25 2026, Renato): ONLY YOU always shows; a plain count shows on hover (mouse) and stays off on touch screens */
+/* owner counts only when they matter (Dec 25 2026, Renato): the 1/1 tag (only you have it) always shows; a plain count shows on hover (mouse) and stays off on touch screens */
 .ti .own-a:not(.solo){opacity:0;transition:opacity .12s}
 @media (hover:hover){.ti:hover .own-a,.ti:focus-visible .own-a{opacity:1}}
 @media (hover:none){.ti .own-a:not(.solo){display:none}}
@@ -975,7 +975,7 @@ const PERSON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4
 function ownTag(it) {
   if (!OWN) return '';
   const n = ownersOf(it).length;
-  return n <= 1 ? `<span class="own-a solo" data-who="${esc(it.id)}" title="Only you have this">ONLY YOU</span>`
+  return n <= 1 ? `<span class="own-a solo" data-who="${esc(it.id)}" title="Only you have this">1/1</span>`
     : `<span class="own-a" data-who="${esc(it.id)}" title="${n} people have this. Tap to see who">${PERSON}${n}</span>`;
 }
 function openWho(id) {
