@@ -420,7 +420,7 @@ async function shared(wk, k, now) {
   if (k === 'bvr') {
     const [tRaw, lpRaw] = await kv(['HGETALL', 'sk:t'], ['HGETALL', 'sk:lp:' + quarterOf(now)]);
     const V = await teamView(num(tRaw), num(lpRaw), N, now).catch(() => null);
-    st = V && !V.soon ? { B: V.B, R: V.R, nB: V.nB, nR: V.nR, pot: V.pot, m: V.m.map(x => ({ id: x.id, n: x.n, k: x.k, c: x.c, mv: x.mv })) } : {};
+    st = V && !V.soon ? { B: V.B, R: V.R, nB: V.nB, nR: V.nR, pot: V.pot, m: V.m.map(x => ({ id: x.id, n: x.n, k: x.k, c: x.c, mv: x.mv, h: x.h })) } : {};
   }
   const [histRaw] = await kv(['LRANGE', 'ev:hist', 0, 5]);
   const hist = (histRaw || []).map(json).filter(Boolean).map(h => ({ wk: h.wk, k: h.k, pot: h.pot, top: (h.top || []).slice(0, 3) }));
