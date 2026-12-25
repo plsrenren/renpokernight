@@ -98,9 +98,6 @@ button:disabled { cursor: default; opacity: .4; }
 .earn .hint { padding: 6px 16px 12px; margin: 0; }
 @media (max-width: 640px) { .earn .groups { grid-template-columns: 1fr; } .earn summary span { display: none; } .earn summary b { font-size: 19px; } }
 .feed .amt { margin-left: auto; font-family: var(--mono); white-space: nowrap; }
-.src { font: 600 10px var(--mono); padding: 1px 5px; background: #2a2550; color: var(--muted); }
-.src.d { background: rgba(88,101,242,.25); color: #c9cdfb; }
-.src.n { background: rgba(241,199,91,.22); color: var(--gold); }
 .pos { color: var(--up); } .neg { color: var(--down); }
 /* signed out */
 .hero { margin-top: 16px; background: linear-gradient(100deg, #3a2a6e, #a23b58); border-left: 6px solid var(--gold); padding: 20px 22px 22px; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
@@ -1307,7 +1304,7 @@ function ridesCard() {
   const rows = R.rides.map(r => `<div class="rd${r.f ? ' free' : ''}"><div class="t">${av(r.pid, r.pn)}<span style="min-width:0"><b>${esc(r.pn)}</b><small>${r.d ? '🔻 fading · ' : r.f ? '🎟 free ride · ' : ''}${money(r.p)} a hand · ${r.n}${r.mx ? '/' + r.mx : ''} hand${r.n === 1 && !r.mx ? '' : 's'} ${r.mx ? '' : ` · ${r.ses ? 'this session' : 'until you stop'}`}</small></span><span class="m ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${signed(r.net)}</span></div>
     <div class="b"><span>${r.f ? `Profit you keep ${money(Math.max(0, r.net))}` : `${money(r.l)} ${r.d ? 'fading' : 'riding'}`}${r.jp ? ` · 💥 +${money(r.jp)} jackpot` : ''}</span>${r.lk > Date.now() ? `<span class="rstop" title="Free rides run 7 days, then pay out">🔒 ${Math.ceil((r.lk - Date.now()) / 864e5)}d</span>` : `<button class="rstop" data-rstop="${esc(r.pid)}">STOP</button>`}</div></div>`).join('');
   return `<div class="rides"><h2>🎯 Riding${R.held ? ` <small class="rheld">In rides ${money(R.held)}</small>` : ''}</h2>${last ? `<div class="rdone" data-rdseen="${last.at}">${last.dv ? `💰 Dividend: ${esc(last.pn)} was the top ${last.ix ? 'table' : 'stock'} yesterday, <b class="pos">+${money(last.profit)}</b> on your ${money(last.a)} ride.</div>` : `${last.d ? 'Fade on ' : ''}${esc(last.pn)}: ${why[last.why] || 'ride over'}${last.ix ? ` (${last.in} → ${last.out})` : ` after ${last.n} hand${last.n === 1 ? '' : 's'}`}, ${last.profit > 0 ? `<b class="pos">+${money(last.profit)}</b>` : last.profit < 0 ? `${money(last.profit)}${last.f ? ' (on the house)' : ''}` : 'even'}. ${money(last.back)} back.${last.luck ? ' 🎲 +1 luck on your next envelope.' : ''}</div>`}` : ''}
-    ${rows || `<p class="rhint">Tap <b>Back</b> on anyone playing in the feed below (or at a live table) to ride a tenth of your pick on each of their hands until you stop it, or switch to Fade to bet against them. They get 5% of what you win backing them.</p>`}
+    ${rows || `<p class="rhint">Tap <b>Back</b> on anyone in the feed to ride their hands.</p>`}
     <a class="rboard" href="/board">Open the Board →</a>
     ${R.free ? `<span class="cpw" style="display:block"><a class="cpb" href="/board"><span class="e">🎟</span><span><b>Use free ${money(R.free).replace('.00', '')} ride</b><small>Back anyone on the Board · keep what you win${R.freeN > 1 ? ` · ${R.freeN} waiting` : ''}</small></span><span class="ar">›</span></a></span>` : ''}</div>`;
 }
@@ -1359,8 +1356,8 @@ function feed() {
   const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; };
   const unit = g => g === 'roulette' ? 'spins' : g === 'craps' ? 'rolls' : g === 'study cards' ? 'packs' : g.startsWith('duel') ? 'duels' : 'hands';
   const sess = f => f.n > 1 ? `<span class="st">${f.n} ${unit(f.game)} · ${f.game === 'study cards' ? '' : `${f.w}W ${f.l}L · `}${Math.max(1, Math.round((f.at - f.first) / 60e3))} min</span>` : '';
-  const rows = S.feed.map(f => `<div>${av(f.id, f.name)}<span class="who">${esc(f.name)} <small>${esc(f.game === 'madness' ? 'double down madness' : f.game)} · ${ago(f.at)}</small>${sess(f)}${f.why ? `<em>${esc(f.why)}</em>` : ''}</span> <span class="src${f.src === 'site' ? '' : f.src === 'night' ? ' n' : ' d'}">${f.src === 'site' ? 'site' : f.src === 'night' ? 'reward' : 'discord'}</span>${backBtn(f)}<span class="amt ${f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : ''}">${signed(f.net)}</span></div>`).join('');
-  return `<div class="panel"><h2 class="p">Just now</h2><p class="hint">Latest play from Discord and the site.</p><div class="feed">${rows || '<p class="hint">No hands yet.</p>'}</div></div>`;
+  const rows = S.feed.map(f => `<div>${av(f.id, f.name)}<span class="who">${esc(f.name)} <small>${esc(f.game === 'madness' ? 'double down madness' : f.game)} · ${ago(f.at)}</small>${sess(f)}${f.why ? `<em>${esc(f.why)}</em>` : ''}</span>${backBtn(f)}<span class="amt ${f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : ''}">${signed(f.net)}</span></div>`).join('');
+  return `<div class="panel"><h2 class="p">Just now</h2><div class="feed">${rows || '<p class="hint">No hands yet.</p>'}</div></div>`;
 }
 function rewards() {
   if (!S.rewards || !S.rewards.length || !S.rewards[0].items) return '';
@@ -1463,7 +1460,7 @@ function jackpot() {
   return `<div class="jpb" id="jpb"><div><div class="k">🎰 Casino jackpot</div><div class="n" id="jpN">${cents(J.pot)}</div></div>
     <div class="jps"><b>MUST DROP BY ${money(J.cap)}</b>at a secret amount</div>
     <div class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</div>${jpExtras(J)}
-    <div class="hint" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every losing hand (first $100) goes in${J.featured ? ` (${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)})` : ''}. Drops at a secret amount.`}</div></div>`;
+    <div class="hint" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : 'Drops at a secret amount.'}</div></div>`;
 }
 // fresh pot hooks (Dec 14 2026): the early bird (an extra drop before J.early.max, once per pot) and the fresh round after a hit
 // (pot fills faster, every N hands = +1 luck). J.fresh.mine = your hands this round (lobby load only; a hit starts it again at 0).
@@ -1487,7 +1484,7 @@ function jackpotCard(J) {
     <span class="jwho">${av(J.last.id, J.last.name)}<span><b>${cents(J.last.win)}</b><small>${esc(J.last.name)} won it${J.last.game ? ` on ${esc(J.last.game)}` : ''} · ${jpAgo(J.last.at)}</small></span></span>
     <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}<span class="go">Must drop by ${money(J.cap)}</span></div>`;
   return `<div class="nowc" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot</span><b id="jpN">${cents(J.pot)}</b><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}
-    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every hand the house wins (first $100) goes in${J.featured ? `, ${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)} this week` : ''}. Drops at a secret amount before ${money(J.cap)}.`}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
+    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : 'Drops at a secret amount.'}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
 }
 let jpTimer = null;
 function jpRefresh() {
@@ -1625,22 +1622,22 @@ function lobby() {
   const pk = O.poker, lv = O.live;
   const nowc = `${gotwBanner()}${eventLine()}${hustleCard()}<div class="nowg">${jackpot()}
     <a class="nowc" href="/poker" style="--c:var(--pink)"><span class="k">Poker room${pk ? ' <i>OPEN</i>' : ''}</span><b>${pk ? `${pk.seats.length} of ${pk.of} seated` : 'Closed'}</b>${pk && pk.seats.length ? faces(pk.seats) : ''}
-      <span class="s">${pk ? `${pk.priv ? `Private game · ${money(pk.priv)} stacks · ` : ''}${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group. Anyone in the Discord can open it, and practice vs bots is always on."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
+      <span class="s">${pk ? `${pk.priv ? `Private game · ${money(pk.priv)} stacks · ` : ''}${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
     <a class="nowc" href="/live" style="--c:var(--up)"><span class="k">Live table${lv ? ' <i>OPEN</i>' : ''}</span><b>${lv ? esc(lv.game) : 'None open'}</b>${lv && lv.seats.length ? faces(lv.seats) : ''}
-      <span class="s">${lv ? `${money(lv.min)} to ${money(lv.max)} · ${lv.of - lv.seats.length} seat${lv.of - lv.seats.length === 1 ? '' : 's'} open${lv.host ? ` · host ${esc(lv.host)}` : ''}` : 'Play with the group against one dealer.'}</span><span class="go">${lv ? 'Take a seat →' : 'Open a table →'}</span></a></div>`;
+      <span class="s">${lv ? `${money(lv.min)} to ${money(lv.max)} · ${lv.of - lv.seats.length} seat${lv.of - lv.seats.length === 1 ? '' : 's'} open${lv.host ? ` · host ${esc(lv.host)}` : ''}` : 'Play with the group vs one dealer.'}</span><span class="go">${lv ? 'Take a seat →' : 'Open a table →'}</span></a></div>`;
   // your own table: who's been playing each game in the last 10 minutes comes from the feed
   const recent = g => [...new Set(S.feed.filter(f => f.game === g && Date.now() - f.at < 10 * 60e3).map(f => f.name))];
   const game = (route, g, ic, c, name, rule, live) => { const who = recent(g); return `<a class="grow" href="#${route}" style="--c:${c}"><span class="ic">${ic}</span><span style="min-width:0"><b>${name}${fTag(route)}</b><small>${rule}</small></span>
     <span class="stat">${live ? '<b>Hand in progress</b>yours' : who.length ? `<b>${esc(who.slice(0, 2).join(', '))}${who.length > 2 ? ` +${who.length - 2}` : ''}</b>playing now` : ''}</span><span class="cbtn gold">${live ? 'Back' : 'Play'}</span></a>`; };
   const games = `<div class="glist panel"><h2 class="g">Your own table</h2>
-    ${game('blackjack', 'blackjack', '♠', 'var(--gold)', 'Blackjack', `$1 to $${(+S.maxBet).toLocaleString()} · pays 3:2, split up to 6 hands · Buster up to 1,000:1`, T.bj && !T.bj.over)}
-    ${game('freebet', 'free bet', '♦', 'var(--up)', 'Free Bet Blackjack', 'Free doubles on 9 to 11, free splits, dealer 22 pushes · Push 22 12:1 · Pot of Gold up to 1,000:1', T.fb && !T.fb.over)}
-    ${game('madness', 'madness', '2×', 'var(--mad)', 'Double Down Madness', 'Start with one card, double as often as you like, dealer 22 pushes · War and Match side bets', T.mad && !T.mad.over)}
-    ${game('uth', 'UTH', '♣', 'var(--pink)', "Ultimate Hold'em", `Ante $1 to $${S.maxAnte} + blind vs the dealer · Trips up to 50:1`, T.uth && T.uth.stage !== 'done')}
-    ${game('threecard', 'three card', '3', '#9fe870', 'Three Card Poker', `Ante $1 to $${S.maxTcAnte || 100}, then play or fold vs the dealer · Pair Plus up to 40:1`, T.tc && T.tc.stage !== 'done')}
-    ${game('baccarat', 'baccarat', '♥', 'var(--vio)', 'Baccarat', `Player, Banker or Tie · $1 to $${(+S.maxBet).toLocaleString()}`, false)}
-    ${game('roulette', 'roulette', '◉', 'var(--sky, #7fb6ff)', 'Roulette', 'One table with Discord #casino · 30 second rounds · number pays 35:1', false)}
-    ${game('craps', 'craps', '⚄', '#f6f3ea', 'Craps', 'One table with Discord #casino · Pass, Don\'t Pass, Odds, Field, Any 7 · the shooter rolls', false)}</div>`;
+    ${game('blackjack', 'blackjack', '♠', 'var(--gold)', 'Blackjack', `$1 to $${(+S.maxBet).toLocaleString()}`, T.bj && !T.bj.over)}
+    ${game('freebet', 'free bet', '♦', 'var(--up)', 'Free Bet Blackjack', `$1 to $${(+S.maxBet).toLocaleString()} · free doubles + splits`, T.fb && !T.fb.over)}
+    ${game('madness', 'madness', '2×', 'var(--mad)', 'Double Down Madness', `$1 to $${(+S.maxBet).toLocaleString()} · one card, double any time`, T.mad && !T.mad.over)}
+    ${game('uth', 'UTH', '♣', 'var(--pink)', "Ultimate Hold'em", `Ante $1 to $${S.maxAnte}`, T.uth && T.uth.stage !== 'done')}
+    ${game('threecard', 'three card', '3', '#9fe870', 'Three Card Poker', `Ante $1 to $${S.maxTcAnte || 100}`, T.tc && T.tc.stage !== 'done')}
+    ${game('baccarat', 'baccarat', '♥', 'var(--vio)', 'Baccarat', `$1 to $${(+S.maxBet).toLocaleString()}`, false)}
+    ${game('roulette', 'roulette', '◉', 'var(--sky, #7fb6ff)', 'Roulette', '$1 to $1,000 a spin · shared table', false)}
+    ${game('craps', 'craps', '⚄', '#f6f3ea', 'Craps', 'Shared table · up to $1,000 on it', false)}</div>`;
   // the full lottery panel (wheel, how it works) opens from the tickets line; it opens by itself when a new draw happened
   const fresh = L && L.last && L.last.quarter !== L.quarter && Date.now() - L.last.at < 14 * 864e5 && L.lastBoard && !pref('lotSeen:' + L.last.quarter, false);
   const lot = L ? `<div id="lotbox"${pref('lotOpen', false) || fresh ? '' : ' hidden'}>${lottery()}</div>` : '';
@@ -2005,8 +2002,8 @@ function punchRow(f) {
   const wonTxt = won ? ` · <span class="m">${money(won)}</span> won` : '';
   const txt = open ? `<b>${open === 1 ? 'A punch is' : open + ' punches are'} ready.</b> Tap to scratch.`
     : holes.length >= P.max ? `<b>Card full.</b> <span class="m">${money(won)}</span> won · new card Monday`
-    : P.today ? `<b>Today's punch is in.</b>${wonTxt}<br>Next one after the daily reset`
-    : `<b>Today's punch</b> lands on a random hand in your first ${P.every}${wonTxt}<br>One a day · one of the ${P.max} pays ${money(P.big || 0)} · ${money(P.minBet)}+ bets count`;
+    : P.today ? `<b>Today's punch is in.</b>${wonTxt}`
+    : `<b>Today's punch</b> lands in your first ${P.every} hands${wonTxt}`;
   return `<div class="punch"><span class="pk">PUNCH</span><div class="holes">${cells}</div><span class="ptx">${txt}</span></div>`;
 }
 // a hand that punched (game answers carry { punch: [{ n, prize }] }, chips already in the balance): add the holes, note it under the table
@@ -2034,13 +2031,13 @@ function gotwBanner() {
   return `<section class="gotw" style="--gc:${f.css}" aria-label="Game of the Week"><div class="in"><div>
       <span class="gw">GAME OF THE WEEK</span><div class="gname">${esc(f.name)}</div>
       <div class="perks">
-        <div class="perk"><span class="k">${Math.round(f.cut * 100)}%</span><div>of every losing bet goes to the jackpot<small>More than the usual 2%, so the pot fills faster while people play it</small></div></div>
-        <div class="perk"><span class="k">${+(f.cut / 0.02).toFixed(1)}x</span><div>odds to be the hand that drops the jackpot<small>Your hand puts more in, so it covers more of the pot</small></div></div>
-        <div class="perk"><span class="k">TITLE</span><div>Headliner for the top ${esc(f.short)} winner<small>Highest peak on ${esc(f.short)} this week (your best point, even if you dip after), ${f.minHands} hands or more</small></div></div>
+        <div class="perk"><span class="k">${Math.round(f.cut * 100)}%</span><div>of losing bets to the jackpot</div></div>
+        <div class="perk"><span class="k">${+(f.cut / 0.02).toFixed(1)}x</span><div>odds to drop the jackpot</div></div>
+        <div class="perk"><span class="k">TITLE</span><div>Headliner title for the top peak · ${f.minHands}+ hands</div></div>
       </div>
       ${punchRow(f)}
       <div class="meta"><a class="cbtn" style="background:var(--gc);color:#15132a" href="#${f.route}">Play ${esc(f.short)}</a><span>${fLeft(f)} · switches ${fEnds(f)}</span></div></div>
-    <div><div class="rh">HEADLINER RACE · PEAK</div>${rows || `<div class="empty">Nobody has played ${esc(f.short)} yet this week. First ${f.minHands} hands put you on the board.</div>`}
+    <div><div class="rh">HEADLINER RACE · PEAK</div>${rows || `<div class="empty">Nobody yet this week.</div>`}
       ${mine ? `<div class="hint" style="margin:8px 0 0">${mine}</div>` : ''}</div></div></section>`;
 }
 // ---------- Side Hustle (api/_hustle.js): one mission a day on one random game (never the Game of the Week) ----------
@@ -2051,7 +2048,7 @@ const huNames = l => l.length <= 1 ? l.map(esc).join('') : l.slice(0, -1).map(es
 function huRound(h) {
   const c = h.count || 0;
   return c >= h.round ? `🍺 <b class="gold">Round on the house!</b> Every finisher gets the prize again.`
-    : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} and the house buys a round: the prize again for everyone who finished.`;
+    : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} = a round on the house`;
 }
 // weekly event (api/_events.js): one slim line to /events
 function eventLine() {

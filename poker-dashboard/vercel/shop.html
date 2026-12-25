@@ -800,6 +800,10 @@ a { color: inherit; }
 .own-a svg{width:11px;height:11px;margin-top:-2px;fill:currentColor}
 .own-a.solo{background:var(--gold);color:#15132a}
 .own-a:hover{outline:1.5px solid #fff}
+/* owner counts only when they matter (Dec 25 2026, Renato): ONLY YOU always shows; a plain count shows on hover (mouse) and stays off on touch screens */
+.ti .own-a:not(.solo){opacity:0;transition:opacity .12s}
+@media (hover:hover){.ti:hover .own-a,.ti:focus-visible .own-a{opacity:1}}
+@media (hover:none){.ti .own-a:not(.solo){display:none}}
 .colink{display:inline-block;margin:-8px 0 12px;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;color:var(--gold);text-decoration:none}
 .colink:hover{text-decoration:underline}
 /* Randomize loadout (Dec 24 2026 on /collection, moved here Dec 25 2026, Renato's ask): one random owned item in every slot */
