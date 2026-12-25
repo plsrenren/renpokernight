@@ -67,6 +67,8 @@ a{color:var(--gold)}
 .stamps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
 @media(max-width:600px){.stamps{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .stp{aspect-ratio:1;display:flex;align-items:center;justify-content:center;text-align:center;font:400 14px/1 var(--t);letter-spacing:.05em;border:2px dashed var(--line);color:var(--mu);padding:4px;position:relative}
+.stp{flex-direction:column;gap:5px}.stp small{font:11px var(--m);letter-spacing:0;opacity:.8}
+.stp .own{width:70%;height:4px;background:rgba(255,255,255,.12)}.stp .own i{display:block;height:100%;background:var(--ec)}.stp.on .own{background:rgba(21,19,42,.25)}.stp.on .own i{background:#15132a}
 .stp.on{border:2px solid var(--ec);color:#15132a;background:var(--ec)}
 .stp.hot::after{content:"HOT 2×";position:absolute;top:-8px;right:-4px;background:var(--pink);color:#fff;font-size:11px;padding:2px 4px 1px}
 /* teams */
@@ -80,6 +82,33 @@ a{color:var(--gold)}
 .pl b{font:400 19px/1 var(--t);letter-spacing:.04em;display:block}
 .pl.off{opacity:.5}
 .pl small{color:var(--mu)}
+/* charts (plain divs, no library) */
+.hb{display:grid;grid-template-columns:minmax(70px,max-content) minmax(0,1fr) minmax(58px,max-content);gap:5px 10px;align-items:center;font-size:14px}
+.hb .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb .lb.me{color:var(--gold);font-weight:700}
+.hb .tr{position:relative;height:16px;background:rgba(255,255,255,.04)}
+.hb .tr i{position:absolute;top:0;bottom:0;background:var(--ec)}
+.hb .tr i.b{background:#4c8dff}.hb .tr i.r{background:#ff4f5e}
+.hb .tr i.neg{background:var(--dn)}.hb .tr i.pos{background:var(--up)}.hb .tr i.dim{opacity:.35}
+.hb .tr .z{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--mu)}
+.hb .tr .th{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--tx);opacity:.6}
+.hb .vl{font:13px var(--m);text-align:right;white-space:nowrap}
+.hb .cutl{grid-column:1/-1;border-top:2px dashed var(--dn);margin:2px 0;position:relative}
+.hb .cutl span{position:absolute;right:0;top:-9px;background:var(--card);color:var(--dn);font:400 13px/1 var(--t);letter-spacing:.08em;padding:2px 0 0 6px}
+.ch-h{font:400 15px/1 var(--t);letter-spacing:.1em;color:var(--mu);margin:14px 0 8px}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.days div{background:var(--card2);padding:6px 4px;text-align:center;font-size:12px;min-height:54px}
+.days b{display:block;font:400 13px/1 var(--t);letter-spacing:.08em;color:var(--mu);margin-bottom:4px}
+.days .on{background:linear-gradient(180deg,rgba(242,193,78,.3),rgba(242,193,78,.06))}
+.days .now{outline:1px solid var(--ec)}
+.days span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tug{display:flex;height:6px}.tug i{display:block}
+.stk{display:flex;height:14px;margin:10px 0 6px}.stk i{display:block}
+.stk-k{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mu)}.stk-k b{display:inline-block;width:9px;height:9px;margin-right:5px}
+.cols{display:flex;align-items:flex-end;gap:8px;height:120px;padding-top:16px;margin-bottom:6px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font:12px var(--m);min-width:0}
+.cols i{display:block;width:100%;max-width:46px;margin-top:3px}
+.cols small{font:400 12px/1 var(--t);letter-spacing:.06em;color:var(--mu);margin-top:5px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -106,6 +135,17 @@ const clock = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h 
   return d ? `${d}d ${p(h)}h ${p(m)}m` : `${p(h)}:${p(m)}:${p(s)}`; };
 let V = null, busy = false, note = null, skew = 0;
 const me = () => V && V.me && V.me.id;
+/** Horizontal bar chart. rows: { n, id, v, t (value text), c (bar class) }. div = bars grow both ways from 0.
+    opt: { div, max, th (threshold value, dashed), cut (index: dashed cut line drawn before this row) } */
+function hbar(rows, o = {}) {
+  if (!rows.length) return '';
+  const vals = rows.map(r => Math.abs(+r.v || 0)), max = o.max || Math.max(...vals, o.th || 0, 1e-9);
+  const bar = r => { const v = +r.v || 0, w = Math.min(100, Math.abs(v) / max * 100);
+    if (!o.div) return `<i class="${r.c || ''}" style="left:0;width:${w}%"></i>`;
+    return `<i class="${r.c || cls(v)}" style="${v >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`}"></i><span class="z" style="left:50%"></span>`; };
+  return `<div class="hb" role="list">${rows.map((r, i) => `${o.cut === i ? `<div class="cutl"><span>CUT LINE</span></div>` : ''}<div class="lb${r.id && r.id === me() ? ' me' : ''}" role="listitem">${esc(r.n)}</div><div class="tr">${bar(r)}${o.th ? `<span class="th" style="left:${o.th / max * 100}%"></span>` : ''}</div><div class="vl ${o.div ? cls(+r.v) : ''}">${r.t}</div>`).join('')}</div>`;
+}
+const mvPct = lp => (Math.exp(+lp || 0) - 1) * 100;
 const nameRow = (r, extra = '') => `<tr class="${r.id === me() ? 'me' : ''}${extra}">`;
 
 function header() {
@@ -126,17 +166,16 @@ function stand() {
     if (S.phase === 'entry') {
       const mine = S.rows.find(r => r.id === me());
       h = `<h2>Getting in</h2>${me() ? `<div class="mine">${mine && mine.ok ? '<b>You\'re in.</b>' : `You: <b>${mine ? mine.h : 0} / 5</b> hands`} · closes Wednesday</div>` : ''}
-        ${S.rows.length ? `<table><tr><th>Player</th><th>Hands</th><th></th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}</td><td>${r.h}</td><td>${r.ok ? '✅' : ''}</td></tr>`).join('')}</table>` : '<p class="empty">Nobody yet.</p>'}`;
+        ${S.rows.length ? hbar(S.rows.map(r => ({ ...r, v: Math.min(r.h, 10), t: `${r.h}${r.ok ? ' ✅' : ''}`, c: r.ok ? 'pos' : 'dim' })), { max: 10, th: 5 }) + '<p class="note">Dashed line = 5 hands.</p>' : '<p class="empty">Nobody yet.</p>'}`;
     } else {
       const n = S.rows.length, cutFrom = n - S.cutN;
-      h = `<h2>Still in · ${n}</h2><table><tr><th>Player</th><th>Today</th><th>Hands</th></tr>${S.rows.map((r, i) => `${nameRow(r, i === cutFrom - 1 && S.cutN ? ' cut' : i >= cutFrom || r.h < 5 ? ' danger' : '')}<td>${esc(r.n)}</td><td class="${cls(r.c)}">${pct(r.c)}</td><td>${r.h}/5</td></tr>`).join('')}</table>
-        <p class="note">Below the line or under 5 hands at the reset = out.</p>${S.out.length ? `<p class="note">Out: ${S.out.map(o => esc(o.n)).join(', ')}</p>` : ''}`;
+      h = `<h2>Still in · ${n}</h2>${hbar(S.rows.map((r, i) => ({ ...r, v: mvPct(r.c), t: `${pct(r.c)} · ${r.h}/5${r.h < 5 ? ' ⚠' : ''}`, c: i >= cutFrom || r.h < 5 ? 'neg' : 'pos' })), { div: 1, cut: S.cutN ? cutFrom : undefined })}
+        <p class="note">Today's move. Below the line or under 5 hands at the reset = out.</p>${S.out.length ? `<p class="note">Out: ${S.out.map(o => esc(o.n)).join(', ')}</p>` : ''}`;
     }
   }
   if (k === 'king') {
     h = `<h2>👑 Today: ${S.today ? esc(S.today.n) + ` <span class="pos">${pct(Math.log(1 + S.today.c))}</span>` : 'nobody yet'}</h2>
-      ${S.rows.length ? `<table><tr><th>Player</th><th>Crowns</th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}</td><td>${'👑'.repeat(r.d)}</td></tr>`).join('')}</table>` : '<p class="empty">No crowns yet.</p>'}
-      ${S.days.length ? `<p class="note">${S.days.map(x => `${x.d.slice(5)}: ${esc(x.n)}`).join(' · ')}</p>` : ''}`;
+      ${kingDays(S)}${S.rows.length ? hbar(S.rows.map(r => ({ ...r, v: r.d, t: '👑'.repeat(r.d) }))) : '<p class="empty">No crowns yet.</p>'}`;
   }
   if (k === 'bracket') {
     if (!S.size) h = '<h2>Bracket</h2><p class="empty">Not enough players this week. The pot rolls over.</p>';
@@ -144,30 +183,47 @@ function stand() {
       const names = S.size === 8 ? ['QUARTERS', 'SEMIS', 'FINAL'] : ['SEMIS', 'FINAL'];
       const side = (p, o, w) => `<div class="${w ? (w.includes(p.id) ? 'w' : 'l') : ''}"><span>${esc(p.n)}</span><span class="${cls(p.mv)}">${pct(p.mv)}</span></div>`;
       h = `<h2>Bracket</h2><div class="br${S.size === 4 ? ' s4' : ''}">${names.map((nm, i) => { const R = S.rounds[i];
-        return `<div><h3>${nm}</h3>${R ? R.pairs.map(p => `<div class="mt">${side(p.a, p.b, R.win)}${side(p.b, p.a, R.win)}</div>`).join('') : '<p class="empty">TBD</p>'}</div>`; }).join('')}</div>`;
+        return `<div><h3>${nm}</h3>${R ? R.pairs.map(p => `<div class="mt">${side(p.a, p.b, R.win)}${tug(p)}${side(p.b, p.a, R.win)}</div>`).join('') : '<p class="empty">TBD</p>'}</div>`; }).join('')}</div>`;
     }
   }
   if (k === 'quest') {
     const mine = S.rows.find(r => r.id === me()), have = new Set(mine ? mine.s : []);
     h = `<h2>${me() ? `Your card · ${have.size} / ${S.stamps.length}` : 'The card'}</h2>
-      <div class="stamps">${S.stamps.map(([key, nm]) => `<div class="stp${have.has(key) ? ' on' : ''}${key === S.hot ? ' hot' : ''}">${esc(nm)}</div>`).join('')}</div>
-      ${S.rows.length ? `<table><tr><th>Player</th><th>Stamps</th><th>Points</th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}${r.full ? ' ⭐' : ''}</td><td>${r.s.length}</td><td>${r.p}</td></tr>`).join('')}</table>` : '<p class="empty">No stamps yet.</p>'}`;
+      <div class="stamps">${S.stamps.map(([key, nm]) => { const c = S.rows.filter(r => r.s.includes(key)).length, w = S.rows.length ? c / S.rows.length * 100 : 0;
+        return `<div class="stp${have.has(key) ? ' on' : ''}${key === S.hot ? ' hot' : ''}" title="${c} player${c === 1 ? '' : 's'} have it">${esc(nm)}<span class="own"><i style="width:${w}%"></i></span><small>${c} have it</small></div>`; }).join('')}</div>
+      ${S.rows.length ? hbar(S.rows.map(r => ({ ...r, n: r.n + (r.full ? ' ⭐' : ''), v: r.p, t: `${r.p} pts · ${r.s.length}`, c: r.s.length >= S.need ? '' : 'dim' }))) + `<p class="note">Faded = under ${S.need} stamps.</p>`
+        : '<p class="empty">No stamps yet.</p>'}`;
   }
   if (k === 'big') {
-    h = `<h2>Biggest hits</h2>${S.rows.length ? `<table><tr><th>#</th><th>Player</th><th>Hit</th><th>Bet</th></tr>${S.rows.map((r, i) => `${nameRow(r)}<td>${i + 1}</td><td style="text-align:left">${esc(r.n)} <span class="mu">${esc(r.g)}</span></td><td class="pos">${r.x}x</td><td>${money(r.b)}</td></tr>`).join('')}</table>` : '<p class="empty">No 3x wins yet.</p>'}`;
+    h = `<h2>Biggest hits</h2>${S.rows.length ? hbar(S.rows.map((r, i) => ({ ...r, n: `${i + 1}. ${r.n}`, v: r.x, t: `${r.x}x · ${money(r.b)}`, c: i < 3 ? '' : 'dim' }))) + `<p class="note">Top 3 get paid.</p>` : '<p class="empty">No 3x wins yet.</p>'}`;
   }
   if (k === 'bvr') {
     const t = S.m ? S : null;
     h = t ? `<h2>Blue vs Red</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div></div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div></div></div>
+      ${hbar([{ n: 'Blue', v: mvPct(t.B), t: pct(t.B), c: 'b' }, { n: 'Red', v: mvPct(t.R), t: pct(t.R), c: 'r' }], { div: 1 })}
       <p class="note"><a href="/board#bvr">Rosters + back your team on the Board ›</a></p>` : '<h2>Blue vs Red</h2><p class="empty">Teams are being drafted.</p>';
   }
   $('stand').innerHTML = h;
+}
+/** King: the week's 7 days, who took each crown. Crown days are keyed by the day's reset date (YYYY-MM-DD). */
+/** Bracket: who's ahead in a matchup, as one split bar (gold = top player's share of the gap). */
+function tug(p) {
+  const d = mvPct(p.a.mv) - mvPct(p.b.mv), a = Math.max(8, Math.min(92, 50 + d * 10));
+  return `<div class="tug" style="padding:0;gap:0" title="${esc(p.a.n)} ${pct(p.a.mv)} vs ${esc(p.b.n)} ${pct(p.b.mv)}"><i style="width:${a}%;background:var(--gold)"></i><i style="flex:1;background:var(--vio)"></i></div>`;
+}
+function kingDays(S) {
+  const by = {}; S.days.forEach(x => { by[x.d] = x; });
+  const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  return `<div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const t = V.start + i * 864e5, d = new Date(t).toISOString().slice(0, 10), c = by[d], now = V.now >= t && V.now < t + 864e5;
+    return `<div class="${c ? 'on' : ''}${now ? ' now' : ''}"><b>${WD[new Date(t).getUTCDay()]}</b>${c ? `👑<span>${esc(c.n)}</span>` : now && S.today ? `<span class="mu">${esc(S.today.n)}?</span>` : ''}</div>`; }).join('')}</div>`;
 }
 function rules() { $('rules').innerHTML = `<h2>How to win</h2><p style="margin:0">${esc(V.ev.rules)}</p><p class="note">Hands count at $5+. Board moves = your stock on <a href="/board">the Board</a>.</p>`; }
 
 function pot() {
   const P = V.pot, S = V.spon, left = S.max - S.mine;
+  const parts = [['From the house', P.base, 'var(--gold)'], ['Rolled over', P.ro, 'var(--vio)'], ['Sponsors', P.sp, 'var(--pink)']].filter(x => +x[1] > 0), tot = parts.reduce((t, x) => t + +x[1], 0) || 1;
   $('pot').innerHTML = `<h2>Prize pot</h2><div class="big">${money(P.total)}</div>
+    ${parts.length > 1 ? `<div class="stk">${parts.map(x => `<i style="width:${x[1] / tot * 100}%;background:${x[2]}" title="${x[0]} ${money(x[1])}"></i>`).join('')}</div><div class="stk-k">${parts.map(x => `<span><b style="background:${x[2]}"></b>${x[0]}</span>`).join('')}</div>` : ''}
     <div class="row"><span>From the house</span><span>${money(P.base)}</span></div>
     ${P.ro ? `<div class="row"><span>Rolled over</span><span>${money(P.ro)}</span></div>` : ''}
     <div class="row"><span>Sponsors${P.n ? ` (${P.n})` : ''}</span><span>${money(P.sp)}</span></div>
@@ -190,7 +246,8 @@ function pool() {
 }
 function hist() {
   const E = V.events;
-  $('hist').innerHTML = `<h2>Past weeks</h2>${V.hist.length ? `<table><tr><th>Week</th><th>Event</th><th>Pot</th><th>Top</th></tr>${V.hist.map(h => `<tr><td>${wkDay(h.wk)}</td><td style="text-align:left">${esc((E[h.k] || {}).name || h.k)}</td><td>${money(h.pot)}</td><td style="text-align:left;font-family:inherit">${h.top.length ? esc(h.top[0].n) : '—'}</td></tr>`).join('')}</table>` : '<p class="empty">This is the first one.</p>'}`;
+  const H = V.hist.slice().reverse(), hm = Math.max(1, ...H.map(h => +h.pot || 0));
+  $('hist').innerHTML = `<h2>Past weeks</h2>${H.length > 1 ? `<div class="cols">${H.map(h => `<div>${money(h.pot).replace('.00', '')}<i style="height:${Math.max(3, h.pot / hm * 80)}px;background:${(E[h.k] || {}).c || 'var(--vio)'}" title="${esc((E[h.k] || {}).name || h.k)}"></i><small>${wkDay(h.wk)}</small></div>`).join('')}</div>` : ''}${V.hist.length ? `<table><tr><th>Week</th><th>Event</th><th>Pot</th><th>Top</th></tr>${V.hist.map(h => `<tr><td>${wkDay(h.wk)}</td><td style="text-align:left">${esc((E[h.k] || {}).name || h.k)}</td><td>${money(h.pot)}</td><td style="text-align:left;font-family:inherit">${h.top.length ? esc(h.top[0].n) : '—'}</td></tr>`).join('')}</table>` : '<p class="empty">This is the first one.</p>'}`;
 }
 function draw() {
   if (!V) return;
