@@ -146,6 +146,8 @@ function hbar(rows, o = {}) {
   return `<div class="hb" role="list">${rows.map((r, i) => `${o.cut === i ? `<div class="cutl"><span>CUT LINE</span></div>` : ''}<div class="lb${r.id && r.id === me() ? ' me' : ''}" role="listitem">${esc(r.n)}</div><div class="tr">${bar(r)}${o.th ? `<span class="th" style="left:${o.th / max * 100}%"></span>` : ''}</div><div class="vl ${o.div ? cls(+r.v) : ''}">${r.t}</div>`).join('')}</div>`;
 }
 const mvPct = lp => (Math.exp(+lp || 0) - 1) * 100;
+/** Event name as HTML: Blue vs Red is drawn in its team colours with a gold vs. */
+const evName = (k, n) => k === 'bvr' ? '<span style="color:#4c8dff">Blue</span> <span style="color:#f2c14e">vs</span> <span style="color:#ff4f5e">Red</span>' : esc(n);
 const nameRow = (r, extra = '') => `<tr class="${r.id === me() ? 'me' : ''}${extra}">`;
 
 function header() {
@@ -153,7 +155,7 @@ function header() {
   document.documentElement.style.setProperty('--ec', E.c);
   const nextK = { surv: 'NEXT CUT', king: 'NEXT CROWN', bracket: 'ROUND ENDS', quest: 'HOT SIDE CHANGES', big: 'NEW DAY', bvr: 'NEW DAY' }[V.k];
   const nextAt = V.k === 'bracket' && V.st.ends ? (V.st.ends.find(t => t > V.now) || V.end) : V.next;
-  $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${esc(E.name)}</i></h1></div>
+  $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${evName(V.k, E.name)}</i></h1></div>
     <div class="timers"><div class="tmr"><div class="k">${nextK}</div><div class="v" data-t="${nextAt}"></div></div><div class="tmr"><div class="k">ENDS</div><div class="v" data-t="${V.end}"></div></div></div>`;
   tickTimers();
 }
@@ -199,9 +201,9 @@ function stand() {
   }
   if (k === 'bvr') {
     const t = S.m ? S : null;
-    h = t ? `<h2>Blue vs Red</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div></div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div></div></div>
+    h = t ? `<h2>${evName('bvr')}</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div></div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div></div></div>
       ${hbar([{ n: 'Blue', v: mvPct(t.B), t: pct(t.B), c: 'b' }, { n: 'Red', v: mvPct(t.R), t: pct(t.R), c: 'r' }], { div: 1 })}
-      <p class="note"><a href="/board#bvr">Rosters + back your team on the Board ›</a></p>` : '<h2>Blue vs Red</h2><p class="empty">Teams are being drafted.</p>';
+      <p class="note"><a href="/board#bvr">Rosters + back your team on the Board ›</a></p>` : `<h2>${evName('bvr')}</h2><p class="empty">Teams are being drafted.</p>`;
   }
   $('stand').innerHTML = h;
 }
@@ -241,7 +243,7 @@ function sidePot() {
 }
 function pool() {
   const E = V.events;
-  $('pool').innerHTML = `<h2>Next Monday's draw</h2><div class="pool">${V.pool.map(p => `<div class="pl${p.ok ? '' : ' off'}" style="--c:${E[p.k].c}"><b>${esc(E[p.k].name)}</b><small>${p.ok ? 'In the draw' : p.k === V.k ? 'On now' : `Back in ${p.back} wk${p.back === 1 ? '' : 's'}`}</small></div>`).join('')}</div>
+  $('pool').innerHTML = `<h2>Next Monday's draw</h2><div class="pool">${V.pool.map(p => `<div class="pl${p.ok ? '' : ' off'}" style="--c:${E[p.k].c}"><b>${evName(p.k, E[p.k].name)}</b><small>${p.ok ? 'In the draw' : p.k === V.k ? 'On now' : `Back in ${p.back} wk${p.back === 1 ? '' : 's'}`}</small></div>`).join('')}</div>
     <p class="note">Drawn at random at the reset. An event sits out 3 weeks after it runs.</p>`;
 }
 function hist() {
