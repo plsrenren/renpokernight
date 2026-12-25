@@ -25,6 +25,7 @@ import { say, bookCmds, freeKey, RIDE } from './_ride.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 import { postCasino } from './_rewards.js';
 import { fundCmds } from './_fund.js';
+import { eventOf } from './_events.js';
 
 export const BVR = { start: '2026-12-21', min: 10, prize: 10, pot: 0.01, potCap: 2500, potMax: 300, lev: 5, fee: 0.05, lo: 5, hi: 500, amts: [10, 25, 50, 100], list: 30 * 86400e3, keep: 60 * 86400 };
 const WEEK = 7 * 864e5;
@@ -36,7 +37,9 @@ const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o
 const str = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = String(a[k + 1]); return o; };
 const list = raw => { const o = []; for (let i = 0; i < (raw || []).length; i += 2) { try { o.push([String(raw[i]), JSON.parse(raw[i + 1])]); } catch (e) {} } return o; };
 const pct = lp => { const c = (Math.exp(+lp || 0) - 1) * 100; return (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; };
-const live = (now = Date.now()) => weekKey(now) >= BVR.start;
+// Since weekly events (Dec 2026, _events.js) Blue vs Red runs only on the weeks the draw picks it (on); rollWeek still settles a finished week.
+const bvrOn = (now = Date.now()) => weekKey(now) >= BVR.start && eventOf(weekKey(now)) === 'bvr';
+const live = bvrOn;
 
 /** A player's Board move this week (log). O = bvr:o:<week>, LP = this quarter's prices, OLD = the week-start quarter's prices when it changed. */
 const moveOf = (id, O, LP, OLD) => (OLD ? (+OLD[id] || 0) : 0) + (+LP[id] || 0) - (+O[id] || 0);
@@ -100,7 +103,13 @@ let rolled = '';
 /** The Monday close + draft, once per week (Monday cron, or the first sweep / Board look after the reset). Returns what it did. */
 export async function rollWeek(now = Date.now()) {
   const wk = weekKey(now);
-  if (!live(now) || rolled === wk) return { skip: 1 };
+  if (wk < BVR.start || rolled === wk) return { skip: 1 };
+  if (!bvrOn(now)) {   // not a Blue vs Red week: only settle last week's, if it was one
+    const [lock] = await kv(['SET', 'bvr:lock:' + wk, '1', 'NX', 'EX', 300]);
+    if (!lock) return { busy: 1 };
+    rolled = wk;
+    return { last: await settleWeek(weekKey(now - WEEK), now).catch(e => { console.error('bvr settle', e); return null; }) };
+  }
   const [has] = await kv(['EXISTS', 'bvr:t:' + wk]);
   if (+has) { rolled = wk; return { skip: 1 }; }
   const [lock] = await kv(['SET', 'bvr:lock:' + wk, '1', 'NX', 'EX', 300]);
@@ -118,20 +127,15 @@ export async function rollWeek(now = Date.now()) {
   else cmds.push(['HSET', 'bvr:t:' + wk, '~', '-'], ['EXPIRE', 'bvr:t:' + wk, BVR.keep]);   // nobody on the Board: still mark the week drafted
   await kv(...cmds);
   rolled = wk;
-  const who = k => ids.filter(id => Tm[id] === k).map(id => `**${clean(N[id])}**`).join(', ') || 'nobody yet';
-  const lines = ['🔵🔴 **Blue vs Red**'];
-  if (res && res.text) lines.push(res.text);
-  lines.push(`This week:\n🔵 **Blue:** ${who('B')}\n🔴 **Red:** ${who('R')}`,
-    `Play ${BVR.min}+ hands of $5+ to count for your team. 1% of what you bet (up to ${money(BVR.potCap)}) goes in your team's pot. Winners get ${money(BVR.prize)}, split the pot and get luck on \`/daily\` all next week. Back your team: <${SITE}/board#bvr>`);
-  await postCasino({ content: lines.join('\n'), allowed_mentions: { parse: [] } }).catch(e => console.error('bvr post', e));
+  // the #casino post (result + teams) is rollEvents' weekly one (_events.js)
   return { wk, players: ids.length, last: res };
 }
 
 /** Settles week `wk`: winner, prizes, buff, every team ride. Prices = right now (the new week's start). Returns { text } or null. */
 async function settleWeek(wk, now) {
   if (wk < BVR.start) return null;
-  const [done] = await kv(['EXISTS', 'bvr:res:' + wk]);
-  if (+done) return null;
+  const [done, had] = await kv(['EXISTS', 'bvr:res:' + wk], ['EXISTS', 'bvr:t:' + wk]);
+  if (+done || !+had) return null;   // already settled, or not a Blue vs Red week
   const W = await weekData(wk, now);
   const ids = Object.keys(W.Tm).filter(id => W.Tm[id] === 'B' || W.Tm[id] === 'R');
   // last look at who counts: anyone not saved yet, from their hands inside the week
@@ -157,7 +161,7 @@ async function settleWeek(wk, now) {
     cmds.push(['LTRIM', 'cas:feed', 0, FEED_KEEP - 1], ['HINCRBYFLOAT', 'hs:wk:' + cwk, 'blue vs red', -cost], ...expOnce('hs:wk:' + cwk, KEEP_WEEKS), ['HINCRBYFLOAT', 'hs:all', 'blue vs red', -cost]);
     if (until > now) cmds.push(['SET', 'bf:bvr', JSON.stringify({ ids: winners, team: w, mvp, mvpName: mvp ? clean(N[mvp]) : '', until, week: wk }), 'PXAT', until]);
   }
-  const res = { wk, B: t.B, R: t.R, nB: t.nB, nR: t.nR, w, n: winners.length, pot: potW, mvp, mvpName: mvp ? clean(N[mvp]) : '', mvpMv: mvp ? moveOf(mvp, W.O, W.LP, W.OLD) : 0, at: now };
+  const res = { wk, B: t.B, R: t.R, nB: t.nB, nR: t.nR, w, n: winners.length, ids: winners, pot: potW, mvp, mvpName: mvp ? clean(N[mvp]) : '', mvpMv: mvp ? moveOf(mvp, W.O, W.LP, W.OLD) : 0, at: now };
   cmds.push(['SET', 'bvr:res:' + wk, JSON.stringify(res), 'EX', BVR.keep], ['SET', 'bvr:last', JSON.stringify(res)]);
   await kv(...cmds);
   // team rides from this week (or older, if one got stuck) settle at the closing price
@@ -199,7 +203,7 @@ const nowLp = W => pairLpOf(teamLps(W.Tm, W.O, W.LP, W.OLD, W.IN));
 /** Opens a team ride on your own team. amt $5-$500 or 'free'. { ok, k, at, amt, free } or { err }. */
 export async function startTeam(me, amt) {
   const now = Date.now();
-  if (!live(now)) return { err: `Blue vs Red starts with the teams on Monday ${BVR.start.slice(5).replace('-', '/')}.` };
+  if (!bvrOn(now)) return { err: "Blue vs Red isn't this week's event." };
   await rollWeek(now).catch(e => console.error('bvr roll', e));
   const wk = weekKey(now), W = await weekData(wk, now), k = W.Tm[me.id];
   if (k !== 'B' && k !== 'R') return { err: "You're not on a team this week. Play a $5+ hand at a table game and you'll join one." };
@@ -237,8 +241,8 @@ export async function stopTeam(me) {
 
 /** From sweepRides (~every 25 minutes): the Monday roll, then rugs. */
 export async function sweepTeams(now = Date.now()) {
-  if (!live(now)) return 0;
   await rollWeek(now).catch(e => console.error('bvr roll', e));
+  if (!bvrOn(now)) return 0;
   const [raw] = await kv(['HGETALL', 'bvr:on']), all = list(raw), wk = weekKey(now);
   if (!all.length) return 0;
   const W = await weekData(wk, now), lp = nowLp(W);
@@ -250,7 +254,8 @@ export async function sweepTeams(now = Date.now()) {
 /** For the Board (from base() in _board.js, cached with it). T = sk:t, LP = this quarter's prices, N = names. Joins newcomers to the smaller
  *  team and saves who counts. { soon } before the first week, else { wk, end, B, R, nB, nR, lp, m: [{ id, n, k, mv, h, c }], on: [rides], last }. */
 export async function teamView(T, LP, N, now = Date.now()) {
-  if (!live(now)) return { soon: Date.parse(BVR.start + 'T16:00:00Z') };
+  if (weekKey(now) < BVR.start) return { soon: Date.parse(BVR.start + 'T16:00:00Z') };
+  if (!bvrOn(now)) { await rollWeek(now).catch(e => console.error('bvr roll', e)); return null; }   // not its week: no card on the Board
   await rollWeek(now).catch(e => console.error('bvr roll', e));
   const wk = weekKey(now), from = weekStart(now), q = quarterOf(now);
   const [tRaw, oRaw, inRaw, onRaw, lastRaw, volRaw] = await kv(['HGETALL', 'bvr:t:' + wk], ['HGETALL', 'bvr:o:' + wk], ['HGETALL', 'bvr:in:' + wk], ['HGETALL', 'bvr:on'], ['GET', 'bvr:last'], ['HGETALL', 'rb:vol:' + wk]);
@@ -313,6 +318,7 @@ async function viewNow(now = Date.now()) {
 /** Interaction data for /bluered. me = the Discord id of who asked. */
 export async function bvrCommand(me) {
   const now = Date.now(), V = await viewNow(now);
+  if (!V) return { allowed_mentions: { parse: [] }, content: "Blue vs Red isn't this week's event. See /event." };
   if (V.soon) return { allowed_mentions: { parse: [] }, embeds: [{ color: 0x8f78f0, title: '🔵🔴 Blue vs Red', description: `The first teams get drafted <t:${Math.floor(V.soon / 1000)}:R>. Play a $5+ hand at a table game to be on one.` }] };
   const lead = Math.abs(V.B - V.R) < 1e-9 ? null : V.B > V.R ? 'B' : 'R';
   const mine = (V.m.find(x => x.id === me) || {}).k;
@@ -352,7 +358,7 @@ export async function bvrButton(me, customId) {
     const v = await rideView(me);
     if (v) return eph(v.content, v.components);
     const now = Date.now();
-    if (!live(now)) return eph(`Blue vs Red starts with the teams on Monday ${BVR.start.slice(5).replace('-', '/')}.`);
+    if (!live(now)) return eph("Blue vs Red isn't this week's event.");
     await rollWeek(now).catch(e => console.error('bvr roll', e));
     const wk = weekKey(now);
     let W = await weekData(wk, now), k = W.Tm[me.id];

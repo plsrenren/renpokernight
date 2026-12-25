@@ -60,6 +60,10 @@
       "destination": "/api/discord?web=fund"
     },
     {
+      "source": "/api/events",
+      "destination": "/api/discord?web=events"
+    },
+    {
       "source": "/api/recap",
       "destination": "/api/img?fn=recap"
     },

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Weekly events (Dec 2026, Renato's pick, mockup https://claude.ai/artifact/VgjQsjvbd6m4hCsmdxuaMd, artboard "Events page").
+     This week's event: timers (next daily moment + end), standings, rules, prize pot (+ sponsor), side pot, next week's draw, past weeks.
+     Server: api/_events.js (GET /api/events, POST /api/events {a:'ev-sp'|'ev-in'}). Casino menu 'Events'; lobby card; Discord /event. -->
+<title>Events · The Study</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/badge.css">
+<style>
+:root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--t:"Bebas Neue",Impact,sans-serif;--m:"IBM Plex Mono",ui-monospace,monospace;--ec:var(--gold)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);background-image:linear-gradient(115deg,rgba(143,120,240,.16) 0 26%,transparent 26%),radial-gradient(60% 40% at 100% 0%,rgba(224,80,127,.22),transparent 70%);background-attachment:fixed;color:var(--tx);font:15px/1.45 "Space Grotesk",system-ui,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
+@media(max-width:600px){.wrap{padding:12px 16px 40px}}
+h1{font:400 56px/.9 var(--t);margin:10px 0 4px;letter-spacing:.02em}
+h1 i{font-style:normal;color:var(--ec)}
+h2{font:400 26px/1 var(--t);margin:0 0 10px;letter-spacing:.03em}
+.sub{color:var(--mu);margin:4px 0 0;font-size:15px;max-width:760px}
+.kind{display:inline-block;font:400 15px/1 var(--t);letter-spacing:.1em;padding:5px 12px 3px 9px;background:var(--ec);color:#15132a;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 24px;align-items:end;margin-bottom:12px}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+.timers{display:flex;gap:10px;flex-wrap:wrap}
+.tmr{background:var(--card);border-left:4px solid var(--ec);padding:10px 14px 8px;min-width:170px}
+.tmr .k{font:400 14px/1 var(--t);letter-spacing:.1em;color:var(--mu)}
+.tmr .v{font:400 44px/1 var(--t);letter-spacing:.03em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.g2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);padding:16px;margin-top:12px}
+.col>.card:first-child{margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:400 14px/1 var(--t);letter-spacing:.08em;color:var(--mu);text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--m);font-size:13px;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;font-family:inherit}
+td:first-child{font-size:14.5px;white-space:normal}
+tr.me td{background:rgba(242,193,78,.08)}
+tr.cut td{border-bottom:2px dashed var(--dn)}
+tr.danger td:first-child::after{content:" ⚠";color:var(--dn)}
+.pos{color:var(--up)}.neg{color:var(--dn)}.mu{color:var(--mu)}
+.empty{color:var(--mu);font-size:14px;padding:6px 0}
+.big{font:400 52px/1 var(--t);color:var(--gold)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}.row span:first-child{color:var(--mu)}.row span:last-child{font-family:var(--m);font-size:13.5px}
+.btn{font:400 20px/1 var(--t);letter-spacing:.06em;border:0;padding:13px 24px 11px 18px;min-height:46px;cursor:pointer;background:var(--gold);color:#15132a;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);margin-top:10px}
+.btn.pk{background:var(--pink);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible,a:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.msg{font-size:13.5px;min-height:1.3em;margin-top:6px}.msg.err{color:var(--dn)}.msg.ok{color:var(--up)}
+.note{font-size:13px;color:var(--mu);margin:8px 0 0}
+a{color:var(--gold)}
+.mine{background:var(--card2);padding:10px 12px;margin-bottom:10px;font-size:14.5px}
+.mine b{color:var(--gold)}
+/* bracket */
+.br{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.br.s4{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:700px){.br,.br.s4{grid-template-columns:minmax(0,1fr)}}
+.br h3{font:400 16px/1 var(--t);letter-spacing:.1em;color:var(--mu);margin:0 0 6px}
+.mt{background:var(--card2);margin-bottom:8px}
+.mt div{display:flex;justify-content:space-between;gap:8px;padding:6px 9px;font-size:14px}
+.mt div+div{border-top:1px solid var(--line)}
+.mt .w{color:var(--gold);font-weight:700}.mt .l{color:var(--mu);text-decoration:line-through}
+.mt span:last-child{font-family:var(--m);font-size:12.5px}
+/* stamps */
+.stamps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+@media(max-width:600px){.stamps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stp{aspect-ratio:1;display:flex;align-items:center;justify-content:center;text-align:center;font:400 14px/1 var(--t);letter-spacing:.05em;border:2px dashed var(--line);color:var(--mu);padding:4px;position:relative}
+.stp.on{border:2px solid var(--ec);color:#15132a;background:var(--ec)}
+.stp.hot::after{content:"HOT 2×";position:absolute;top:-8px;right:-4px;background:var(--pink);color:#fff;font-size:11px;padding:2px 4px 1px}
+/* teams */
+.tms{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tm{padding:12px;background:linear-gradient(120deg,rgba(76,141,255,.35),rgba(76,141,255,.06))}
+.tm.R{background:linear-gradient(240deg,rgba(255,79,94,.35),rgba(255,79,94,.06));text-align:right}
+.tm .n{font:400 26px/1 var(--t)}.tm .p{font:600 22px var(--m)}
+/* pool */
+.pool{display:flex;flex-wrap:wrap;gap:8px}
+.pl{padding:8px 12px 6px;background:var(--card2);border-left:4px solid var(--c);font-size:14px}
+.pl b{font:400 19px/1 var(--t);letter-spacing:.04em;display:block}
+.pl.off{opacity:.5}
+.pl small{color:var(--mu)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top" id="top"></div>
+  <div class="g2">
+    <div class="col"><div class="card" id="stand"></div><div class="card" id="rules"></div></div>
+    <div class="col"><div class="card" id="pot"></div><div class="card" id="side"></div></div>
+  </div>
+  <div class="g2">
+    <div class="card" id="pool"></div>
+    <div class="card" id="hist"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = n => { n = Math.round((+n || 0) * 100) / 100; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : s; };
+const pct = lp => { const c = (Math.exp(+lp || 0) - 1) * 100; return (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; };
+const cls = n => n > 1e-6 ? 'pos' : n < -1e-6 ? 'neg' : '';
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const wkDay = wk => { const d = new Date(wk + 'T16:00:00Z'); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+const clock = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60, p = n => String(n).padStart(2, '0');
+  return d ? `${d}d ${p(h)}h ${p(m)}m` : `${p(h)}:${p(m)}:${p(s)}`; };
+let V = null, busy = false, note = null, skew = 0;
+const me = () => V && V.me && V.me.id;
+const nameRow = (r, extra = '') => `<tr class="${r.id === me() ? 'me' : ''}${extra}">`;
+
+function header() {
+  const E = V.ev, d = Math.min(7, Math.floor((V.now - V.start) / 864e5) + 1);
+  document.documentElement.style.setProperty('--ec', E.c);
+  const nextK = { surv: 'NEXT CUT', king: 'NEXT CROWN', bracket: 'ROUND ENDS', quest: 'HOT SIDE CHANGES', big: 'NEW DAY', bvr: 'NEW DAY' }[V.k];
+  const nextAt = V.k === 'bracket' && V.st.ends ? (V.st.ends.find(t => t > V.now) || V.end) : V.next;
+  $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${esc(E.name)}</i></h1></div>
+    <div class="timers"><div class="tmr"><div class="k">${nextK}</div><div class="v" data-t="${nextAt}"></div></div><div class="tmr"><div class="k">ENDS</div><div class="v" data-t="${V.end}"></div></div></div>`;
+  tickTimers();
+}
+function tickTimers() { const now = Date.now() + skew; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = clock(+el.dataset.t - now); }); }
+
+function stand() {
+  const S = V.st, k = V.k;
+  let h = '';
+  if (k === 'surv') {
+    if (S.phase === 'entry') {
+      const mine = S.rows.find(r => r.id === me());
+      h = `<h2>Getting in</h2>${me() ? `<div class="mine">${mine && mine.ok ? '<b>You\'re in.</b>' : `You: <b>${mine ? mine.h : 0} / 5</b> hands`} · closes Wednesday</div>` : ''}
+        ${S.rows.length ? `<table><tr><th>Player</th><th>Hands</th><th></th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}</td><td>${r.h}</td><td>${r.ok ? '✅' : ''}</td></tr>`).join('')}</table>` : '<p class="empty">Nobody yet.</p>'}`;
+    } else {
+      const n = S.rows.length, cutFrom = n - S.cutN;
+      h = `<h2>Still in · ${n}</h2><table><tr><th>Player</th><th>Today</th><th>Hands</th></tr>${S.rows.map((r, i) => `${nameRow(r, i === cutFrom - 1 && S.cutN ? ' cut' : i >= cutFrom || r.h < 5 ? ' danger' : '')}<td>${esc(r.n)}</td><td class="${cls(r.c)}">${pct(r.c)}</td><td>${r.h}/5</td></tr>`).join('')}</table>
+        <p class="note">Below the line or under 5 hands at the reset = out.</p>${S.out.length ? `<p class="note">Out: ${S.out.map(o => esc(o.n)).join(', ')}</p>` : ''}`;
+    }
+  }
+  if (k === 'king') {
+    h = `<h2>👑 Today: ${S.today ? esc(S.today.n) + ` <span class="pos">${pct(Math.log(1 + S.today.c))}</span>` : 'nobody yet'}</h2>
+      ${S.rows.length ? `<table><tr><th>Player</th><th>Crowns</th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}</td><td>${'👑'.repeat(r.d)}</td></tr>`).join('')}</table>` : '<p class="empty">No crowns yet.</p>'}
+      ${S.days.length ? `<p class="note">${S.days.map(x => `${x.d.slice(5)}: ${esc(x.n)}`).join(' · ')}</p>` : ''}`;
+  }
+  if (k === 'bracket') {
+    if (!S.size) h = '<h2>Bracket</h2><p class="empty">Not enough players this week. The pot rolls over.</p>';
+    else {
+      const names = S.size === 8 ? ['QUARTERS', 'SEMIS', 'FINAL'] : ['SEMIS', 'FINAL'];
+      const side = (p, o, w) => `<div class="${w ? (w.includes(p.id) ? 'w' : 'l') : ''}"><span>${esc(p.n)}</span><span class="${cls(p.mv)}">${pct(p.mv)}</span></div>`;
+      h = `<h2>Bracket</h2><div class="br${S.size === 4 ? ' s4' : ''}">${names.map((nm, i) => { const R = S.rounds[i];
+        return `<div><h3>${nm}</h3>${R ? R.pairs.map(p => `<div class="mt">${side(p.a, p.b, R.win)}${side(p.b, p.a, R.win)}</div>`).join('') : '<p class="empty">TBD</p>'}</div>`; }).join('')}</div>`;
+    }
+  }
+  if (k === 'quest') {
+    const mine = S.rows.find(r => r.id === me()), have = new Set(mine ? mine.s : []);
+    h = `<h2>${me() ? `Your card · ${have.size} / ${S.stamps.length}` : 'The card'}</h2>
+      <div class="stamps">${S.stamps.map(([key, nm]) => `<div class="stp${have.has(key) ? ' on' : ''}${key === S.hot ? ' hot' : ''}">${esc(nm)}</div>`).join('')}</div>
+      ${S.rows.length ? `<table><tr><th>Player</th><th>Stamps</th><th>Points</th></tr>${S.rows.map(r => `${nameRow(r)}<td>${esc(r.n)}${r.full ? ' ⭐' : ''}</td><td>${r.s.length}</td><td>${r.p}</td></tr>`).join('')}</table>` : '<p class="empty">No stamps yet.</p>'}`;
+  }
+  if (k === 'big') {
+    h = `<h2>Biggest hits</h2>${S.rows.length ? `<table><tr><th>#</th><th>Player</th><th>Hit</th><th>Bet</th></tr>${S.rows.map((r, i) => `${nameRow(r)}<td>${i + 1}</td><td style="text-align:left">${esc(r.n)} <span class="mu">${esc(r.g)}</span></td><td class="pos">${r.x}x</td><td>${money(r.b)}</td></tr>`).join('')}</table>` : '<p class="empty">No 3x wins yet.</p>'}`;
+  }
+  if (k === 'bvr') {
+    const t = S.m ? S : null;
+    h = t ? `<h2>Blue vs Red</h2><div class="tms"><div class="tm"><div class="n">Blue</div><div class="p">${pct(t.B)}</div><div class="mu">${t.nB} counting</div></div><div class="tm R"><div class="n">Red</div><div class="p">${pct(t.R)}</div><div class="mu">${t.nR} counting</div></div></div>
+      <p class="note"><a href="/board#bvr">Rosters + back your team on the Board ›</a></p>` : '<h2>Blue vs Red</h2><p class="empty">Teams are being drafted.</p>';
+  }
+  $('stand').innerHTML = h;
+}
+function rules() { $('rules').innerHTML = `<h2>How to win</h2><p style="margin:0">${esc(V.ev.rules)}</p><p class="note">Hands count at $5+. Board moves = your stock on <a href="/board">the Board</a>.</p>`; }
+
+function pot() {
+  const P = V.pot, S = V.spon, left = S.max - S.mine;
+  $('pot').innerHTML = `<h2>Prize pot</h2><div class="big">${money(P.total)}</div>
+    <div class="row"><span>From the house</span><span>${money(P.base)}</span></div>
+    ${P.ro ? `<div class="row"><span>Rolled over</span><span>${money(P.ro)}</span></div>` : ''}
+    <div class="row"><span>Sponsors${P.n ? ` (${P.n})` : ''}</span><span>${money(P.sp)}</span></div>
+    ${me() ? `<button class="btn" data-do="ev-sp" ${left > 0 && !busy ? '' : 'disabled'}>Sponsor ${money(S.amt)}</button>
+      <p class="note">${money(S.pot)} goes in the pot, you get +${S.luck} luck. ${left > 0 ? `${left} left this week.` : 'Maxed this week.'}</p>` : '<p class="note"><a href="/api/login?to=events">Sign in</a> to sponsor.</p>'}
+    ${note && note.w === 'sp' ? `<div class="msg ${note.k}">${esc(note.t)}</div>` : ''}`;
+}
+function sidePot() {
+  const S = V.side;
+  $('side').innerHTML = `<h2>Side pot</h2><div class="big" style="font-size:40px">${money(S.pool)}</div>
+    <div class="row"><span>In</span><span>${S.n}</span></div>
+    <p class="note">${money(S.amt)} to join until Wednesday. Best 3 of the event take 60/30/10. Under ${S.min} players = money back.</p>
+    ${!me() ? '' : S.in ? '<p class="msg ok">You\'re in.</p>' : S.open ? `<button class="btn pk" data-do="ev-in" ${busy ? 'disabled' : ''}>Join ${money(S.amt)}</button>` : '<p class="note">Closed for this week.</p>'}
+    ${note && note.w === 'in' ? `<div class="msg ${note.k}">${esc(note.t)}</div>` : ''}`;
+}
+function pool() {
+  const E = V.events;
+  $('pool').innerHTML = `<h2>Next Monday's draw</h2><div class="pool">${V.pool.map(p => `<div class="pl${p.ok ? '' : ' off'}" style="--c:${E[p.k].c}"><b>${esc(E[p.k].name)}</b><small>${p.ok ? 'In the draw' : p.k === V.k ? 'On now' : `Back in ${p.back} wk${p.back === 1 ? '' : 's'}`}</small></div>`).join('')}</div>
+    <p class="note">Drawn at random at the reset. An event sits out 3 weeks after it runs.</p>`;
+}
+function hist() {
+  const E = V.events;
+  $('hist').innerHTML = `<h2>Past weeks</h2>${V.hist.length ? `<table><tr><th>Week</th><th>Event</th><th>Pot</th><th>Top</th></tr>${V.hist.map(h => `<tr><td>${wkDay(h.wk)}</td><td style="text-align:left">${esc((E[h.k] || {}).name || h.k)}</td><td>${money(h.pot)}</td><td style="text-align:left;font-family:inherit">${h.top.length ? esc(h.top[0].n) : '—'}</td></tr>`).join('')}</table>` : '<p class="empty">This is the first one.</p>'}`;
+}
+function draw() {
+  if (!V) return;
+  if (V.soon) { $('top').innerHTML = `<div><h1>Events</h1><p class="sub">A new casino event every week, starting ${new Date(V.soon).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</p></div>`; return; }
+  header(); stand(); rules(); pot(); sidePot(); pool(); hist();
+}
+async function load() {
+  let j; try { j = await (await fetch('/api/events', { cache: 'no-store', credentials: 'same-origin' })).json(); } catch (e) { j = null; }
+  if (!j || j.err) { $('top').innerHTML = `<p class="empty">${esc((j && j.err) || "Couldn't load events. Try again in a moment.")}</p>`; return; }
+  V = j; if (V.now) skew = V.now - Date.now(); draw();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-do]'); if (!b || busy) return;
+  busy = true; note = null; draw();
+  let j; try { j = await (await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: b.dataset.do }) })).json(); } catch (err) { j = { err: 'Something went wrong.' }; }
+  busy = false;
+  if (j.ev) V = j.ev;
+  note = { w: b.dataset.do === 'ev-sp' ? 'sp' : 'in', k: j.err ? 'err' : 'ok', t: j.err || (b.dataset.do === 'ev-sp' ? 'Thanks! Added to the pot.' : "You're in.") };
+  if (window.SB && typeof j.bal === 'number') window.SB.bal(j.bal);
+  draw();
+});
+load();
+const slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
+setInterval(tickTimers, slow ? 60e3 : 1e3);
+setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
+</script>
+<script type="module" src="/badge.js"></script>
+</body>
+</html>

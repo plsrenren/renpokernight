@@ -567,6 +567,10 @@ details.fr .same { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .gotw .empty { font-size: 13px; color: var(--muted); padding: 8px 0; }
 .ftag { display: inline-block; font: 600 10px/1 var(--mono); letter-spacing: .04em; background: var(--gc); color: #15132a; padding: 3px 9px 2px 5px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); vertical-align: 3px; margin-left: 6px; }
 /* Side Hustle (Dec 15 2026, Renato's pick, mockup https://claude.ai/artifact/KWUZLpLRKUtEXXTJ33bctB): today's mission on one random game (api/_hustle.js) */
+.evl { margin: 0 0 16px; padding: 10px 16px; background: var(--panel); border-left: 5px solid var(--ec); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--fg); text-decoration: none; }
+.evl .ek { font: 400 15px/1 var(--title); letter-spacing: .1em; color: var(--muted); }
+.evl b { font: 400 22px/1 var(--title); letter-spacing: .04em; color: var(--ec); }
+.evl span { font-size: 13px; color: var(--muted); } .evl em { margin-left: auto; font: 400 16px/1 var(--title); letter-spacing: .08em; font-style: normal; color: var(--gold); }
 .hustle { margin: 0 0 16px; padding: 14px 16px; background: var(--panel); border-left: 5px solid var(--hc); display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 16px; align-items: center; }
 .hustle .hk { font: 400 15px/1 var(--title); letter-spacing: .1em; color: var(--muted); }
 .hustle .hk i { font-style: normal; display: inline-block; margin-left: 8px; background: var(--hc); color: #15132a; padding: 3px 9px 1px 6px; clip-path: polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%); letter-spacing: .06em; }
@@ -757,7 +761,7 @@ button.cr-pt.on:not(:disabled):hover { background: rgba(241,199,91,.22); }
 body.solo-table .top { display: none; }
 body.solo-table .wrap { padding: 0 max(12px, env(safe-area-inset-right, 0px)) 24px max(12px, env(safe-area-inset-left, 0px)); }
 .solo-shell { height: calc(100dvh - 54px); min-height: 520px; max-height: calc(100dvh - 54px); display: flex; flex-direction: column; overflow: hidden; }
-.solo-shell .gotw, .solo-shell .hustle { display: none; }
+.solo-shell .gotw, .solo-shell .hustle, .solo-shell .evl { display: none; }
 .solo-shell .tablebar { flex: none; height: 42px; margin: 0; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .solo-shell .tablebar .cbtn { padding: 5px 12px 3px; font-size: 16px; }
 .solo-shell .felt {
@@ -1619,7 +1623,7 @@ function lobby() {
   // what's open now
   const faces = list => `<span class="faces">${list.map(x => av(x.id, x.name)).join('')}</span>`;
   const pk = O.poker, lv = O.live;
-  const nowc = `${gotwBanner()}${hustleCard()}<div class="nowg">${jackpot()}
+  const nowc = `${gotwBanner()}${eventLine()}${hustleCard()}<div class="nowg">${jackpot()}
     <a class="nowc" href="/poker" style="--c:var(--pink)"><span class="k">Poker room${pk ? ' <i>OPEN</i>' : ''}</span><b>${pk ? `${pk.seats.length} of ${pk.of} seated` : 'Closed'}</b>${pk && pk.seats.length ? faces(pk.seats) : ''}
       <span class="s">${pk ? `${pk.priv ? `Private game · ${money(pk.priv)} stacks · ` : ''}${money(pk.sb)}/${money(pk.bb)} no-limit${pk.host ? ` · hosted by ${esc(pk.host)}` : ''}` : "No-limit Hold'em with the group. Anyone in the Discord can open it, and practice vs bots is always on."}</span><span class="go">${pk ? 'Take a seat →' : 'Open or practice →'}</span></a>
     <a class="nowc" href="/live" style="--c:var(--up)"><span class="k">Live table${lv ? ' <i>OPEN</i>' : ''}</span><b>${lv ? esc(lv.game) : 'None open'}</b>${lv && lv.seats.length ? faces(lv.seats) : ''}
@@ -2031,7 +2035,7 @@ function gotwBanner() {
       <span class="gw">GAME OF THE WEEK</span><div class="gname">${esc(f.name)}</div>
       <div class="perks">
         <div class="perk"><span class="k">${Math.round(f.cut * 100)}%</span><div>of every losing bet goes to the jackpot<small>More than the usual 2%, so the pot fills faster while people play it</small></div></div>
-        <div class="perk"><span class="k">2x</span><div>odds to be the hand that drops the jackpot<small>Your hand puts twice as much in, so it covers twice as much of the pot</small></div></div>
+        <div class="perk"><span class="k">${+(f.cut / 0.02).toFixed(1)}x</span><div>odds to be the hand that drops the jackpot<small>Your hand puts more in, so it covers more of the pot</small></div></div>
         <div class="perk"><span class="k">TITLE</span><div>Headliner for the top ${esc(f.short)} winner<small>Highest peak on ${esc(f.short)} this week (your best point, even if you dip after), ${f.minHands} hands or more</small></div></div>
       </div>
       ${punchRow(f)}
@@ -2048,6 +2052,12 @@ function huRound(h) {
   const c = h.count || 0;
   return c >= h.round ? `🍺 <b class="gold">Round on the house!</b> Every finisher gets the prize again.`
     : `🍺 <b>${h.round - c} more</b> finisher${h.round - c > 1 ? 's' : ''} and the house buys a round: the prize again for everyone who finished.`;
+}
+// weekly event (api/_events.js): one slim line to /events
+function eventLine() {
+  const e = S && S.ev; if (!e) return '';
+  const ms = Math.max(0, e.end - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
+  return `<a class="evl" href="/events" style="--ec:${esc(e.c)}"><span class="ek">THIS WEEK</span><b>${esc(e.name)}</b><span>${esc(e.kind)} · ends in ${d ? d + 'd ' : ''}${h}h</span><em>EVENTS ›</em></a>`;
 }
 function hustleCard() {
   const h = HU(); if (!h) return '';

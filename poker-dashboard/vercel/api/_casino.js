@@ -45,6 +45,7 @@ import { startTable, stopTable, myTables, editTable } from './_tables.js';
 import { startPair, stopPair, editPair } from './_pairs.js';
 import { editOpts } from './_edit.js';
 import { startTeam, stopTeam } from './_bluered.js';
+import { eventsView, eventAction, lobbyEvent } from './_events.js';
 
 const DAYS30 = 30 * 24 * 3600;
 const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
@@ -88,7 +89,7 @@ const originOf = req => { const u = new URL(req.url); return `https://${req.head
 let fundMoved = false;   // the House Fund's one-time move to lots (fundMigrate), checked once per warm instance
 let jpCache = { at: 0, v: null }, vsCache = { at: 0, wk: '', raw: null };   // 30s warm cache for lobby ?jp=1 / ?jp=1&vs=1 polls
 const JP_CACHE_MS = 30e3;
-const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk', 'money', 'fund'];
+const BACK = ['shop', 'poker', 'live', 'collection', 'recap', 'hall', 'h2h', 'trophy', 'board', 'desk', 'money', 'fund', 'events'];
 async function login(req, sheet) {
   const u = new URL(req.url), origin = originOf(req), redirect = origin + '/api/login', code = u.searchParams.get('code');
   // ?to=shop (or any page: home, recap, hall, h2h, poker, live, collection) brings you back there instead of /casino
@@ -160,7 +161,7 @@ async function state(me, sheet) {
   const feed = groupFeed((feedRaw || []).map(x => { try { const f = JSON.parse(x); if (sn[f.id]) f.name = sn[f.id]; return f; } catch (e) { return null; } }).filter(Boolean));
   await fixNames(names, sn);
   const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, maxSix: MAX_SIX, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
-    open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null, Date.now(), jpwMe) };
+    open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null, Date.now(), jpwMe), ev: lobbyEvent() };
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
     body.featured = featuredView(gwNet, gwN, gwPk, id => sn[id] || nm[id] || 'Someone', me ? me.id : null);
@@ -323,6 +324,7 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'me') return await meWeb(me, sheet, out); // the sign-in badge (badge.js), see _me.js
     if (what === 'trophy' && req.method === 'GET') return await trophyWeb(req, me, sheet, out);
     if (what === 'fund' && req.method === 'GET') { if (!fundMoved) { fundMoved = true; await fundMigrate().catch(e => console.error('fund move', e)); await fundUnits().catch(e => console.error('fund units', e)); await fundStartAll().catch(e => console.error('fund start', e)); } return out(await fundState(me)); } // the House Fund (/fund), see _fund.js
+    if (what === 'events' && req.method === 'GET') return out(await eventsView(me));   // weekly events (/events), see _events.js
     if (what === 'board' && req.method === 'GET') return await boardWeb(req, me, out); // the Board (/board), see _board.js // a player's Trophy room (/trophy), see _trophy.js
     if (what === 'shop' && req.method === 'GET') return await shopWeb(req, me, sheet, out);
     if (what === 'poker' && req.method === 'GET') return await pokerWeb(req, me, sheet, out);
@@ -362,6 +364,13 @@ export async function casinoWeb(req, what, sheet) {
     if (what === 'poker') return await pokerWeb(req, me, sheet, out);
     if (what === 'live') return await liveWeb(req, me, out);
     if (what === 'trophy') return await trophyWeb(req, me, sheet, out);
+    if (what === 'events') { // sponsor the pot / join the side pot
+      const b = await req.json().catch(() => ({}));
+      const [got] = await kv(['SET', 'ev:lock:' + me.id, '1', 'NX', 'PX', 1500]);
+      if (!got) return out({ err: 'One moment…' });
+      const r = await eventAction(me, b);
+      return out(r.err ? r : { ...r, ev: await eventsView(me) });
+    }
     if (what === 'fund') { // House Fund buttons (hf-in / hf-out / hf-pay); a short lock so a double tap can't buy in twice
       const b = await req.json().catch(() => ({}));
       const [got] = b.a === 'hf-pay' ? [1] : await kv(['SET', 'hf:lock:' + me.id, '1', 'NX', 'PX', 1500]);   // the profit switch needs no lock

@@ -116,6 +116,14 @@ poker-dashboard/
                        3/7/14 days; hash cp, api/_coupons.js: a free ride uses the weekly rd:free one first, then the extra coupon ending soonest; one that never moved comes back;
                        myRides .free = next free amount (0 = none) + .freeN), chips (new chips, books 'staff gift', not in the vs-house score/rakeback/titles), luck (one-shot lk).
                        Optional no-ping #casino post, log dk:log (last 50) with Undo (unused coupons, chips up to what they still have, unused luck).
+    events.html        Weekly events (Dec 24 2026, Renato's go, mockup https://claude.ai/artifact/VgjQsjvbd6m4hCsmdxuaMd): api/_events.js (GET/POST /api/events = vercel.json rewrite
+                       into discord.js?web=events). One event a week from EV.start 2026-12-28: Blue vs Red, Survivor, Bracket, King of the Hill, Side Quest, Big Hit (EVENTS).
+                       Random draw at the Monday reset (eventOf: sha256 of week + KV token, chained from EV.start, no Redis), never one from the last 3 weeks, weighted by weeks waiting.
+                       Pot = 15% of the week's house table win ($50 floor, $300 cap) + rollover + sponsors ($25 = $20 to pot + 1 shown luck, max 3/wk); side pot $10 until Wed,
+                       house keeps 10%, 60/30/10 by the event's ranking, <4 = refund. Daily checks (eventDaily from sweepRides, hour after the reset): Survivor cuts, King crowns,
+                       Bracket rounds. Per hand (eventCmds in feedCmds): Side Quest stamps from stats.hu (hustleEvBj has bst/tlx apart), Big Hit 3x+ wins. rollEvents (Monday cron
+                       + sweep + page) settles + posts once in #casino. Prizes booked 'events' in hs:wk (not in the vs-house score). Blue vs Red only drafts on its weeks (bvrOn in
+                       _bluered.js); its winners also split the event pot. Discord /event replaced /bluered (old name still answers; needs ?setup=1). Lobby line (eventLine) + Casino menu.
     fund.html          House Fund (Dec 16 2026, mockup https://claude.ai/artifact/7zC3d9LzWt3Sik1FBifgx5; REWORKED Dec 17 2026 to work like a trade, Renato's "looks good, do $25"
                        of the page preview https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx): players own the house's seat on the Board. api/_fund.js (GET /api/fund = vercel.json rewrite
                        into discord.js?web=fund; POST /api/fund {a:'hf-in'|'hf-out' (amt 'all', early)|'hf-pay' (on)}). LIVE PRICE from the last checkpoint hf:ck {p,u,wk,b,mk,mon}: fund result since
