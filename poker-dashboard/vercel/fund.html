@@ -87,7 +87,7 @@ svg{display:block;width:100%;height:auto}
 <body>
 <div class="wrap">
   <div class="top">
-    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. The fund sits on the other side of the rides, takes over trades about to rug, and gets a slice of everyone's rakeback. The price moves all week: buy in or cash out any time.</p></div>
+    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. Buy in or cash out any time.</p></div>
     <a class="back" href="/board">‹ The Board</a>
   </div>
   <div class="kpis" id="kpis"></div>
@@ -190,7 +190,7 @@ function draw() {
     + (M > 0 ? `<div class="row"><span>Members' part (${Math.round(M / tot * 100)}% of the fund)</span><span class="${cls(e.raw)}">${money(e.raw, 1)}</span></div>`
       + (Math.abs(e.house) >= 0.01 ? `<div class="row"><span>${e.house > 0 ? 'House covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '') : '')
     + `<div class="row"><span>Price: ${f.mon.toFixed(2)} → ${px.toFixed(2)}</span><span class="${cls(px - f.mon)}">${(px >= f.mon ? '+' : '') + (px / f.mon * 100 - 100).toFixed(2)}%</span></div>`
-    + `<p class="note">Open rides count at what they're worth right now, so the price is what you'd really cash out at.</p>`;
+    + `<p class="note">Open rides count at what they're worth now.</p>`;
 
   // pies: who owns it + your stake
   const mem = f.members.map(m => [me && m.id === meId ? m.n + ' (you)' : m.n, m.v]);
@@ -245,7 +245,7 @@ function draw() {
     $('lots').innerHTML = lots.length ? `<table><thead><tr><th></th><th>In</th><th>Worth now</th><th>Up / down</th><th>Lock</th><th>Early exit now</th></tr></thead><tbody>${row('Unlocked', unl)}${row('Locked', lck)}</tbody></table><p class="note">Each buy-in is locked 7 days, then moves into Unlocked.</p>` : `<p class="empty">Nothing in yet. Buy in any time.</p>`;
     $('payX').checked = !!me.pay; $('payX').disabled = false;
     const prof = lots.reduce((t, l) => t + Math.max(0, l.v - l.c), 0);
-    $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund and keeps growing. Turn on to get it paid into your chips every Monday.';
+    $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund.';
   }
 
   $('mem').innerHTML = `<table><thead><tr><th>Member</th><th>Worth now</th><th>Share</th></tr></thead><tbody>`
@@ -256,11 +256,11 @@ function draw() {
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = [
     `Buy in any time at the live price, as much as you like. Each buy-in is locked for 7 days.`,
-    `Cash out any time once it's unlocked, paid right away at the price now. Early exit from locked chips costs 10% with 7 days left, sliding down to 2% near the end. The penalty goes to the members who stay in.`,
+    `Cash out unlocked chips any time. Early exit costs 10% sliding to 2%, paid to the members who stay.`,
     `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), collects the leftover value when table rides or pairs liquidate at ${Math.round(c.liq * 100)}% of their stake, gets ${Math.round((c.rakeCut || 0.1) * 100)}% of everyone's rakeback, covers ${Math.round((c.jpCut || 0.05) * 100)}% of casino jackpot payouts, and from Dec 28 shares ${Math.round((c.tableCut || 0.05) * 100)}% of what the house wins or loses at the casino tables.`,
     `The house is always in with ${short(c.seed)}. There's no floor: when the Board's riders win, the fund loses and so do you. In a winning stretch the house keeps 20% of the members' win.`,
-    `Pay my profit out every Monday: on = your profit goes to your chips at the Monday close. Off = it stays in and keeps growing.`,
-    `Being the house costs some luck: the more you hold in the fund during the week, the less lucky your dailies run.`,
+    `Profit payout: on = paid to your chips every Monday, off = it stays in.`,
+    `Holding more in the fund makes your dailies a bit less lucky.`,
     `Free rides, coupons, dividends, the 5% ride tip and Blue vs Red prizes stay on the house.`,
   ].map(t => `<li>${esc(t)}</li>`).join('');
 }
