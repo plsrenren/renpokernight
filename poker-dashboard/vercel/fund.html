@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- The House Fund (Dec 16 2026, reworked Dec 17 2026 to work like a trade: Renato's "looks good, do $25" of the page preview
      https://claude.ai/artifact/C423CfrPgSYXPEWv8n99hx). Live price, buy in / cash out any time, 7-day lock per buy-in shown as two rows
-     (Unlocked / Locked), early exit penalty, Monday profit switch, two pies. Luck numbers are never shown here (hidden, Discord /luck only).
+     (Unlocked / Locked), early exit penalty, Monday profit switch (pies removed Dec 25 2026: Your spot holds your stake, Who's in the owners). Luck numbers are never shown here (hidden, Discord /luck only).
      Server: api/_fund.js (GET /api/fund = state, POST /api/fund {a:'hf-in'|'hf-out'|'hf-pay'}). Linked from the Board's view tabs + the Casino menu. -->
 <title>House Fund · The Study</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -77,11 +77,6 @@ a{color:var(--gold)}
 .chk input{width:20px;height:20px;accent-color:var(--pink)}
 svg{display:block;width:100%;height:auto}
 .leg{display:flex;gap:14px;font-size:12.5px;color:var(--mu);margin-top:4px}.leg i{display:inline-block;width:14px;height:3px;vertical-align:3px;margin-right:5px}
-.pies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-@media(max-width:900px){.pies{grid-template-columns:minmax(0,1fr)}}
-.pie{display:flex;gap:14px;align-items:center}.pie svg{width:150px;flex:none}@media(max-width:500px){.pie svg{width:112px}}
-.pie h3{font:400 20px/1 var(--t);letter-spacing:.05em;margin:0 0 6px}
-.pk{font-size:13px;display:flex;align-items:center;gap:6px;margin:3px 0}.pk i{width:10px;height:10px;flex:none}.pk b{margin-left:auto;font:600 12.5px var(--m)}
 </style>
 </head>
 <body>
@@ -92,7 +87,10 @@ svg{display:block;width:100%;height:auto}
   </div>
   <div class="kpis" id="kpis"></div>
   <div class="g2">
-    <div class="card" id="you"></div>
+    <div class="card"><div id="you"></div>
+      <div id="stakeCard"><div class="scroll" id="lots"></div>
+        <label class="tog" id="payL"><input type="checkbox" id="payX"> <b>Pay my profit out every Monday</b></label><div id="mon" class="note"></div></div>
+    </div>
     <div class="card">
       <h2>Fund price this week</h2>
       <svg id="chart" viewBox="0 0 600 230" role="img" aria-label="Fund price since Monday's close"></svg>
@@ -100,10 +98,6 @@ svg{display:block;width:100%;height:auto}
       <div class="parts" id="parts" style="margin-top:12px"></div>
       <div id="wk"></div>
     </div>
-  </div>
-  <div class="card"><h2>The fund at a glance</h2><div class="pies" id="pies"></div></div>
-  <div class="card" id="stakeCard"><h2>Your stake</h2><div class="scroll" id="lots"></div>
-    <label class="tog" id="payL"><input type="checkbox" id="payX"> <b>Pay my profit out every Monday</b></label><div id="mon" class="note"></div>
   </div>
   <div class="g2">
     <div class="card"><h2>Who's in</h2><div class="scroll" id="mem"></div></div>
@@ -155,17 +149,6 @@ function chart() {
   s += `<circle cx="${x(now)}" cy="${Y(px)}" r="6" fill="#f2c14e"/><text x="${x(now) + (lx ? -10 : 10)}" y="${Y(px) + (lx ? -10 : 4)}" fill="#ece9ff" font-size="13" text-anchor="${lx ? 'end' : 'start'}">${px.toFixed(2)} now</text>`;
   $('chart').innerHTML = s;
 }
-const PAL = ['#f2c14e', '#e0507f', '#4fd18b', '#6fd6e8', '#ff9f5a', '#8f78f0'];
-function donut(title, parts, mid, sub) {
-  const T = parts.reduce((t, p) => t + p[1], 0) || 1; let a = -Math.PI / 2, arcs = '';
-  const R = 60, r = 38, c = 75;
-  parts.forEach(p => { const f = p[1] / T, b = a + f * 2 * Math.PI, big = f > .5 ? 1 : 0, P = (ang, rad) => `${(c + rad * Math.cos(ang)).toFixed(2)},${(c + rad * Math.sin(ang)).toFixed(2)}`;
-    if (f > .999) arcs += `<circle cx="${c}" cy="${c}" r="${(R + r) / 2}" fill="none" stroke="${p[2]}" stroke-width="${R - r}"><title>${esc(p[0])}: ${money(p[1])}</title></circle>`;
-    else if (f > 0) arcs += `<path d="M${P(a, R)}A${R},${R} 0 ${big} 1 ${P(b, R)}L${P(b, r)}A${r},${r} 0 ${big} 0 ${P(a, r)}Z" fill="${p[2]}" stroke="#1f1c3b" stroke-width="2"><title>${esc(p[0])}: ${money(p[1])}</title></path>`; a = b; });
-  arcs += `<text x="${c}" y="${c + 2}" fill="#ece9ff" font-size="17" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif">${mid}</text><text x="${c}" y="${c + 17}" fill="#a49fd0" font-size="10" text-anchor="middle">${sub}</text>`;
-  return `<div class="pie"><svg viewBox="0 0 150 150" role="img" aria-label="${esc(title)}">${arcs}</svg><div style="flex:1"><h3>${esc(title)}</h3>${parts.map(p => `<div class="pk"><i style="background:${p[2]}"></i>${esc(p[0])}<b>${(p[1] / T * 100).toFixed(1)}%</b></div>`).join('')}</div></div>`;
-}
-
 function draw() {
   const f = F, c = f.cfg, M = f.size, tot = M + c.seed, me = f.me, w = f.week, now = Date.now(), px = f.price;
   const lots = me ? me.lots : [], unl = lots.filter(l => l.ends <= now), lck = lots.filter(l => l.ends > now);
@@ -192,13 +175,6 @@ function draw() {
     + `<div class="row"><span>Price: ${f.mon.toFixed(2)} → ${px.toFixed(2)}</span><span class="${cls(px - f.mon)}">${(px >= f.mon ? '+' : '') + (px / f.mon * 100 - 100).toFixed(2)}%</span></div>`
     + `<p class="note">Open rides count at what they're worth now.</p>`;
 
-  // pies: who owns it + your stake
-  const mem = f.members.map(m => [me && m.id === meId ? m.n + ' (you)' : m.n, m.v]);
-  const top = mem.slice(0, 4).map((m, i) => [m[0], m[1], PAL[i]]), rest = mem.slice(4).reduce((t, m) => t + m[1], 0);
-  const own = top.concat(rest ? [[`${mem.length - 4} others`, rest, '#9a95c4']] : []).concat([['The house', c.seed, '#5a5488']]);
-  $('pies').innerHTML = donut('Who owns it', own, short(tot), 'whole fund')
-    + (me && lots.length ? donut('Your stake', [['Unlocked', vU, '#4fd18b'], ['Locked', vL, '#f2c14e']], short(vU + vL), 'worth now') : `<div class="pie"><p class="empty">${me ? 'Buy in and your stake shows here.' : 'Sign in to see your stake.'}</p></div>`);
-
   // your spot
   let y = '';
   if (!me) y = `<h2>Your spot</h2><p class="sub">Sign in with Discord to buy in.</p><p><a class="btn" href="/api/login?to=fund" style="display:inline-block;text-decoration:none">Sign in</a></p>`;
@@ -206,9 +182,6 @@ function draw() {
     const mine = vU + vL;
     y = `<h2>Your spot</h2>`
       + `<div class="row"><span>Worth now</span><span>${money(mine)}${lots.length ? ` <span class="${cls(mine - me.c)}">(${money(mine - me.c, 1)})</span>` : ''}</span></div>`
-      + `<div class="row"><span>Unlocked</span><span>${money(vU)}</span></div>`
-      + `<div class="row"><span>Your share of the fund</span><span>${(mine / tot * 100).toFixed(1)}%</span></div>`
-      + `<div class="row"><span>Luck while you're in</span><span>${mine > 0 ? 'a bit less' : 'normal'}</span></div>`
       + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`
       + `<div class="seg" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' ? 'on' : ''}">Buy in</button>${lots.length ? `<button data-s="out" class="${side === 'out' ? 'on' : ''}">Cash out</button>` : ''}</div>`;
     if (side === 'in' || !lots.length) {
@@ -241,8 +214,8 @@ function draw() {
   $('stakeCard').style.display = me ? '' : 'none';
   if (me) {
     const row = (n, ls) => { if (!ls.length) return ''; const inA = ls.reduce((t, l) => t + l.c, 0), v = ls.reduce((t, l) => t + l.v, 0), ends = ls.map(l => l.ends - now).sort((a, b) => a - b), pen = ls.reduce((t, l) => t + l.v * l.pen, 0);
-      return `<tr><td>${n}</td><td>${money(inA)}</td><td>${money(v)}</td><td class="${cls(v - inA)}">${money(v - inA, 1)}</td><td>${n === 'Unlocked' ? '<span class="lock ok">CASH OUT ANY TIME</span>' : `<span class="lock">🔒 ${ends.length > 1 && ends[ends.length - 1] - ends[0] > 36e5 ? 'next in ' + left(ends[0]) + ', all in ' + left(ends[ends.length - 1]) : left(ends[0])}</span>`}</td><td>${n === 'Unlocked' ? '–' : `−${(pen / v * 100).toFixed(1)}% (${money(-pen)})`}</td></tr>`; };
-    $('lots').innerHTML = lots.length ? `<table><thead><tr><th></th><th>In</th><th>Worth now</th><th>Up / down</th><th>Lock</th><th>Early exit now</th></tr></thead><tbody>${row('Unlocked', unl)}${row('Locked', lck)}</tbody></table><p class="note">Each buy-in is locked 7 days, then moves into Unlocked.</p>` : `<p class="empty">Nothing in yet. Buy in any time.</p>`;
+      return `<tr><td>${n}</td><td>${money(inA)}</td><td>${money(v)}</td><td>${n === 'Unlocked' ? '<span class="lock ok">CASH OUT ANY TIME</span>' : `<span class="lock">🔒 ${ends.length > 1 && ends[ends.length - 1] - ends[0] > 36e5 ? 'next in ' + left(ends[0]) + ', all in ' + left(ends[ends.length - 1]) : left(ends[0])}</span>`}</td></tr>`; };
+    $('lots').innerHTML = lots.length ? `<table><thead><tr><th></th><th>In</th><th>Worth now</th><th>Lock</th></tr></thead><tbody>${row('Unlocked', unl)}${row('Locked', lck)}</tbody></table>` : '';
     $('payX').checked = !!me.pay; $('payX').disabled = false;
     const prof = lots.reduce((t, l) => t + Math.max(0, l.v - l.c), 0);
     $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund.';
@@ -255,13 +228,9 @@ function draw() {
     + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.tbl || 0)}">${money(h.tbl || 0, 1)}</td><td class="${cls(h.jp || 0)}">${money(h.jp || 0, 1)}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = [
-    `Buy in any time at the live price, as much as you like. Each buy-in is locked for 7 days.`,
-    `Cash out unlocked chips any time. Early exit costs 10% sliding to 2%, paid to the members who stay.`,
-    `The price moves with the fund's result: it's the other side of every paid back, fade and Blue vs Red ride (open ones at what they're worth now), collects the leftover value when table rides or pairs liquidate at ${Math.round(c.liq * 100)}% of their stake, gets ${Math.round((c.rakeCut || 0.1) * 100)}% of everyone's rakeback, covers ${Math.round((c.jpCut || 0.05) * 100)}% of casino jackpot payouts, and from Dec 28 shares ${Math.round((c.tableCut || 0.05) * 100)}% of what the house wins or loses at the casino tables.`,
-    `The house is always in with ${short(c.seed)}. There's no floor: when the Board's riders win, the fund loses and so do you. In a winning stretch the house keeps 20% of the members' win.`,
-    `Profit payout: on = paid to your chips every Monday, off = it stays in.`,
-    `Holding more in the fund makes your dailies a bit less lucky.`,
-    `Free rides, coupons, dividends, the 5% ride tip and Blue vs Red prizes stay on the house.`,
+    `Buy in any time at the live price. Each buy-in is locked 7 days; leaving early costs 10% sliding to 2%, paid to the members who stay.`,
+    `The fund is the other side of the Board's paid rides and takes a slice of rakeback, liquidations and the casino tables. No floor: when riders win, the fund loses.`,
+    `The house is always in with ${short(c.seed)} and keeps 20% of a winning stretch. Holding more makes your dailies a bit less lucky.`,
   ].map(t => `<li>${esc(t)}</li>`).join('');
 }
 let meId = null;

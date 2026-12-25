@@ -134,6 +134,7 @@ h2{font-family:var(--title);font-weight:400;font-size:24px;letter-spacing:.06em;
 .feed div{font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--line);line-height:1.4}
 .feed small{color:var(--mu);font-family:var(--mono);font-size:10px;margin-left:4px}
 /* movers */
+.card.mvc[hidden],.card.wire[hidden]{display:none}
 .mvc .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.mvc h3{font:400 15px var(--title);letter-spacing:.1em;color:var(--mu);margin:0 0 2px}
 @media(max-width:640px){.mvc .three{grid-template-columns:1fr}}
 .mvc .r{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;min-width:0}.mvc .r>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mvc .r .mu{display:none}
@@ -786,7 +787,7 @@ function head() {
   const p = cur();
   // every table keeps the Players vs the House spot (hidden on the others) so switching tables never moves the cards under it
   const all = T.get('ix:all');
-  $('vsb').innerHTML = p && p.ix && p.k === 'all' ? vsHouse(p) : p && p.ix && all ? `<div style="visibility:hidden" aria-hidden="true">${vsHouse(all)}</div>` : '';
+  $('vsb').innerHTML = '';
   if (!p) { $('head').innerHTML = '<div class="nm">The Board</div>'; $('stats').innerHTML = ''; $('hands').innerHTML = ''; return; }
   if (p.ix) return headIx(p);
   if (p.pr) return headPair(p);
@@ -814,10 +815,6 @@ function headPair(p) {
   const n = x => hs.filter(h => h.who === x.id).length, qc = (last(p) / 100 - 1) * 100;
   $('stats').innerHTML = `<div><small>${esc(p.A.n.toUpperCase())} (LONG) TODAY</small>${leg(p.A)}</div><div><small>${esc(p.B.n.toUpperCase())} (SHORT) TODAY</small>${leg(p.B)}</div><div><small>HANDS TODAY</small><b>${n(p.A)} · ${n(p.B)}</b></div><div><small>THIS QUARTER</small><b class="${qc >= 0 ? 'up' : 'dn'}">${qc >= 0 ? '+' : ''}${qc.toFixed(2)}%</b></div>`;
   $('hands').innerHTML = p.h.slice(-30).map(h => `<i class="${h.jp ? 'j' : h.x > 0 ? 'w' : h.x < 0 ? 'l' : 'p'}" title="${esc(P.get(h.who) ? P.get(h.who).n : '')} · ${esc(h.g)}: ${word({ ...h, x: h.rx })}"></i>`).join('') || '<span class="note" style="margin:0">No hands this quarter yet.</span>';
-}
-function vsHouse(p) {
-  const wk = (last(p) / openOf(p, Math.max(qStart(D.q), Date.now() - 7 * DAY)) - 1) * 100, pl = Math.max(5, Math.min(95, 50 + wk * 6));
-  return `<div class="vs">PLAYERS VS THE HOUSE · THIS WEEK<div class="bar"><i style="width:${pl}%;background:var(--up)"></i><i style="width:${100 - pl}%;background:var(--pink)"></i></div><div style="display:flex;justify-content:space-between;gap:10px"><span><b>Players</b> ${wk >= 0 ? 'running hot' : 'running cold'}</span><span class="mono">${wk >= 0 ? '+' : ''}${wk.toFixed(2)}%</span></div><div style="margin-top:4px">Luck only: the house edge is taken out, so 100.00 = average luck.</div></div>`;
 }
 
 // ---------- ticket ----------
@@ -987,7 +984,7 @@ function posCard() {
   const layers = { open: openBody, all: allBody(L), hist: body }, on = layers[ptab] ? ptab : 'open';
   el.innerHTML = tabs + `<div class="stk pb"><div class="lay">${layers[on]}</div>${Object.keys(layers).filter(k => k !== on).map(k => `<div class="lay gh" aria-hidden="true" inert>${layers[k]}</div>`).join('')}</div>`;
 }
-function feed() { $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 5).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Quiet so far.</p>'; }
+function feed() { document.querySelector('.card.wire').hidden = !D.wire.length; $('feed').innerHTML = D.wire.length ? D.wire.slice(0, 5).map(f => `<div>${bold(f.s)}<small>${Date.now() - f.t < DAY ? tm(f.t) : lab(f.t)}</small></div>`).join('') : '<p class="note">Quiet so far.</p>'; }
 function movers() {
   const L = sorted().filter(p => p.lp !== p.o), by = [...L].sort((a, b) => chg(b) - chg(a));
   const row = (p, v) => `<div class="r" data-p="${esc(p.id)}">${ava(p, 26)}<span>${esc(p.n)}${p.ix ? ` <span class="mu mono" style="font-size:11px">${esc(p.tk)}</span>` : TITLE(p, 'mv')}</span>${v}</div>`;
@@ -996,6 +993,7 @@ function movers() {
   $('mvDn').innerHTML = dn.map(p => row(p, `<b class="dn">▼ ${Math.abs(chg(p)).toFixed(2)}%</b>`)).join('') || '<p class="note">—</p>';
   const bk = sorted().filter(p => p.b.length).sort((a, b) => amtSum(b.b) - amtSum(a.b)).slice(0, 4);
   $('mvBk').innerHTML = bk.map(p => row(p, `<b style="color:var(--gold)">${money(amtSum(p.b))}</b>`)).join('') || '<p class="note">—</p>';
+  document.querySelector('.card.mvc').hidden = !(up.length || dn.length || bk.length);
 }
 function qcBar() {
   if (!D.q) return; const ms = qEnd(D.q) - Date.now(), d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR);

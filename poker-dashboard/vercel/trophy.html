@@ -198,21 +198,23 @@ function traits(P) {
   const ln = P.label === 'This week' ? 'this week' : P.label === 'Last week' ? 'last week' : /^\d{4}$/.test(P.label) ? 'this year' : 'this quarter';
   const T = [];
   const st = P.stakes;
-  T.push(['Table stakes', st ? st.word : 'No bets yet', st ? (st.avg && D.self ? `usually about ${money(Math.round(st.avg))} a hand` : 'at the house games') : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0]);
+  T.push(['Table stakes', st ? st.word : 'No bets yet', st ? (st.avg && D.self ? `usually about ${money(Math.round(st.avg))} a hand` : 'at the house games') : `none ${ln}`, st ? Math.min(1, st.avg / 100) : 0, !st]);
   const dr = pct(P.sdbl, bjh);
   T.push(['Doubles and splits', bjh < 10 ? 'Not enough hands yet' : dr >= .2 ? 'Plays aggressive' : dr >= .08 ? 'Picks spots' : 'Plays it safe',
-    bjh < 10 ? `${bjh} blackjack hands ${ln}` : P.sdbl ? `doubles or splits 1 in ${Math.max(1, Math.round(1 / dr))} blackjack hands` : 'never doubled or split', Math.min(1, dr * 3)]);
+    bjh < 10 ? `${bjh} blackjack hands ${ln}` : P.sdbl ? `doubles or splits 1 in ${Math.max(1, Math.round(1 / dr))} blackjack hands` : 'never doubled or split', Math.min(1, dr * 3), bjh < 10]);
   const sr = pct(P.sside, sideh);
   T.push(['Side bets', sideh < 10 ? 'Not enough hands yet' : sr >= .4 ? 'Loves a side bet' : sr >= .1 ? 'Side bet now and then' : 'Skips the side bets',
-    sideh < 10 ? `${sideh} hands with a side bet spot ${ln}` : P.sside ? `a side bet on 1 in ${Math.max(1, Math.round(1 / sr))} hands` : 'no side bets', Math.min(1, sr * 1.5)]);
+    sideh < 10 ? `${sideh} hands with a side bet spot ${ln}` : P.sside ? `a side bet on 1 in ${Math.max(1, Math.round(1 / sr))} hands` : 'no side bets', Math.min(1, sr * 1.5), sideh < 10]);
   const sp = pct(P.rlsp, spins);
   T.push(['Roulette style', spins < 5 ? 'Not enough spins yet' : sp >= 4 ? 'Spreads it around' : sp >= 2 ? 'A few spots a spin' : 'One bet a spin',
-    spins < 5 ? `${spins} spins ${ln}` : `covers about ${sp.toFixed(1).replace(/\.0$/, '')} spots a spin`, Math.min(1, sp / 8)]);
+    spins < 5 ? `${spins} spins ${ln}` : `covers about ${sp.toFixed(1).replace(/\.0$/, '')} spots a spin`, Math.min(1, sp / 8), spins < 5]);
   const dj = pct(P.daily, days);
-  T.push(['Day job', dj >= .85 ? 'Clocks in every day' : dj >= .4 ? 'Most days' : P.daily ? 'Now and then' : 'Not clocked in', `${P.daily} claim${P.daily === 1 ? '' : 's'} ${ln}`, Math.min(1, dj)]);
+  T.push(['Day job', dj >= .85 ? 'Clocks in every day' : dj >= .4 ? 'Most days' : P.daily ? 'Now and then' : 'Not clocked in', `${P.daily} claim${P.daily === 1 ? '' : 's'} ${ln}`, Math.min(1, dj), !P.daily]);
   const so = P.duels + P.poker;
-  T.push(['Table talk', so >= 20 ? 'Social player' : so ? 'Mixes in' : 'Keeps to the tables', `${P.duels} duel${P.duels === 1 ? '' : 's'}, ${P.poker} poker room hand${P.poker === 1 ? '' : 's'} ${ln}`, Math.min(1, so / 40)]);
-  return `<div class="traits">${T.map(t => `<div class="trt"><span class="tk">${esc(t[0].toUpperCase())}</span><b>${esc(t[1])}</b><span class="tv">${esc(t[2])}</span><div class="meter"><i style="width:${Math.round(t[3] * 100)}%"></i></div></div>`).join('')}</div>`;
+  T.push(['Table talk', so >= 20 ? 'Social player' : so ? 'Mixes in' : 'Keeps to the tables', `${P.duels} duel${P.duels === 1 ? '' : 's'}, ${P.poker} poker room hand${P.poker === 1 ? '' : 's'} ${ln}`, Math.min(1, so / 40), !so && !P.total]);
+  const shown = T.filter(t => !t[4]);
+  if (!shown.length) return `<p class="muted">Not enough play ${ln} for a read yet.</p>`;
+  return `<div class="traits">${shown.map(t => `<div class="trt"><span class="tk">${esc(t[0].toUpperCase())}</span><b>${esc(t[1])}</b><span class="tv">${esc(t[2])}</span><div class="meter"><i style="width:${Math.round(t[3] * 100)}%"></i></div></div>`).join('')}</div>`;
 }
 
 function plays(P) {
@@ -222,7 +224,7 @@ function plays(P) {
   return `<div class="panel"><span class="tab">How ${esc(first)} plays</span>
     ${tot ? `<div class="mix">${mix.map(([g, n]) => `<div style="width:${n / tot * 100}%;background:${g[3]}" title="${esc(g[1])} ${n}">${n / tot > .09 ? esc(g[1].toUpperCase()) : ''}</div>`).join('')}</div>
     <div class="legend">${mix.map(([g, n]) => `<span><i style="background:${g[3]}"></i>${esc(g[1])} ${Math.round(n / tot * 100)}%</span>`).join('')}</div>`
-    : `<p class="muted">No hands at the house games ${esc(P.label.toLowerCase())} yet.</p>`}
+    : ''}
     ${traits(P)}
     ${P.since ? `<div class="note">Counting since ${day(P.since)}.</div>` : ''}
   </div>`;
