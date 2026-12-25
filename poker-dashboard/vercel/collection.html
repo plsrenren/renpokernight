@@ -68,17 +68,15 @@ h3{font:400 19px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.08em;margin:16
 .who img{width:26px;height:26px;border-radius:50%;object-fit:cover}
 .dsign{display:inline-flex;align-items:center;gap:8px;background:#5865f2;color:#fff!important;padding:7px 12px;font-weight:700}
 .prog{height:6px;background:var(--panel);margin:-8px 0 16px;max-width:420px}.prog i{display:block;height:100%;background:var(--gold)}
-/* Randomize (Dec 24 2026, Renato's ask): one random owned item in every slot, saved as your loadout */
-.rnd{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px}
-.rnd button{font:400 20px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.08em;color:#15132a;background:var(--gold);border:0;padding:9px 16px 7px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.rnd button:hover{filter:brightness(1.08)}.rnd button:disabled{opacity:.6;cursor:wait}
-.rnd button svg{width:18px;height:18px;margin-top:-2px}
-.rnd button.spin svg{animation:rndspin .6s linear infinite}
-@keyframes rndspin{to{transform:rotate(360deg)}}
-.rnd .msg{font-size:13px;color:var(--muted)}.rnd .msg b{color:var(--fg)}.rnd .msg.err{color:var(--pink)}
+/* packs opened + collection value (Dec 25 2026, Renato's ask); value = what the shop pays back per card (REFUND by tier), pack cards only */
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.stats div{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold);padding:7px 14px 6px;display:grid;gap:1px;min-width:130px}
+.stats span{font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.08em;color:var(--muted)}
+.stats b{font:400 26px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.04em;color:var(--fg);padding-top:2px}
+.stats small{font-size:11.5px;color:var(--muted)}
+/* the cosmetics you're wearing now */
 .ti.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .ti.on .sw::before{content:'WEARING';position:absolute;left:6px;top:6px;z-index:3;font:600 10px 'IBM Plex Mono',monospace;letter-spacing:.06em;background:var(--gold);color:#15132a;padding:2px 5px}
-@media (prefers-reduced-motion:reduce){.rnd button.spin svg{animation:none}}
 h2 em{font-style:normal;color:var(--gold);font:600 13px 'IBM Plex Mono',monospace}
 .ti.lk .sw>*:not(.own-a){filter:blur(9px) grayscale(.6) brightness(.7);pointer-events:none;user-select:none}
 .ti.lk .sw::after{content:'';position:absolute;inset:0;background:radial-gradient(circle,rgba(16,14,34,.1),rgba(16,14,34,.55))}
@@ -116,13 +114,13 @@ h2 em{font-style:normal;color:var(--gold);font:600 13px 'IBM Plex Mono',monospac
   <h1 class="pg-h1">Collection</h1>
   <p class="sub" id="sub">Loading…</p>
   <div class="prog" id="prog" hidden><i></i></div>
-  <div class="rnd" id="rnd" hidden><button type="button" id="rndb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><circle cx="16" cy="8" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="8" cy="16" r="1.7" fill="currentColor"/><circle cx="16" cy="16" r="1.7" fill="currentColor"/></svg>Randomize loadout</button><span class="msg" id="rndm" aria-live="polite"></span></div>
+  <div class="stats" id="stats" hidden></div>
   <div class="bar" id="slots"></div>
   <div class="bar"><input id="q" type="search" placeholder="Search your cosmetics" aria-label="Search your cosmetics"><span id="fs"></span></div>
   <div id="out"></div>
 </div>
 <script type="module">
-import { ITEMS, ACC_ITEMS, TIERS, TCOL, STICKERS, CHAMP, champItem, itemFor, decoFor } from '/loot.js';
+import { ITEMS, ACC_ITEMS, REFUND, PRICE, TIERS, TCOL, STICKERS, CHAMP, champItem, itemFor, decoFor } from '/loot.js';
 import { hueFor, initials } from '/recap-core.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -210,7 +208,13 @@ function render() {
   document.getElementById('sub').innerHTML = ME
     ? `You have <b>${got}</b> of ${countable.length} cosmetics${(ME.champs || []).length ? ` + ${ME.champs.length} champion border${ME.champs.length > 1 ? 's' : ''}` : ''}. The ones you don't have stay blurred.`
     : `${countable.length} cosmetics to collect. Sign in to see the ones you have, everything else stays blurred.`;
-  document.getElementById('rnd').hidden = !ME;
+  const st = document.getElementById('stats'); st.hidden = !ME;
+  if (ME) {
+    // value = what the shop would pay back for one of each pack card you have (REFUND by tier); earned + champion items have no chip price
+    const cards = ITEMS.filter(i => (ME.owned || {})[i.id] > 0), val = cards.reduce((t, i) => t + (REFUND[i.tier] || 0), 0), pk = ME.packs || 0;
+    st.innerHTML = `<div><span>PACKS OPENED</span><b>${pk.toLocaleString('en-US')}</b><small>$${(PRICE * pk).toLocaleString('en-US')} spent</small></div>`
+      + `<div title="What the shop pays back for each card you have, by rarity. Earned items and champion borders aren't counted."><span>COLLECTION VALUE</span><b>$${val.toLocaleString('en-US')}</b><small>${cards.length} pack card${cards.length === 1 ? '' : 's'}</small></div>`;
+  }
   const pg = document.getElementById('prog'); pg.hidden = !ME; pg.firstElementChild.style.width = (ME ? 100 * got / countable.length : 0) + '%';
   const ql = q.trim().toLowerCase();
   let h = '';
@@ -232,21 +236,7 @@ function render() {
   document.getElementById('out').innerHTML = h || '<p class="empty">Nothing matches.</p>';
   // who you are + sign in/out: the sign-in badge (badge.js)
 }
-// Randomize: the server picks one random owned item per slot (a different one from what's on when it can) and saves it
-async function randomize(btn) {
-  const m = document.getElementById('rndm');
-  btn.disabled = true; btn.classList.add('spin'); m.className = 'msg'; m.textContent = '';
-  let j = null;
-  try { j = await fetch('/api/shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ a: 'random' }) }).then(r => r.json()); } catch (x) {}
-  btn.disabled = false; btn.classList.remove('spin');
-  if (!j || !j.eq) { m.className = 'msg err'; m.textContent = (j && j.err) || "Couldn't save that. Try again."; return; }
-  ME.eq = j.eq; render();
-  const names = SLOTS.map(([s]) => itemFor(j.eq[s])).filter(Boolean).map(it => `<b>${esc(it.name)}</b>`);
-  m.innerHTML = `Now wearing ${names.join(' · ')}`;
-  if (window.SB && window.SB.sync) window.SB.sync(); // the sign-in badge redraws with the new look
-}
 document.addEventListener('click', e => {
-  if (e.target.closest('#rndb')) { randomize(e.target.closest('#rndb')); return; }
   const w = e.target.closest('[data-who]'); if (w) { openWho(w.dataset.who); return; }
   if (e.target.closest('.whobg')) return; // the popup handles its own taps
   const b = e.target.closest('button'); if (!b) return;
