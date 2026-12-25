@@ -1,7 +1,7 @@
 // Game of the Week (Nov 26 2026, Renato's pick, mockup https://claude.ai/artifact/WzSVBFfwQPHRjNk2CA4aov).
 // One house game is featured each casino week (weeks start Monday 16:00 UTC, same as the rakeback week), in a fixed rotation:
 // blackjack -> UTH -> free bet -> baccarat -> roulette -> around again (the week of Nov 23 2026 is roulette, the site roulette launch).
-//   - Losing hands on the featured game put GOTW.cut (4%) into the mystery jackpot instead of JP.cut (2%), see jackpotCmds.
+//   - Losing hands on the featured game put GOTW.cut (3% since Dec 24 2026, was 4%) into the mystery jackpot instead of JP.cut (2%), see jackpotCmds.
 //     A bigger slice also makes those hands twice as likely to be the one that crosses the secret drop point, so the
 //     "double odds" need no rule of their own.
 //   - Headliner: highest PEAK net on the featured game that week (best running total at any point, Renato's call Nov 28 2026,
@@ -25,7 +25,7 @@ import { postCasino } from './_rewards.js';
 import { BUFFS, buffReads, activeBuffs } from './_buffs.js';
 import { shownLuck } from './_luck.js';
 
-export const GOTW = { cut: 0.04, minHands: 20, near: 5 };
+export const GOTW = { cut: 0.03, minHands: 20, near: 5 };
 export const PUNCH = { every: 25, max: 7, big: 25, minBet: 5, prizes: [[2, 35], [3, 24], [5, 18], [8, 11], [10, 7], [15, 4], [25, 1]] }; // [prize, % chance], avg $4.75
 /** A random hole prize (picked in JS, used by the Lua only when the hand punches). */
 export function punchPrize(r = Math.random()) { let x = r * 100; for (const [v, w] of PUNCH.prizes) if ((x -= w) < 0) return v; return PUNCH.prizes[0][0]; }

@@ -1459,11 +1459,11 @@ function jackpot() {
   return `<div class="jpb" id="jpb"><div><div class="k">🎰 Casino jackpot</div><div class="n" id="jpN">${cents(J.pot)}</div></div>
     <div class="jps"><b>MUST DROP BY ${money(J.cap)}</b>at a secret amount</div>
     <div class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</div>${jpExtras(J)}
-    <div class="hint" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every losing hand goes in${J.featured ? ` (${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)})` : ''}. Drops at a secret amount.`}</div></div>`;
+    <div class="hint" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every losing hand (first $100) goes in${J.featured ? ` (${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)})` : ''}. Drops at a secret amount.`}</div></div>`;
 }
 // fresh pot hooks (Dec 14 2026): the early bird (an extra drop before J.early.max, once per pot) and the fresh round after a hit
 // (pot fills faster, every N hands = +1 luck). J.fresh.mine = your hands this round (lobby load only; a hit starts it again at 0).
-const ebTick = J => J.early ? `<s class="ebm${J.early.up ? '' : ' off'}" style="left:${Math.max(0, Math.min(100, (J.early.max - J.seed) / Math.max(1, J.cap - J.seed) * 100))}%"></s>` : '';
+const ebTick = J => J.early && J.early.amt ? `<s class="ebm${J.early.up ? '' : ' off'}" style="left:${Math.max(0, Math.min(100, (J.early.max - J.seed) / Math.max(1, J.cap - J.seed) * 100))}%"></s>` : '';
 function jpExtras(J) {
   let h = '';
   const E = J.early, F = J.fresh;
@@ -1472,7 +1472,7 @@ function jpExtras(J) {
   if (F && F.until > Date.now()) {
     const n = Math.min(F.every * F.max, F.mine || 0), got = Math.floor(n / F.every), left = n % F.every;
     const end = new Date(F.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    h += `<span class="jpx fr"><b>FRESH POT · ${F.fill}X</b><span>Until ${end}. +1 luck per ${F.every} hands.${S.me && F.mine !== undefined ? (got >= F.max ? ` Maxed: +${F.max}.` : `<br>You ${left}/${F.every}${got ? ` · +${got}` : ''}<span class="pips">${Array.from({ length: F.every }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`) : ''}</span></span>`;
+    h += `<span class="jpx fr"><b>FRESH POT${F.fill > 1 ? ` · ${F.fill}X` : ''}</b><span>Until ${end}. +1 luck per ${F.every} hands.${S.me && F.mine !== undefined ? (got >= F.max ? ` Maxed: +${F.max}.` : `<br>You ${left}/${F.every}${got ? ` · +${got}` : ''}<span class="pips">${Array.from({ length: F.every }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`) : ''}</span></span>`;
   }
   return h;
 }
@@ -1483,7 +1483,7 @@ function jackpotCard(J) {
     <span class="jwho">${av(J.last.id, J.last.name)}<span><b>${cents(J.last.win)}</b><small>${esc(J.last.name)} won it${J.last.game ? ` on ${esc(J.last.game)}` : ''} · ${jpAgo(J.last.at)}</small></span></span>
     <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}<span class="go">Must drop by ${money(J.cap)}</span></div>`;
   return `<div class="nowc" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot</span><b id="jpN">${cents(J.pot)}</b><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}
-    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every hand the house wins goes in${J.featured ? `, ${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)} this week` : ''}. Drops at a secret amount before ${money(J.cap)}.`}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
+    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : `2% of every hand the house wins (first $100) goes in${J.featured ? `, ${Math.round(J.featured.cut * 100)}% on ${esc(J.featured.short)} this week` : ''}. Drops at a secret amount before ${money(J.cap)}.`}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
 }
 let jpTimer = null;
 function jpRefresh() {
@@ -2030,7 +2030,7 @@ function gotwBanner() {
   return `<section class="gotw" style="--gc:${f.css}" aria-label="Game of the Week"><div class="in"><div>
       <span class="gw">GAME OF THE WEEK</span><div class="gname">${esc(f.name)}</div>
       <div class="perks">
-        <div class="perk"><span class="k">${Math.round(f.cut * 100)}%</span><div>of every losing bet goes to the jackpot<small>Twice the usual 2%, so the pot fills faster while people play it</small></div></div>
+        <div class="perk"><span class="k">${Math.round(f.cut * 100)}%</span><div>of every losing bet goes to the jackpot<small>More than the usual 2%, so the pot fills faster while people play it</small></div></div>
         <div class="perk"><span class="k">2x</span><div>odds to be the hand that drops the jackpot<small>Your hand puts twice as much in, so it covers twice as much of the pot</small></div></div>
         <div class="perk"><span class="k">TITLE</span><div>Headliner for the top ${esc(f.short)} winner<small>Highest peak on ${esc(f.short)} this week (your best point, even if you dip after), ${f.minHands} hands or more</small></div></div>
       </div>
@@ -2074,7 +2074,7 @@ function hustleTake(x) {
 const gotwLine = () => { const f = F(); if (!f || f.route !== route()) return '';
   const me = f.me, P = f.punch;
   const pk = P ? (T.punchNote ? ` <b>Punch ${T.punchNote.n}! +${money(T.punchNote.prize)}</b>` : ' Punch card') + `<span class="mini">${Array.from({ length: P.max }, (_, i) => `<i class="${P.holes[i] ? 'on' : ''}"></i>`).join('')}</span>${T.punchNote ? 'Added to your chips.' : ''}` : '';
-  return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (twice as likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}${pk}</div>`; };
+  return `<div class="gotwl" style="--gc:${f.css}">⭐ <b>Game of the Week.</b> Losing hands here put ${Math.round(f.cut * 100)}% in the jackpot (more likely to drop it).${me ? ` Headliner race: ${me.hands >= f.minHands ? `${me.rank ? '#' + me.rank + ', ' : ''}peak ${signed(me.peak)}` : `${me.hands} of ${f.minHands} hands`}.` : ''}${pk}</div>`; };
 
 // ---------- roulette: the shared #casino table (api/_roulette.js) ----------
 // The table lives on the server; this page watches it and bets with one tap per chip. Discord players tap the same table in #casino.

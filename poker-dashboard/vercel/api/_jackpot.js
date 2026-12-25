@@ -21,9 +21,11 @@ import { BUFFS } from './_buffs.js';
 import { postCasino } from './_rewards.js';
 import { featuredGame, GOTW, GAME_INFO } from './_featured.js';
 
-export const JP = { cut: 0.02, seed: 500, cap: 2000, minBet: 5,
-  early: { amt: 100, max: 1000 },          // early bird: an extra $100 drops before the pot reaches $1,000 (see the top of JACKPOT)
-  fresh: { fill: 2, capCut: 0.04, every: 10, max: 3 } }; // fresh round: 2x fill capped at 4% of the loss (GOTW stays 4%, Dec 17 2026 Renato), +1 luck per 10 hands, up to +3
+// Nerfs (Dec 24 2026, Renato, house was paying out more than it won): slices count only the first JP.sliceMax of a losing hand, drop point
+// from JP.dropMin (the pot still restarts at JP.seed), early bird OFF (amt 0), fresh round fills 1x (its luck stays), GOTW 3% (_featured.js).
+export const JP = { cut: 0.02, seed: 500, cap: 2000, minBet: 5, sliceMax: 100, dropMin: 750,
+  early: { amt: 0, max: 1000 },            // early bird OFF since Dec 24 2026 (was $100 before the pot reaches $1,000; see the top of JACKPOT)
+  fresh: { fill: 1, capCut: 0.04, every: 10, max: 3 } }; // fresh round: no extra fill since Dec 24 2026 (was 2x), +1 luck per 10 hands, up to +3
 const SITE = 'https://www.thepoker.study';
 
 // Fresh pot hooks (Dec 14 2026, Renato's "ship all", mockup https://claude.ai/artifact/UouresEWD1wny4Xzg7voLh): the drop point leans late,
@@ -40,11 +42,13 @@ const SITE = 'https://www.thepoker.study';
 // It reads all four fields in ONE HMGET, so it is a command cheaper than before (it used to HGET pot and HGET drop).
 // KEYS: jp, bj:bal, cas:feed, hs:wk:<week>, hs:all, jp:news, ac:n:<id>, ac:dirty (jackpot wins count toward the Mystery Machine / Struck Twice titles)
 // ARGV: 1 id, 2 slice, 3 qualifies (1/0), 4 seed, 5 cap, 6 random 0-1 (next drop point), 7 name, 8 game, 9 src, 10 now ms, 11 feed keep, 12 featured game (1/0, Comped title), 13 round buff ends (ms),
-//       14 random 0-1 (next early bird point), 15 early bird prize, 16 early bird max, 17 fresh round fill x, 18 fresh round slice cap (4% of the loss, so GOTW stays 4%)
+//       14 random 0-1 (next early bird point), 15 early bird prize (0 = off), 16 early bird max, 17 fresh round fill x, 18 fresh round slice cap (4% of the loss), 19 lowest drop point
 const JACKPOT = `
 local seed, cap, now = tonumber(ARGV[4]), tonumber(ARGV[5]), tonumber(ARGV[10])
 local ebMax = tonumber(ARGV[16])
-local nextDrop = seed + tonumber(ARGV[6]) * (cap - seed)
+if tonumber(ARGV[15]) <= 0 then ebMax = 0 end
+local dmin = math.max(seed, tonumber(ARGV[19] or ARGV[4]))
+local nextDrop = dmin + tonumber(ARGV[6]) * (cap - dmin)
 local function books(f, n) redis.call('HINCRBYFLOAT', KEYS[4], f, -n) redis.call('HINCRBYFLOAT', KEYS[5], f, -n) end
 local function ebPoint(from, drop) local hi = math.min(ebMax, drop) if hi <= from then return -2 end return from + tonumber(ARGV[14]) * (hi - from) end
 local jw = 'jpw:' .. string.sub(KEYS[4], 7)
@@ -61,7 +65,7 @@ if add > 0 then pot = tonumber(redis.call('HINCRBYFLOAT', KEYS[1], 'pot', add)) 
 local out = '0'
 if now < fr then out = '-' .. h[4] end
 if ARGV[3] ~= '1' then return out end
-if eb > 0 and pot >= eb then
+if eb > 0 and pot >= eb and tonumber(ARGV[15]) > 0 then
   local amt = tonumber(ARGV[15])
   redis.call('HINCRBYFLOAT', KEYS[2], ARGV[1], amt)
   redis.call('HSET', KEYS[1], 'eb', 0, 'ebId', ARGV[1], 'ebName', ARGV[7], 'ebWin', amt, 'ebAt', ARGV[10], 'ebPot', math.floor(pot * 100 + 0.5) / 100, 'ebGame', ARGV[8])
@@ -102,11 +106,11 @@ export const roundEnds = (now = Date.now()) => lastReset(now) + 2 * 864e5;
 /** The pot command for one finished house hand (net = the player's result, wager = what they bet). [] if the house didn't win it. */
 export function jackpotCmds(me, game, net, wager) {
   if (!me || !me.id || !(net < 0)) return [];
-  // Game of the Week hands put in GOTW.cut (4%) instead of JP.cut (see _featured.js)
-  const feat = game === featuredGame(), slice = Math.round(-net * (feat ? GOTW.cut : JP.cut) * 100) / 100, wk = weekKey();
+  // Game of the Week hands put in GOTW.cut (3%) instead of JP.cut (see _featured.js); only the first JP.sliceMax of the loss counts
+  const feat = game === featuredGame(), base = Math.min(-net, JP.sliceMax), slice = Math.round(base * (feat ? GOTW.cut : JP.cut) * 100) / 100, wk = weekKey();
   return [['EVAL', JACKPOT, 8, 'jp', 'bj:bal', 'cas:feed', 'hs:wk:' + wk, 'hs:all', 'jp:news', 'ac:n:' + me.id, 'ac:dirty',
     me.id, slice, (+wager || 0) >= JP.minBet ? 1 : 0, JP.seed, JP.cap, dropRandom(), me.name || 'Someone', game, me.src || 'discord', Date.now(), FEED_KEEP, feat ? 1 : 0, roundEnds(),
-    randomInt(1e6) / 1e6, JP.early.amt, JP.early.max, JP.fresh.fill, Math.round(-net * JP.fresh.capCut * 100) / 100]];
+    randomInt(1e6) / 1e6, JP.early.amt, JP.early.max, JP.fresh.fill, Math.round(base * JP.fresh.capCut * 100) / 100, JP.dropMin]];
 }
 
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -118,7 +122,7 @@ export function jackpotView(raw) {
     featured: { game: fg, short: GAME_INFO[fg].short, cut: GOTW.cut },
     last: h.lastId ? { id: h.lastId, name: h.lastName, win: +h.lastWin, at: +h.lastAt, game: h.lastGame } : null,
     // early bird: up = still to drop this pot (the point itself never leaves Redis); taken = who got this pot's one
-    early: { amt: JP.early.amt, max: JP.early.max, up: +h.eb > 0,
+    early: { amt: JP.early.amt, max: JP.early.max, up: JP.early.amt > 0 && +h.eb > 0,
       taken: h.eb === '0' && h.ebId && +h.ebAt >= (+h.since || 0) ? { id: h.ebId, name: h.ebName, win: +h.ebWin, at: +h.ebAt, pot: +h.ebPot, game: h.ebGame } : null },
     fresh: { until: +h.fr > Date.now() ? +h.fr : 0, fill: JP.fresh.fill, every: JP.fresh.every, max: JP.fresh.max } };
 }
@@ -131,11 +135,11 @@ const ago = ms => { const m = Math.round((Date.now() - ms) / 60e3); return m < 6
 export function jackpotEmbed(v) {
   return { color: 0xf1c75b, title: `🎰 Casino jackpot: ${usd(v.pot)}`, url: `${SITE}/casino`,
     description: `Drops on a losing hand (${money(JP.minBet)}+ bet) before **${usd(v.cap)}**.\n`
-      + `Grows ${Math.round(JP.cut * 100)}% of every losing hand, **${Math.round(GOTW.cut * 100)}% on ${GAME_INFO[featuredGame()].short}** this week with double the odds.`,
+      + `Grows ${Math.round(JP.cut * 100)}% of every losing hand (first ${money(JP.sliceMax)}), **${Math.round(GOTW.cut * 100)}% on ${GAME_INFO[featuredGame()].short}** this week.`,
     fields: [
       ...(v.early.up ? [{ name: '🐣 Early bird', value: `Extra **${money(v.early.amt)}** drops before **${money(v.early.max)}**.` }]
         : v.early.taken ? [{ name: '🐣 Early bird', value: `Taken by <@${v.early.taken.id}> · ${ago(v.early.taken.at)}` }] : []),
-      ...(v.fresh.until ? [{ name: '🍻 Fresh pot', value: `**${v.fresh.fill}x** fill until <t:${Math.floor(v.fresh.until / 1000)}:t>. +1 luck per ${v.fresh.every} hands (max +${v.fresh.max}).` }] : []),
+      ...(v.fresh.until ? [{ name: '🍻 Fresh pot', value: `${v.fresh.fill > 1 ? `**${v.fresh.fill}x** fill until <t:${Math.floor(v.fresh.until / 1000)}:t>. ` : `Until <t:${Math.floor(v.fresh.until / 1000)}:t>: `}+1 luck per ${v.fresh.every} hands (max +${v.fresh.max}).` }] : []),
       ...(v.last ? [{ name: 'Last hit', value: `<@${v.last.id}> won **${usd(v.last.win)}** · ${ago(v.last.at)}` }] : []),
     ] };
 }
@@ -144,8 +148,8 @@ const winEmbed = w => ({ color: 0xf1c75b, title: `💥 JACKPOT! ${w.name} wins $
   description: `<@${w.id}> lost a ${String(w.why).replace('mystery drop · ', '')} hand and hit the mystery drop. **${usd(w.net)}** is already in their balance.`,
   thumbnail: { url: `${SITE}/api/avatar?id=${w.id}` },
   fields: [{ name: `🍻 ${w.name}'s round`, value: `Everyone else gets **+${BUFFS.jp.luck} luck** on /daily until tomorrow's reset.\n`
-      + `Fresh pot: **${JP.fresh.fill}x** fill, +1 luck per ${JP.fresh.every} hands (max +${JP.fresh.max}).` },
-    { name: '🐣 Early bird', value: `Extra **${money(JP.early.amt)}** drops before **${money(JP.early.max)}**.` }],
+      + `Fresh pot: ${JP.fresh.fill > 1 ? `**${JP.fresh.fill}x** fill, ` : ''}+1 luck per ${JP.fresh.every} hands (max +${JP.fresh.max}).` },
+    ...(JP.early.amt > 0 ? [{ name: '🐣 Early bird', value: `Extra **${money(JP.early.amt)}** drops before **${money(JP.early.max)}**.` }] : [])],
   footer: { text: `Next pot starts at ${money(JP.seed)} · must drop by ${money(JP.cap)} · /jackpot` } });
 const ebEmbed = w => ({ color: 0x6fd6e8, title: `🐣 Early bird! ${w.name} grabs ${usd(w.net)}`, url: `${SITE}/casino`,
   description: `${String(w.why).replace('early bird · ', '')} hand, pot at ${usd(+w.pot || 0)}. The big drop is still out there.`,
