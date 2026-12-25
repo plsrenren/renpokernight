@@ -950,6 +950,17 @@ html button.flip-tog.on b { color: var(--gold); opacity: 1; }
   .solo-shell .felt:not(.bac) .hands.many .hand .card i { font-size: 18px; }
   .solo-shell .felt:not(.bac) .card.back { border-width: calc(var(--cw, 74px) * .055); }
 }
+/* dealer cards (Dec 25 2026, Renato: "the dealer cards tend to be too small"): bigger than yours on every table but baccarat, shrinking to fit when the dealer draws 4+ cards */
+.solo-shell .felt .hand.dhand { --dn: 3.4; flex-wrap: nowrap; }
+.solo-shell .felt .hand.dhand:has(> .card:nth-child(4)) { --dn: 4.5; }
+.solo-shell .felt .hand.dhand:has(> .card:nth-child(5)) { --dn: 5.6; }
+.solo-shell .felt .hand.dhand:has(> .card:nth-child(6)) { --dn: 6.7; }
+.solo-shell .felt .hand.dhand:has(> .card:nth-child(7)) { --dn: 7.8; }
+.solo-shell .felt:not(.bac) .hand.dhand .card { --cw: min(84px, 10.5vh, calc((100vw - 40px) / var(--dn))); width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) * .44); }
+.solo-shell .felt .hand.dhand .card i { font-size: calc(var(--cw) * .38); }
+.solo-shell .felt .hand.dhand .card.back { border-width: calc(var(--cw) * .055); }
+@media (max-width: 640px) and (max-height: 620px) { .solo-shell .felt:not(.bac) .hand.dhand .card { --cw: min(66px, 10.5vh, calc((100vw - 40px) / var(--dn))); } }
+@media (min-width: 641px) { .solo-shell .felt:not(.bac) .hand.dhand .card { --cw: min(124px, 15vh, calc((min(100vw, 1240px) - 90px) / var(--dn))); } }
 /* the result word never covers the cards: desktop = top-left corner of the felt (always clear: dealer cards are centred, the shoe is top-right); phones (no free corner) = it shows, then fades
    after a few seconds and stays hidden on redraws (the WIN/BUST tags and the +$ in the bar still say how it went) */
 @media (min-width: 641px) {
@@ -1729,7 +1740,7 @@ function blackjack(mode) {
     ...(fm ? [['side', 'p22', 'Push 22', 'pays 12:1', 'sm'], ['side2', 'pog', 'Pot of Gold', 'up to 1,000:1', 'sm']] : []),
     ...(mm ? [['side', 'war', 'War', 'pays 1:1', 'sm'], ['side2', 'match', 'Match', 'up to 12:1', 'sm']] : []),
     ...(!fm && !mm ? [['side', 'tlx', 'Trilux', '10:1 · straight flush 16:1', 'sm'], ['side2', 'bst', 'Buster', 'up to 1,000:1', 'sm']] : [])]);
-  let inner = '<div class="lbl">Dealer</div><div class="hand">' + card('__') + card('__') + '</div><div class="lbl">' + esc(S.me.name) + '</div><div class="hand">' + card('__') + (mm ? '' : card('__')) + '</div>';
+  let inner = '<div class="lbl">Dealer</div><div class="hand dhand">' + card('__') + card('__') + '</div><div class="lbl">' + esc(S.me.name) + '</div><div class="hand">' + card('__') + (mm ? '' : card('__')) + '</div>';
   if (g) {
     const many = g.hands.length > 2;
     const dealerCards = g.dealer;
@@ -1739,7 +1750,7 @@ function blackjack(mode) {
     const name = k => g.hands.length === 1 ? esc(S.me.name) : many ? `Hand ${k + 1}` : `${esc(S.me.name)} · hand ${k + 1}`;
     const tagOf = (res, txt) => `<span data-late class="tag ${res}">${txt}</span>`;
     const sd = g.sides || {};
-    inner = `${bjHold ? '<span data-bjhold hidden></span>' : ''}<div class="lbl">Dealer <span class="tot" data-late>${dTxt}</span></div><div class="hand">${dealerCards.map(card).join('')}</div><div class="hands${many ? ' many' : ''}">` +
+    inner = `${bjHold ? '<span data-bjhold hidden></span>' : ''}<div class="lbl">Dealer <span class="tot" data-late>${dTxt}</span></div><div class="hand dhand">${dealerCards.map(card).join('')}</div><div class="hands${many ? ' many' : ''}">` +
       g.hands.map((h, k) => {
         const hHid = h.cards.some((c, j) => cardHidden(k, j, c));
         const showRes = !hHid && (showOver || (!g.over && h.res === 'bust'));
@@ -1816,12 +1827,12 @@ function uth() {
   const flipBtn = flipToggleBtn();
   const spots = live ? '' : spotsHTML([['side', 'trips', 'Trips', 'up to 50:1', 'sm'], ['main', 'ante', 'Ante', `$1 to $${S.maxAnte}`]]);
   let inner;
-  if (!g) inner = `<div class="lbl">Dealer</div><div class="hand">${card('__')}${card('__')}</div><div class="lbl">Board</div><div class="hand uth-board">${Array(5).fill(card('__')).join('')}</div><div class="lbl">${esc(S.me.name)}</div><div class="hand">${card('__')}${card('__')}</div>`;
+  if (!g) inner = `<div class="lbl">Dealer</div><div class="hand dhand">${card('__')}${card('__')}</div><div class="lbl">Board</div><div class="hand uth-board">${Array(5).fill(card('__')).join('')}</div><div class="lbl">${esc(S.me.name)}</div><div class="hand">${card('__')}${card('__')}</div>`;
   else {
     const holeHid = live && flipOn && g.me.some((c, i) => c && c !== 'XX' && !uthRev.has('m' + i));
     const handTxt = holeHid ? 'Tap cards to flip' : g.myHand;
     const meLate = done ? (g.res === 'win' ? ' data-late-cls="win-glow"' : (g.res === 'lose' || g.res === 'fold') ? ' data-late-cls="bust-dim"' : '') : '';
-    inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div><div class="hand">${g.dealer.map(card).join('')}</div>
+    inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div><div class="hand dhand">${g.dealer.map(card).join('')}</div>
       <div class="lbl">Board</div><div class="hand uth-board">${g.board.map(c => c === 'XX' ? card('__') : card(c)).join('')}</div>
       <div class="lbl">${esc(S.me.name)} <span class="tot" data-late>${esc(handTxt)}</span>${done ? `<span data-late class="tag ${g.res}">${g.res.toUpperCase()}</span>` : ''}</div><div class="hand"${meLate}>${g.me.map((c, i) => ucard(c, 'm' + i)).join('')}</div>
       ${done ? '' : betChip(g.onTable)}${done ? stampOf(g.money, g.net) : ''}`;
@@ -1851,16 +1862,16 @@ function tc() {
   const flipOn = tapFlipOn();
   if (g && g.id !== tcRevId) { tcRevId = g.id; tcRev = new Set(); }
   const mineCard = (c, k) => live && flipOn && c && c !== 'XX' && !tcRev.has(k) ? `<div class="card back tapflip" data-tcflip="${k}" role="button" tabindex="0" aria-label="Tap to flip card"></div>` : card(c);
-  const three = cs => `<div class="hand">${cs.map(card).join('')}</div>`;
+  const three = (cs, d) => `<div class="hand${d ? ' dhand' : ''}">${cs.map(card).join('')}</div>`;
   const mine = cs => `<div class="hand">${cs.map((c, i) => mineCard(c, 'm' + i)).join('')}</div>`;
   const tcHid = !!(g && live && flipOn && g.me.some((c, i) => c && c !== 'XX' && !tcRev.has('m' + i)));
   let inner;
-  if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'])}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}`;
+  if (!g) inner = `<div class="lbl">Dealer</div>${three(['__', '__', '__'], 1)}<div class="lbl">${esc(S.me.name)}</div>${three(['__', '__', '__'])}`;
   else {
     const ppSb = g.pp ? `<span class="sb">${K.sideIcon('pp')} ${money(g.pp)} ${tcHid ? '' : `<span${done ? '' : ' data-late'} class="tag ${g.ppNow.x ? 'win' : 'lose'}">${g.ppNow.x ? `${esc(g.ppNow.name.toUpperCase())} · ${g.ppNow.x}:1` : 'NO PAIR'}</span>`}</span>` : '';
     const sixSb = g.six ? `<span class="sb">${K.sideIcon('six')} ${money(g.six)} ${done ? `<span data-late class="tag ${g.sixX ? 'win' : 'lose'}">${g.sixX ? `${esc(g.sixHand.toUpperCase())} · ${g.sixX}:1` : 'NO HAND'}</span>` : '<span class="tag">WITH THE DEALER\'S 3</span>'}</span>` : '';
     const ppTag = ppSb || sixSb ? `<div class="lbl sides2">${ppSb}${sixSb}</div>` : '';
-    inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.res === 'fold' ? '' : g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div>${three(g.dealer)}
+    inner = `<div class="lbl">Dealer ${done ? `<span class="tot" data-late>${esc(g.dlHand)}${g.res === 'fold' ? '' : g.qualifies ? ' · qualifies' : " · doesn't qualify"}</span>` : ''}</div>${three(g.dealer, 1)}
       <div class="lbl${live ? ' on' : ''}">${esc(S.me.name)} <span class="tot" data-late>${tcHid ? 'Tap cards to flip' : esc(g.myHand)}</span>${done ? `<span data-late class="tag ${g.res === 'fold' ? 'lose' : g.res}">${g.res.toUpperCase()}</span>` : ''}</div>${mine(g.me)}
       ${ppTag}${done ? '' : betChip(g.ante)}${done ? stampOf(g.money, g.net) : ''}`;
   }
