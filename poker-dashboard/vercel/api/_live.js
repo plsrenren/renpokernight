@@ -15,7 +15,7 @@
 // plus Renato / admins / pitbosses; once the opener leaves the table, any server member can pick them up.
 // Live updates: after each change the public table is published to Ably "live:table" (same ABLY_API_KEY as the poker room).
 import { createHmac, randomBytes } from 'node:crypto';
-import { kv, jpSink, takeChips, feedCmds, nameCmd } from './_blackjack.js';
+import { kv, jpSink, takeChips, feedCmds, nameCmd, quarterOf, lastReset } from './_blackjack.js';
 import { postChannel } from './_rewards.js';
 import { isHost, isMember } from './_poker.js';
 import * as E from './_livegame.js';
@@ -126,10 +126,22 @@ async function view(T, me, t, extra = {}) {
   return body;
 }
 
+/** the hover card on another seat (Dec 27 2026, Renato's ask): their chips + Board ticker, price and today's move. 4 HGETs, only when someone opens a card */
+async function peek(id) {
+  if (!/^\d{5,25}$/.test(id)) return { err: 'Bad player.' };
+  const q = quarterOf(), day = new Date(lastReset()).toISOString().slice(0, 10);
+  const [bal, tk, lp, o] = await kv(['HGET', 'bj:bal', id], ['HGET', 'sk:tk', id], ['HGET', 'sk:lp:' + q, id], ['HGET', 'sk:o:' + day, id]);
+  const r = { id, bal: bal === null ? null : Math.floor(+bal * 100) / 100 };
+  if (tk) { const l = +lp || 0; r.tk = tk; r.px = Math.round(10000 * Math.exp(l)) / 100; r.chg = Math.round(10000 * (Math.exp(l - (o === null ? l : +o)) - 1)) / 100; }
+  return r;
+}
+
 export async function liveWeb(req, me, out) {
   const t = Date.now();
   if (req.method === 'GET') {
     if (new URL(req.url).searchParams.get('token')) return ablyKey() ? out({ token: tokenRequest(me ? me.id : 'guest-' + randomBytes(6).toString('hex')) }) : out({ err: 'Live updates are not set up.' });
+    const who = new URL(req.url).searchParams.get('who');
+    if (who) return out(await peek(who));
     let T = await load();
     if (T.open && E.tick({ ...structuredClone(T) }, t)) { const r = await change((X, now) => E.tick(X, now) ? true : false, t); if (r.T) T = r.T; }
     return out(await view(T, me, t));

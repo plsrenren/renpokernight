@@ -295,6 +295,8 @@ function finish(T, now) {
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide
   const line = inRound(T).map(s => `${s.name} ${s.res.net > 0 ? '+$' + cents(s.res.net) : s.res.net < 0 ? '−$' + cents(-s.res.net) : 'push'}`).join(', ');
   if (line) log(T, `Round ${T.round}: ${line}`);
+  // this seat's run at the table, for the hover card on /live (kept in the seat, no Redis): hands, wins, best win
+  for (const s of inRound(T)) { const st = s.st ||= { n: 0, w: 0, top: 0 }; st.n++; if (s.res.net > 0) { st.w++; st.top = Math.max(st.top, s.res.net); } }
   T.phase = 'done'; T.nextAt = now + DONE_MS + (T.game === 'bac' ? drawn * BAC_MS : drawn * CARD_MS) + (T.game === 'uth' ? 900 : 0);
   T.seats.forEach(s => { if (s) s.dl = 0; });
 }
@@ -342,7 +344,7 @@ export function publicView(T, now) {
     dealerTotal: T.game !== 'uth' && T.dealer.length ? (show ? total(T.dealer).t : null) : null, log: T.log, now, v: T.v,
     sideMax: sideMax(T), side2Max: side2Max(T), betMax: betMax(T),
     fg: Object.keys(FEED).find(k => FEED[k] === featuredGame(now)) || null, // this week's Game of the Week, if it's a live game (date math, no Redis)
-    seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, side2: s.side2 || 0, pick: s.pick || null, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false,
+    seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, side2: s.side2 || 0, pick: s.pick || null, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false, st: s.st || null, at: s.at || 0,
       ...(s.g ? T.game === 'uth' ? { play: s.g.play, folded: s.g.folded, cards: show && !s.g.folded ? s.g.me : ['XX', 'XX'], dec: !!s.dec }
         : s.g.hands ? { hands: s.g.hands.map(h => ({ cards: h.cards, bet: h.bet, free: h.free || 0, done: !!h.done, doubled: !!h.doubled, doubles: h.doubles || 0, res: h.res || null, won: h.res ? h.won : null, t: total(h.cards).t, soft: total(h.cards).soft })), active: s.g.active, sides: s.g.sides || null } : {} : {}) })
     .map((s, i) => s && { ...s, deciding: deciding(T).includes(T.seats[i]) }) };
