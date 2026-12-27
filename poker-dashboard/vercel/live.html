@@ -427,6 +427,24 @@ html button.chip { border-radius: 50%; } /* lateshow.css squares every button */
   .felt.g-uth { --dc: 58px; grid-template-rows: 146px 32px 154px 100px; }
 }
 @media (max-width: 640px) and (max-height: 620px) { .felt { --dc: 34px; } }
+/* hover card on another seat (Dec 27 2026, Renato's ask): hover the face on a computer, tap it on a phone */
+.mate .pfw[data-peek] { cursor: pointer; }
+.peek { position: fixed; z-index: 60; width: 258px; background: #17142f; border: 1px solid #4a4380; box-shadow: 0 14px 34px rgba(0,0,0,.55); padding: 12px 13px 12px; color: var(--fg); overflow: hidden; animation: pkin .14s ease-out both; }
+@keyframes pkin { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+.peek > .pl-bg { position: absolute; inset: 0; opacity: .3; pointer-events: none; }
+.peek > *:not(.pl-bg) { position: relative; }
+.pk-hd { display: flex; align-items: center; gap: 11px; margin-bottom: 10px; min-width: 0; }
+.pk-hd .nm { min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.pk-hd b { font: 700 15px/1.15 var(--body); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-hd .st-ttl { font-size: 12px; }
+.pk-rows { display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 9px; }
+.pk-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font: 500 12.5px/1.2 var(--body); color: var(--muted); }
+.pk-r span:last-child { font: 600 12.5px/1.2 var(--mono); color: #fff; text-align: right; white-space: nowrap; }
+.pk-r .gd { color: var(--gold); } .pk-r .up { color: var(--up); } .pk-r .dn { color: var(--down); }
+.pk-btns { display: flex; gap: 6px; margin-top: 11px; }
+.pk-btns a, .pk-btns button { flex: 1; text-align: center; font: 400 14px/1 var(--title); letter-spacing: .1em; padding: 7px 6px 5px; background: var(--panel2); color: var(--fg); border: 1px solid #3a3566; text-decoration: none; cursor: pointer; }
+.pk-btns .lbk { color: var(--gold); border-color: var(--gold); background: #1b1836; }
+.pk-btns a:hover, .pk-btns button:hover { filter: brightness(1.2); }
 </style>
 <link rel="stylesheet" href="/badge.css">
 <link rel="stylesheet" href="/lateshow.css">
@@ -630,6 +648,7 @@ function render() {
   if (oldDock && oldDock.dataset.h === dh) $('#dock').replaceWith(oldDock); else { $('#dock').innerHTML = dh; $('#dock').dataset.h = dh; }
   aimCards();
   bindTable();
+  if (peekId) peekDraw(); // the card follows its seat through redraws (and goes when they stand up)
   sounds(t);
 }
 function renderMe() {
@@ -775,7 +794,7 @@ function mateHTML(t, s, i, resDelay) {
   const hands = seatHandsHTML(t, s, i, resDelay, true);
   return `<div class="mate${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${out ? ' out' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}">
     ${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
-    <div class="mate-top"><div class="pfw" title="${esc(s.name)}">${b.face(av(s.id, s.name), size, true)}</div>
+    <div class="mate-top"><div class="pfw" data-peek="${esc(s.id)}" role="button" tabindex="0" aria-label="${esc(s.name)}: player info">${b.face(av(s.id, s.name), size, true)}</div>
       ${inR || s.locked ? `<span class="mate-sk">${money(stake)}</span>` : ''}
       <span class="mate-sp"></span>${backBtn}</div>
     <div class="mate-mid"><div class="mate-hands">${hands || '<span class="empty">—</span>'}</div><div class="mate-tags">${label ? `<span class="act ${lc}">${esc(label)}</span>` : ''}</div></div>
@@ -835,6 +854,66 @@ function rideBox(p) {
   document.body.append(d);
 }
 document.addEventListener('click', e => { const t = e.target.closest('[data-lback]'); if (t) { e.stopPropagation(); rideBox({ id: t.dataset.lback, name: t.dataset.bn || 'them' }); } }, true);
+
+// ---------- player card: hover (or tap) another seat's face (Dec 27 2026, Renato's ask) ----------
+// Table bits (title, hands here, best win) come with the table; chips + Board price come from GET /api/live?who= (4 HGETs, kept 60s)
+const peekData = new Map();
+let peekId = null, peekPin = false, peekT = 0;
+function peekLoad(id) {
+  const c = peekData.get(id); if (c && Date.now() - c.at < 60e3) return;
+  peekData.set(id, { ...(c || {}), at: Date.now(), loading: !c || !c.d });
+  fetch(API + '?who=' + encodeURIComponent(id)).then(r => r.json()).then(d => { peekData.set(id, { at: Date.now(), d }); if (peekId === id) peekDraw(); })
+    .catch(() => { peekData.set(id, { at: Date.now() - 50e3, d: { err: 1 } }); if (peekId === id) peekDraw(); });
+}
+const ago = ms => { const m = Math.max(1, Math.round(ms / 60e3)); return m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+function peekHTML(s) {
+  const b = plateOf(s.id), tt = titleOf(s.id), c = peekData.get(s.id) || {}, d = c.d || {}, st = s.st || { n: 0, w: 0, top: 0 };
+  const wait = '<span class="gd">…</span>', row = (k, v) => `<div class="pk-r"><span>${k}</span><span>${v}</span></div>`;
+  const chips = d.bal != null ? money(d.bal) : d.err || c.d ? '—' : wait;
+  const board = d.tk ? `$${esc(d.tk)} ${d.px.toFixed(2)} <span class="${d.chg > 0 ? 'up' : d.chg < 0 ? 'dn' : ''}">${d.chg > 0 ? '▲' : d.chg < 0 ? '▼' : ''}${Math.abs(d.chg).toFixed(2)}%</span>` : '';
+  const riding = rideOn.has(s.id);
+  return `${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
+    <div class="pk-hd">${b.face(av(s.id, s.name), 52, true)}<div class="nm"><b>${esc(s.name)}</b>${tt ? `<span class="st-ttl" style="--tc:${tt.col}">${esc(tt.name)}</span>` : ''}</div></div>
+    <div class="pk-rows">
+      ${row('Chips', chips)}
+      ${board ? row('Board', board) : ''}
+      ${row('Hands at this table', st.n ? `${st.n} · ${st.w} won` : 'None yet')}
+      ${st.top > 0 ? row('Best win here', `<span class="up">+${money(st.top)}</span>`) : ''}
+      ${s.at ? row('Sat down', ago(Date.now() - s.at) + ' ago') : ''}
+    </div>
+    <div class="pk-btns"><a href="/trophy?u=${esc(s.id)}">Trophy room</a>${S && S.me && s.id !== S.me.id ? `<button class="lbk${riding ? ' on' : ''}" data-lback="${esc(s.id)}" data-bn="${esc(s.name)}">${riding ? 'RIDING' : '🎯 BACK'}</button>` : ''}</div>`;
+}
+function peekDraw() {
+  const t = T(), s = peekId && t && t.open ? t.seats.find(x => x && x.id === peekId) : null;
+  const anchor = peekId && document.querySelector(`.pfw[data-peek="${CSS.escape(peekId)}"]`);
+  let el = $('#peek');
+  if (!s || !anchor) { if (el) el.remove(); peekId = null; peekPin = false; return; }
+  if (!el) { el = document.createElement('div'); el.id = 'peek'; el.className = 'peek'; el.setAttribute('role', 'dialog');
+    el.onmouseenter = () => clearTimeout(peekT); el.onmouseleave = () => { if (!peekPin) peekLater(); }; document.body.append(el); }
+  el.innerHTML = peekHTML(s);
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, pad = 8;
+  let x = r.left, y = r.bottom + 8;
+  if (y + h > innerHeight - pad) y = Math.max(pad, r.top - h - 8);
+  x = Math.min(Math.max(pad, x), innerWidth - w - pad);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+function peekOpen(id, pin) { clearTimeout(peekT); if (peekId !== id) { $('#peek')?.remove(); } peekId = id; peekPin = pin; peekLoad(id); peekDraw(); }
+function peekClose() { clearTimeout(peekT); peekId = null; peekPin = false; $('#peek')?.remove(); }
+function peekLater() { clearTimeout(peekT); peekT = setTimeout(peekClose, 220); }
+document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const f = e.target.closest('.pfw[data-peek]'); if (!f) return;
+  clearTimeout(peekT); if (peekId === f.dataset.peek) return; peekT = setTimeout(() => peekOpen(f.dataset.peek, false), 140); });
+document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse' || peekPin) return; const f = e.target.closest('.pfw[data-peek]'); if (!f || f.contains(e.relatedTarget)) return;
+  if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#peek')) return; clearTimeout(peekT); if (peekId) peekLater(); });
+document.addEventListener('click', e => {
+  const f = e.target.closest('.pfw[data-peek]');
+  if (f) { const id = f.dataset.peek; return peekId === id && peekPin ? peekClose() : peekOpen(id, true); }
+  if (peekId && !e.target.closest('#peek')) peekClose();
+});
+addEventListener('click', e => { if (e.target.closest && e.target.closest('#peek [data-lback]')) setTimeout(peekClose); }, true); // Back opens the ride box; the card steps aside
+addEventListener('keydown', e => { if (e.key === 'Escape' && peekId) peekClose();
+  const f = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.pfw[data-peek]'); if (f) { e.preventDefault(); peekOpen(f.dataset.peek, true); } });
+addEventListener('scroll', () => { if (peekId) peekDraw(); }, { passive: true });
+addEventListener('resize', () => { if (peekId) peekDraw(); });
 
 // ---------- your buttons ----------
 const ghost = () => '<button class="cbtn blank" disabled tabindex="-1" aria-hidden="true">·</button>';
