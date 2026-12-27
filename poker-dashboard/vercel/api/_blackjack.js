@@ -507,7 +507,7 @@ export async function rollHouse(now = Date.now()) {
 // into the House Fund (_fund.js) and players get the rest. rakeFor = the players' part, rakeSlice = the fund's part, both for week wk.
 // The share is set PER WEEK in RAKE.fundCuts ([first week, share], oldest first) so a change never touches a week already being played:
 // 10% (#243; 25% before it ever paid), 15% from the week of Dec 28 2026 (Renato, Dec 24 2026). RAKE.fund = the share for the newest entry.
-const FUND_CUTS = [['2026-12-21', 0.10], ['2026-12-28', 0.15]];
+const FUND_CUTS = [['2026-12-21', 0.10], ['2026-12-28', 0]];   // 0 from Dec 28 2026: the fund became the House Bank and pays its share of all rakeback (_fund.js BANK)
 export const RAKE = { loss: 0.10, volume: 0.0025, fund: FUND_CUTS[FUND_CUTS.length - 1][1], fundFrom: FUND_CUTS[0][0], fundCuts: FUND_CUTS };
 const rakeAll = (net, vol) => Math.max(0, -(+net || 0)) * RAKE.loss + (+vol || 0) * RAKE.volume;
 /** The House Fund's share of rakeback for week wk (default this one): 0 before RAKE.fundFrom. */
