@@ -147,6 +147,7 @@ poker-dashboard/
                        + open player rides (free ones at their profit, openMark va); house seat BANK.seat $20,000 (was FUND.seed $2,000); players get 100% of rakeback (RAKE.fundCuts 0);
                        new chips (day job, night rewards, lottery, gifts, $25 starts, team $25) stay outside. hf:ck carries v (1 slices / 2 bank), rebase() switches without a jump.
                        Lots bought before Dec 28 16:00 UTC exit with no penalty until BANK.freeUntil (Jan 4 2027 16:00 UTC). No extra Redis per hand.
+                       The house seat GROWS (Renato, Dec 27 2026): hf:ck.h = seat from that checkpoint; each checkpoint adds the result the members didn't get (P.seat), floor BANK.minSeat $5,000.
     money.html         Money flow (Dec 16 2026, Renato's "ship", mockup https://claude.ai/artifact/VQUjMrMnBNnUBEhjpnD2hb): OWNER-ONLY, unlisted, noindex. Three separate sources
                        (Renato): Day job (/daily), Poker night (night rewards, RSVP, lottery) and the House (tables, Board, rakeback, jackpot paid, perks, staff gifts, /beg,
                        poker free seats, team $25, packs); periods Today / This week / 14 days / All weeks; pies, house-by-day stacked chart, wallets, casino by game,

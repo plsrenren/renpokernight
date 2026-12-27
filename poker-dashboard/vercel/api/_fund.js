@@ -26,6 +26,9 @@
 //     prints (day job, poker night rewards, lottery, staff gifts, the $25 starting lots, team $25) stay outside, like in the score.
 //     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
 //     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
+//     The house's seat GROWS (Renato, Dec 27 2026: "more realistic would have it growing"): it starts at BANK.seat and each checkpoint adds what the
+//     house kept since the last one (its share of the result + its 20% cut of members' wins), or takes off its share of a loss, kept in hf:ck as h.
+//     It never drops below BANK.minSeat (the house tops it up there).
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held; also 'u:<id>' = a copy of hf:m and '~px' = the
 //   latest price, so the badge, lobby and /chips show units x price in the read they already make: fundRead/fundLive in _blackjack.js), hf:nm, hf:pay, hf:st, hf:wk:<week>,
 //   hf:pos:ix / hf:pos:pr (taken-over trades), hf:hist, hf:px (price points for the chart), hf:done:<week>, hf:lk (lock), bf:hf.
@@ -35,8 +38,8 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
-export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z') };
-const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = v => v === 2 ? BANK.seat : FUND.seed;
+export const BANK = { from: '2026-12-28', seat: 20000, minSeat: 5000, freeUntil: Date.parse('2027-01-04T16:00:00Z') };
+const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = ck => (+ck.v || 1) === 2 ? Math.max(BANK.minSeat, +ck.h || BANK.seat) : FUND.seed;
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
 const str = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -107,18 +110,19 @@ function price(L) {
   const { ck } = L, m = (+ck.u || 0) * (+ck.p || 100), v = +ck.v || 1;
   const totNow = (L.old ? sumT(L.old, v) : sumT(L.cur, v)) + (L.old ? sumT(L.cur, v) : 0);   // everything since the checkpoint's week began
   const dR = r2(totNow + mkOf(L.mk, v) - (+ck.b || 0) - (+ck.mk || 0));
-  if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0 };
-  const raw = dR * m / (m + seatOf(v)), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
+  const seat = seatOf(ck);
+  if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0, seat: r2(seat + dR) };
+  const raw = dR * m / (m + seat), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
   let px = ck.p * (1 + cut / m);
   if (px < FUND.minPx) px = Math.min(FUND.minPx, +ck.p);   // no weekly floor: only a wipe-out stops it
   const got = (px - ck.p) * ck.u;
-  return { px: r6(px), dR, m: r2(m), raw: r2(raw), got: r2(got), house: r2(got - raw) };
+  return { px: r6(px), dR, m: r2(m), raw: r2(raw), got: r2(got), house: r2(got - raw), seat: r2(seat + dR - got) };   // seat = the house's seat now (all the result the members didn't get)
 }
 /** A new checkpoint at the live price: books the members' gain since the last one (into week bookWk) and returns { px, cmds, ck }. du = units added (+) or
  *  removed (-) right now, extra = chips given to the members who stay (early exit penalties). */
 function checkpoint(L, P, du = 0, extra = 0, bookWk = L.wk) {
   const u = Math.max(0, (+L.ck.u || 0) + du), p = u > 1e-9 && extra ? P.px + extra / u : P.px;
-  const v = vOf(L.wk), ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v };
+  const v = vOf(L.wk), ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v, ...(v === 2 ? { h: +L.ck.v === 2 ? r2(Math.max(BANK.minSeat, P.seat)) : BANK.seat } : {}) };   // h = the house's seat from here (grows)
   const cmds = [['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)]];   // ~px: the badge's fund price (fundLive)
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + bookWk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   return { px: P.px, cmds, ck };
@@ -194,7 +198,7 @@ export async function fundWeek(now = Date.now()) {
     cmds.push(['SET', 'bf:hf', JSON.stringify({ ids, until: weekStart(now) + 8 * DAY })]);
     const members = Object.values(U).filter(u => u > 1e-9).length + g.n, size = r2((L.ck.u + du) * px);
     const pct = monOld > 0 ? Math.round((px / monOld - 1) * 1e4) / 100 : 0;
-    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, tbl: lwTot.tbl, n: lwTot.n, l: lwTot.l, ...(lw >= BANK.from ? { bank: lwTot.bank } : {}), p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
+    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, tbl: lwTot.tbl, n: lwTot.n, l: lwTot.l, ...(lw >= BANK.from ? { bank: lwTot.bank, seat: r2(Math.max(BANK.minSeat, P.seat)) } : {}), p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
     cmds.push(['HSET', 'hf:wk:' + lw, 'rake', lwTot.rake, 'jp', lwTot.jp, 'tbl', lwTot.tbl], ['LPUSH', 'hf:hist', JSON.stringify(rec)], ['LTRIM', 'hf:hist', 0, FUND.hist - 1], ['LPUSH', 'hf:px', `${now}|${r6(px)}`], ['LTRIM', 'hf:px', 0, FUND.pxKeep - 1]);
     await kv(...cmds);
     let posted = null;
@@ -252,7 +256,7 @@ export async function fundState(me, now = Date.now()) {
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: mkOf(L.mk, +L.ck.v || 1), on: L.mk.n, bank: L.cur.bank, lines: L.cur.lines },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { bank: +L.ck.v === 2, freeUntil: BANK.freeUntil, seed: seatOf(+L.ck.v || 1), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
+    cfg: { bank: +L.ck.v === 2, freeUntil: BANK.freeUntil, seed: +L.ck.v === 2 ? r2(Math.max(BANK.minSeat, P.seat)) : seatOf(L.ck), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */

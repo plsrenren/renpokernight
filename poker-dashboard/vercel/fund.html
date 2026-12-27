@@ -156,7 +156,7 @@ function draw() {
   $('kpis').innerHTML = [
     ['Fund price now', px.toFixed(2), `${px >= f.mon ? '+' : ''}${(px / f.mon * 100 - 100).toFixed(2)}% since Monday's close`, 'g'],
     ['Members in', money(M), `${f.members.length} member${f.members.length === 1 ? '' : 's'}`],
-    ['The house', money(c.seed), 'always in as a partner'],
+    ['The house', money(c.seed), c.bank ? 'its seat grows and shrinks with the house' : 'always in as a partner'],
     ['Week closes in', left(w.end - now), 'Monday 16:00 UTC'],
   ].map(k => `<div class="kpi ${k[3] || ''}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${esc(k[2])}</div></div>`).join('');
   chart();
@@ -240,7 +240,7 @@ function draw() {
     `Buy in any time at the live price. Each buy-in is locked 7 days; leaving early costs 10% sliding to 2%, paid to the members who stay.`,
     c.bank ? `The fund owns a share of the whole house: every casino table, Board ride, rakeback, jackpot and perk. No floor: when players beat the house, the fund loses.`
       : `The fund is the other side of the Board's paid rides and takes a slice of rakeback, liquidations and the casino tables. No floor: when riders win, the fund loses.`,
-    `The house is always in with ${short(c.seed)} and keeps 20% of a winning stretch. Holding more makes your dailies a bit less lucky.`,
+    `The house is always in${c.bank ? ` (${short(c.seed)} now; its seat grows when the house wins and shrinks when it loses)` : ` with ${short(c.seed)}`} and keeps 20% of a winning stretch. Holding more makes your dailies a bit less lucky.`,
   ].map(t => `<li>${esc(t)}</li>`).join('');
 }
 let meId = null;
