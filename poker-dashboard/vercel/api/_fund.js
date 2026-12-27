@@ -19,14 +19,24 @@
 //     (less the starting $25). Each daily claim rolls a 10% chance of -1 for every $25 of it (fundLuckRoll in _luck.js), down to -FUND.luckMax. Only Discord /luck names it.
 //   - Monday close (fundWeek: roles.js ?weekly=1 + the sweep): checkpoint, new Monday price (hf:p), profit payouts, starting lots, luck, a history
 //     row, rd:held brought up to what each member holds (hf:hd), one #casino post.
+//   - THE HOUSE BANK (Dec 27 2026, Renato: "merge the house and the house fund"): from the week of BANK.from the slices above are gone. The
+//     price moves with the WHOLE house result = minus the Players vs the House score (teamNet in _team.js: every house game, Board riding,
+//     rakeback, jackpot paid, punch cards, side hustle), plus open rides at what they're worth now (free ones too). The house's seat is
+//     BANK.seat ($20,000) so members own about a fifth. Players get all their rakeback back (RAKE.fundCuts 0 from that week). New chips the house
+//     prints (day job, poker night rewards, lottery, staff gifts, the $25 starting lots, team $25) stay outside, like in the score.
+//     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
+//     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held; also 'u:<id>' = a copy of hf:m and '~px' = the
 //   latest price, so the badge, lobby and /chips show units x price in the read they already make: fundRead/fundLive in _blackjack.js), hf:nm, hf:pay, hf:st, hf:wk:<week>,
 //   hf:pos:ix / hf:pos:pr (taken-over trades), hf:hist, hf:px (price points for the chart), hf:done:<week>, hf:lk (lock), bf:hf.
 import { kv, money, takeChips, weekKey, weekStart, expOnce, KEEP_WEEKS, rakeSlice, fundCut, RAKE, flowCmds, HOUSE_GAMES } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
+import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
+export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z') };
+const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = v => v === 2 ? BANK.seat : FUND.seed;
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
 const str = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -39,29 +49,32 @@ const day = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.
 export const fundCmds = (field, amt, n = 0) => { amt = r2(amt); if (!amt && !n) return []; const k = 'hf:wk:' + weekKey();
   return [...(amt ? [['HINCRBYFLOAT', k, field, amt]] : []), ...(n ? [['HINCRBY', k, field + ' #', n]] : []), ...expOnce(k, KEEP_WEEKS)]; };
 /** Early exit penalty for a lot right now (0 once unlocked). */
-export const penOf = (lot, now = Date.now()) => { const left = (+lot.t || 0) + FUND.lock - now; return left <= 0 ? 0 : Math.max(FUND.penMin, FUND.pen * left / FUND.lock); };
+export const penOf = (lot, now = Date.now()) => { if (now < BANK.freeUntil && +lot.t < Date.parse(BANK.from + 'T16:00:00Z')) return 0; const left = (+lot.t || 0) + FUND.lock - now; return left <= 0 ? 0 : Math.max(FUND.penMin, FUND.pen * left / FUND.lock); };
 
 // ---------- what moves the price ----------
-let markC = { at: 0, v: 0, n: 0 }, rakeC = {};
-/** Paid player rides still open, from the fund's side (minus what riders are up), cached 20s. { v, n }. */
+let markC = { at: 0, v: 0, va: 0, n: 0 }, rakeC = {};
+/** Player rides still open, from the fund's side (minus what riders are up), cached 20s. { v (paid rides), va (free ones too, at their profit), n }. */
 async function openMark(now) {
   if (now - markC.at < 20e3) return markC;
   const [act] = await kv(['ZRANGE', 'rd:act', 0, -1]);
   const on = (act || []).length ? await kv(...act.map(p => ['HGETALL', 'rd:on:' + p])) : [];
-  let v = 0, n = 0;
-  for (const h of on) { const o = str(h); for (const raw of Object.values(o)) { const x = js(raw, null); if (!x || typeof x !== 'object' || x.f) continue; v -= (+x.l || 0) - (+x.a || 0); n++; } }
-  markC = { at: now, v: r2(v), n };
+  let v = 0, va = 0, n = 0;
+  for (const h of on) { const o = str(h); for (const raw of Object.values(o)) { const x = js(raw, null); if (!x || typeof x !== 'object') continue;
+    const up = (+x.l || 0) - (+x.a || 0); if (x.f) { va -= Math.max(0, up); continue; } v -= up; va -= up; n++; } }
+  markC = { at: now, v: r2(v), va: r2(va), n };
   return markC;
 }
-/** The fund's rakeback slice for week wk, worked out live from that week's nets and bets (0 before RAKE.fundFrom), cached 20s. */
+/** Week wk's rakeback, worked out live from that week's nets and bets, cached 20s: { v = the fund's slice (0 before RAKE.fundFrom),
+ *  owed = the players' part (what the bank pays) }. */
 async function rakeOf(wk, now) {
-  if (wk < RAKE.fundFrom) return 0;
-  const c = rakeC[wk]; if (c && now - c.at < 20e3) return c.v;
+  if (wk < RAKE.fundFrom) return { v: 0, owed: 0 };
+  const c = rakeC[wk]; if (c && now - c.at < 20e3) return c;
   const [netRaw, volRaw] = await kv(['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk]);
   const net = num(netRaw), vol = num(volRaw);
   const v = r2([...new Set([...Object.keys(net), ...Object.keys(vol)])].reduce((t, id) => t + rakeSlice(net[id], vol[id], wk), 0));
-  rakeC = { [wk]: { at: now, v } };
-  return v;
+  rakeC = { ...rakeC, [wk]: { at: now, v, owed: owedFrom(netRaw, volRaw, wk) } };
+  for (const k of Object.keys(rakeC)) if (now - rakeC[k].at > 60e3) delete rakeC[k];
+  return rakeC[wk];
 }
 /** Week wk's totals: { rides, liq, rake, jp, tbl, n, l }. jp is negative (the fund's jpCut share of jackpot payouts from RAKE.fundFrom on).
  *  tbl = the fund's FUND.tableCut share of the house's result at the house games (hs:wk per game, + = the house won), from FUND.tableFrom on
@@ -72,9 +85,13 @@ async function weekTot(wk, now) {
   const W = num(raw), H = active ? num(hsRaw) : {};
   const jp = active ? r2((+H['jackpot paid'] || 0) * FUND.jpCut) : 0;
   const tbl = wk >= FUND.tableFrom ? r2([...HOUSE_GAMES].reduce((t, g) => t + (+H[g] || 0), 0) * FUND.tableCut) : 0;
-  return { rides: r2(W.rides), liq: r2(W.liq), rake: await rakeOf(wk, now), jp, tbl, n: +W['rides #'] || 0, l: +W['liq #'] || 0 };
+  const R = await rakeOf(wk, now), bank = wk >= BANK.from;
+  return { rides: r2(W.rides), liq: r2(W.liq), rake: R.v, jp, tbl, n: +W['rides #'] || 0, l: +W['liq #'] || 0,
+    bank: bank ? r2(-teamNet(hsRaw, R.owed)) : 0, lines: bank ? teamLines(hsRaw, R.owed).map(x => ({ k: x.k, v: r2(-x.players) })) : [] };
 }
-const sumT = t => r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
+/** What moved the fund in week totals t: the slices (v 1) or the whole house result (v 2, the bank). */
+const sumT = (t, v = 1) => v === 2 ? r2(t.bank) : r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
+const mkOf = (mk, v) => v === 2 ? mk.va : mk.v;
 
 /** Reads everything the price needs. ck = the last checkpoint. */
 async function load(now = Date.now()) {
@@ -87,11 +104,11 @@ async function load(now = Date.now()) {
 }
 /** The live price from a load(): { px, dR, m, raw, got, house }. */
 function price(L) {
-  const { ck } = L, m = (+ck.u || 0) * (+ck.p || 100);
-  const totNow = (L.old ? sumT(L.old) : sumT(L.cur)) + (L.old ? sumT(L.cur) : 0);   // everything since the checkpoint's week began
-  const dR = r2(totNow + L.mk.v - (+ck.b || 0) - (+ck.mk || 0));
+  const { ck } = L, m = (+ck.u || 0) * (+ck.p || 100), v = +ck.v || 1;
+  const totNow = (L.old ? sumT(L.old, v) : sumT(L.cur, v)) + (L.old ? sumT(L.cur, v) : 0);   // everything since the checkpoint's week began
+  const dR = r2(totNow + mkOf(L.mk, v) - (+ck.b || 0) - (+ck.mk || 0));
   if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0 };
-  const raw = dR * m / (m + FUND.seed), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
+  const raw = dR * m / (m + seatOf(v)), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
   let px = ck.p * (1 + cut / m);
   if (px < FUND.minPx) px = Math.min(FUND.minPx, +ck.p);   // no weekly floor: only a wipe-out stops it
   const got = (px - ck.p) * ck.u;
@@ -101,13 +118,19 @@ function price(L) {
  *  removed (-) right now, extra = chips given to the members who stay (early exit penalties). */
 function checkpoint(L, P, du = 0, extra = 0, bookWk = L.wk) {
   const u = Math.max(0, (+L.ck.u || 0) + du), p = u > 1e-9 && extra ? P.px + extra / u : P.px;
-  const ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur), mk: L.mk.v, mon: L.mon, at: L.now };
+  const v = vOf(L.wk), ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v };
   const cmds = [['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)]];   // ~px: the badge's fund price (fundLive)
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + bookWk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   return { px: P.px, cmds, ck };
 }
 const lockOn = async () => { for (let k = 0; k < 15; k++) { const [g] = await kv(['SET', 'hf:lk', '1', 'NX', 'PX', 8000]); if (g) return true; await new Promise(r => setTimeout(r, 200)); } return false; };
 const lockOff = () => kv(['DEL', 'hf:lk']).catch(() => {});
+/** The switch to the bank: once the week of BANK.from is on, the first read folds the old (slices) price into a v 2 checkpoint, so nothing jumps. */
+async function rebase(now) {
+  const [ckRaw] = await kv(['GET', 'hf:ck']), ck = js(ckRaw, null);
+  if (!ck || +ck.v === 2 || weekKey(now) < BANK.from || !(await lockOn())) return;
+  try { const L = await load(now); if (+L.ck.v !== 2) await kv(...checkpoint(L, price(L)).cmds); } finally { await lockOff(); }
+}
 
 /** Adds a lot of `amt` chips (already taken) for id at price px: commands. */
 function addLot(id, lots, u, amt, now) {
@@ -171,7 +194,7 @@ export async function fundWeek(now = Date.now()) {
     cmds.push(['SET', 'bf:hf', JSON.stringify({ ids, until: weekStart(now) + 8 * DAY })]);
     const members = Object.values(U).filter(u => u > 1e-9).length + g.n, size = r2((L.ck.u + du) * px);
     const pct = monOld > 0 ? Math.round((px / monOld - 1) * 1e4) / 100 : 0;
-    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, tbl: lwTot.tbl, n: lwTot.n, l: lwTot.l, p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
+    const rec = { wk: lw, rides: lwTot.rides, liq: lwTot.liq, rake: lwTot.rake, jp: lwTot.jp, tbl: lwTot.tbl, n: lwTot.n, l: lwTot.l, ...(lw >= BANK.from ? { bank: lwTot.bank } : {}), p: Math.round(px * 1e4) / 1e4, pct, size, members, at: now };
     cmds.push(['HSET', 'hf:wk:' + lw, 'rake', lwTot.rake, 'jp', lwTot.jp, 'tbl', lwTot.tbl], ['LPUSH', 'hf:hist', JSON.stringify(rec)], ['LTRIM', 'hf:hist', 0, FUND.hist - 1], ['LPUSH', 'hf:px', `${now}|${r6(px)}`], ['LTRIM', 'hf:px', 0, FUND.pxKeep - 1]);
     await kv(...cmds);
     let posted = null;
@@ -182,6 +205,9 @@ export async function fundWeek(now = Date.now()) {
 /** The Monday #casino post: the fund's numbers only, never anyone's own result. */
 function weekText(x, lw) {
   const from = Date.parse(lw + 'T16:00:00Z'), pct = (x.pct > 0 ? '+' : '') + x.pct.toFixed(1) + '%';
+  if (x.bank != null) return [`🏦 **House Fund** · week of ${day(from)}`, `The house finished **${x.bank < 0 ? '-' : '+'}${money(Math.abs(x.bank))}** for the week, the fund **${pct}**.`,
+    `Price **${x.p.toFixed(2)}** · ${x.members} member${x.members === 1 ? '' : 's'} · ${money(x.size).replace('.00', '')} in the fund`,
+    `-# Own a piece of the house: thepoker.study/fund`].join('\n');
   const what = [x.n ? `the other side of **${x.n} ride${x.n === 1 ? '' : 's'}**` : '', x.l ? `**${x.l} liquidation${x.l === 1 ? '' : 's'}**` : ''].filter(Boolean).join(' and ');
   return [`🏦 **House Fund** · week of ${day(from)}`, `${what ? 'Took ' + what + ', ' : ''}finished **${pct}**.`,
     `Price **${x.p.toFixed(2)}** · ${x.members} member${x.members === 1 ? '' : 's'} · ${money(x.size).replace('.00', '')} in the fund`,
@@ -191,6 +217,7 @@ function weekText(x, lw) {
 export async function fundTick(now = Date.now()) {
   const [g] = await kv(['SET', 'hf:tk', '1', 'NX', 'EX', FUND.pxEvery]);
   if (!g) return;
+  await rebase(now);
   const L = await load(now);
   if (!(+L.ck.u > 0)) return;
   const px = price(L).px;
@@ -207,6 +234,7 @@ export async function fundState(me, now = Date.now()) {
         if (g.n) await kv(...g.cmds, ...checkpoint(L, P, g.du).cmds, ['HSET', 'hf:nm', me.id, clean(me.name)]); } finally { await lockOff(); }
     }
   }
+  await rebase(now);
   const id = me ? me.id : '-', L = await load(now), P = price(L);
   const [mRaw, nmRaw, hist, lotsRaw, payRaw, bal, pxRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:nm'], ['LRANGE', 'hf:hist', 0, 11],
     ['HGET', 'hf:lots', id], ['HGET', 'hf:pay', id], ['HGET', 'bj:bal', id], ['LRANGE', 'hf:px', 0, 120]);
@@ -221,10 +249,10 @@ export async function fundState(me, now = Date.now()) {
   const pts = (pxRaw || []).map(s => s.split('|').map(Number)).filter(x => x[0] >= weekStart(now) - 1).reverse();
   return {
     price: Math.round(px * 1e4) / 1e4, mon: Math.round(L.mon * 1e4) / 1e4, size: M, members: list,
-    week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: L.mk.v, on: L.mk.n },
+    week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: mkOf(L.mk, +L.ck.v || 1), on: L.mk.n, bank: L.cur.bank, lines: L.cur.lines },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { seed: FUND.seed, min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
+    cfg: { bank: +L.ck.v === 2, freeUntil: BANK.freeUntil, seed: seatOf(+L.ck.v || 1), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */

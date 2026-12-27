@@ -82,7 +82,7 @@ svg{display:block;width:100%;height:auto}
 <body>
 <div class="wrap">
   <div class="top">
-    <div><h1>House Fund</h1><p class="sub">Be the house on the Board. Buy in or cash out any time.</p></div>
+    <div><h1>House Fund</h1><p class="sub">Own a piece of the house. Buy in or cash out any time.</p></div>
     <a class="back" href="/board">‹ The Board</a>
   </div>
   <div class="kpis" id="kpis"></div>
@@ -160,20 +160,28 @@ function draw() {
     ['Week closes in', left(w.end - now), 'Monday 16:00 UTC'],
   ].map(k => `<div class="kpi ${k[3] || ''}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${esc(k[2])}</div></div>`).join('');
   chart();
-  $('parts').innerHTML = [
+  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides' };
+  const lines = w.lines || [], tables = lines.filter(x => !LN[x.k]).reduce((t, x) => t + x.v, 0);
+  $('parts').innerHTML = (c.bank ? [
+    ['House result', w.bank, 'this week, everything the house won or paid'],
+    ['Casino tables', tables, 'every house game'],
+    ['Open rides now', w.open, `${w.on} open, worth now`],
+  ] : [
     ['Closed rides', w.rides, `${w.n} closed this week`],
     ['Open rides now', w.open, `${w.on} open, worth now`],
     [w.l ? 'Liquidations' : 'Rakeback slice', w.l ? w.liq : w.rake, w.l ? `${w.l} liquidated this week` : 'grows as people play'],
-  ].map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
+  ]).map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
   const e = f.est;
-  $('wk').innerHTML = (w.l ? `<div class="row"><span>Rakeback slice (${Math.round((c.rakeCut || 0.1) * 100)}%)</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
+  $('wk').innerHTML = c.bank ? `<div class="row"><span>Casino tables</span><span class="${cls(tables)}">${money(tables, 1)}</span></div>`
+      + lines.filter(x => LN[x.k]).map(x => `<div class="row"><span>${LN[x.k]}${x.k === 'rakeback' ? ' (owed so far)' : ''}</span><span class="${cls(x.v)}">${money(x.v, 1)}</span></div>`).join('')
+    : (w.l ? `<div class="row"><span>Rakeback slice (${Math.round((c.rakeCut || 0.1) * 100)}%)</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
     + (w.tbl ? `<div class="row"><span>Table share (${Math.round((c.tableCut || 0.05) * 100)}% of the house)</span><span class="${cls(w.tbl)}">${money(w.tbl, 1)}</span></div>` : '')
     + (w.jp ? `<div class="row"><span>Jackpot share (${Math.round((c.jpCut || 0.05) * 100)}%)</span><span class="${cls(w.jp)}">${money(w.jp, 1)}</span></div>` : '')
     + `<div class="row"><span>Fund result since the last buy-in or cash out</span><span class="${cls(e.R)}">${money(e.R, 1)}</span></div>`
     + (M > 0 ? `<div class="row"><span>Members' part (${Math.round(M / tot * 100)}% of the fund)</span><span class="${cls(e.raw)}">${money(e.raw, 1)}</span></div>`
       + (Math.abs(e.house) >= 0.01 ? `<div class="row"><span>${e.house > 0 ? 'House covers' : 'House keeps 20% of the win'}</span><span class="${cls(e.house)}">${money(e.house, 1)}</span></div>` : '') : '')
     + `<div class="row"><span>Price: ${f.mon.toFixed(2)} → ${px.toFixed(2)}</span><span class="${cls(px - f.mon)}">${(px >= f.mon ? '+' : '') + (px / f.mon * 100 - 100).toFixed(2)}%</span></div>`
-    + `<p class="note">Open rides count at what they're worth now.</p>`;
+    + `<p class="note">Open rides count at what they're worth now.${c.bank && now < c.freeUntil ? ` Chips you put in before Dec 28 come out with no early exit penalty until ${fmtD(c.freeUntil)}.` : ''}</p>`;
 
   // your spot
   let y = '';
@@ -224,12 +232,14 @@ function draw() {
   $('mem').innerHTML = `<table><thead><tr><th>Member</th><th>Worth now</th><th>Share</th></tr></thead><tbody>`
     + f.members.map(m => `<tr><td>${esc(m.n)}${me && m.id === meId ? ' (you)' : ''}</td><td>${money(m.v)}</td><td>${(m.v / tot * 100).toFixed(1)}%</td></tr>`).join('')
     + `<tr><td>The house</td><td>${money(c.seed)}</td><td>${(c.seed / tot * 100).toFixed(1)}%</td></tr></tbody></table>`;
-  $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Rides</th><th>Liq.</th><th>Rake</th><th>Tables</th><th>Jackpot</th><th>Members</th><th>Close</th></tr></thead><tbody>`
-    + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(h.rides)}">${money(h.rides, 1)}</td><td class="${cls(h.liq)}">${money(h.liq, 1)}</td><td class="${cls(h.rake)}">${money(h.rake, 1)}</td><td class="${cls(h.tbl || 0)}">${money(h.tbl || 0, 1)}</td><td class="${cls(h.jp || 0)}">${money(h.jp || 0, 1)}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
+  const hR = h => h.bank != null ? +h.bank : (+h.rides || 0) + (+h.liq || 0) + (+h.rake || 0) + (+h.tbl || 0) + (+h.jp || 0);
+  $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Fund result</th><th>Members</th><th>Close</th></tr></thead><tbody>`
+    + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(hR(h))}">${money(hR(h), 1)}${h.bank != null ? '' : ''}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = [
     `Buy in any time at the live price. Each buy-in is locked 7 days; leaving early costs 10% sliding to 2%, paid to the members who stay.`,
-    `The fund is the other side of the Board's paid rides and takes a slice of rakeback, liquidations and the casino tables. No floor: when riders win, the fund loses.`,
+    c.bank ? `The fund owns a share of the whole house: every casino table, Board ride, rakeback, jackpot and perk. No floor: when players beat the house, the fund loses.`
+      : `The fund is the other side of the Board's paid rides and takes a slice of rakeback, liquidations and the casino tables. No floor: when riders win, the fund loses.`,
     `The house is always in with ${short(c.seed)} and keeps 20% of a winning stretch. Holding more makes your dailies a bit less lucky.`,
   ].map(t => `<li>${esc(t)}</li>`).join('');
 }

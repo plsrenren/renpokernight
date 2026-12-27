@@ -142,6 +142,11 @@ poker-dashboard/
                        close). Share of the house (Dec 21 2026, Renato): FUND.jpCut 5% of 'jackpot paid' (the fund pays it) + FUND.tableCut 5% of the house's result at HOUSE_GAMES from hs:wk
                        (from FUND.tableFrom 2026-12-28, weekTot, one HGETALL a price read, nothing per hand; hf:wk 'jp'/'tbl' at the close); RAKE.fund 10% since #243, 15% from the week of Dec 28 2026 (RAKE.fundCuts, per week; Renato Dec 24 2026). Monday close fundWeek (roles.js ?weekly=1 + sweepRides fallback, hf:done:<week>): checkpoint, new hf:p, profit payouts, starting lots, luck, hf:hist row, #casino post.
                        fundMigrate (once, hf:v2) moved the old Monday-only hf:in chips into unlocked lots. Board view strip 🏦 FUND link, Casino menu 'House Fund'. No ?setup=1.
+                       HOUSE BANK (Dec 27 2026, Renato: "merge the house and the house fund"): from the week of BANK.from 2026-12-28 the slices above stop; the price moves with the
+                       WHOLE house result = minus the Players vs the House score (teamNet/teamLines in _team.js: house games, riding, rakeback owed/paid, jackpot paid, punch, side hustle)
+                       + open player rides (free ones at their profit, openMark va); house seat BANK.seat $20,000 (was FUND.seed $2,000); players get 100% of rakeback (RAKE.fundCuts 0);
+                       new chips (day job, night rewards, lottery, gifts, $25 starts, team $25) stay outside. hf:ck carries v (1 slices / 2 bank), rebase() switches without a jump.
+                       Lots bought before Dec 28 16:00 UTC exit with no penalty until BANK.freeUntil (Jan 4 2027 16:00 UTC). No extra Redis per hand.
     money.html         Money flow (Dec 16 2026, Renato's "ship", mockup https://claude.ai/artifact/VQUjMrMnBNnUBEhjpnD2hb): OWNER-ONLY, unlisted, noindex. Three separate sources
                        (Renato): Day job (/daily), Poker night (night rewards, RSVP, lottery) and the House (tables, Board, rakeback, jackpot paid, perks, staff gifts, /beg,
                        poker free seats, team $25, packs); periods Today / This week / 14 days / All weeks; pies, house-by-day stacked chart, wallets, casino by game,
