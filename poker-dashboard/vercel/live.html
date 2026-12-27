@@ -442,6 +442,7 @@ html button.chip { border-radius: 50%; } /* lateshow.css squares every button */
 .pk-r .gd { color: var(--gold); } .pk-r .up { color: var(--up); } .pk-r .dn { color: var(--down); }
 .pk-btns { display: flex; gap: 6px; margin-top: 11px; }
 .pk-btns a, .pk-btns button { flex: 1; text-align: center; font: 400 14px/1 var(--title); letter-spacing: .1em; padding: 7px 6px 5px; background: var(--panel2); color: var(--fg); border: 1px solid #3a3566; text-decoration: none; cursor: pointer; }
+.pk-btns .lbk { color: var(--gold); border-color: var(--gold); background: #1b1836; }
 .pk-btns a:hover, .pk-btns button:hover { filter: brightness(1.2); }
 </style>
 <link rel="stylesheet" href="/badge.css">
@@ -788,13 +789,12 @@ function mateHTML(t, s, i, resDelay) {
   const b = plateOf(s.id), size = PHONE.matches ? 28 : 38;
   const stake = uth ? s.bet * 2 + (s.play || 0) + s.side : (s.hands ? s.hands.reduce((a, h) => a + h.bet, 0) : s.bet) + s.side + (s.side2 || 0);
   const timer = s.deciding && s.dl ? (() => { const dur = t.cfg.clock, left = Math.max(0, (s.dl - serverNow()) / 1000); return `<div class="tmr"><i style="animation-duration:${dur}s;animation-delay:-${Math.max(0, dur - left).toFixed(2)}s"></i></div>`; })() : '';
-  const backBtn = S.me && s.id !== S.me.id ? `<button class="lbk${rideOn.has(s.id) ? ' on' : ''}" data-lback="${esc(s.id)}" data-bn="${esc(s.name)}" title="Back ${esc(s.name)}: ride their hands">${rideOn.has(s.id) ? 'RIDING' : '🎯 BACK'}</button>` : '';
   const hands = seatHandsHTML(t, s, i, resDelay, true);
   return `<div class="mate${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${out ? ' out' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}">
     ${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
     <div class="mate-top"><div class="pfw" data-peek="${esc(s.id)}" aria-label="${esc(s.name)}">${b.face(av(s.id, s.name), size, true)}</div>
       ${inR || s.locked ? `<span class="mate-sk">${money(stake)}</span>` : ''}
-      <span class="mate-sp"></span>${backBtn}</div>
+      <span class="mate-sp"></span></div>
     <div class="mate-mid"><div class="mate-hands">${hands || '<span class="empty">—</span>'}</div><div class="mate-tags">${label ? `<span class="act ${lc}">${esc(label)}</span>` : ''}</div></div>
     ${timer}
   </div>`;
@@ -853,7 +853,7 @@ function rideBox(p) {
 }
 document.addEventListener('click', e => { const t = e.target.closest('[data-lback]'); if (t) { e.stopPropagation(); rideBox({ id: t.dataset.lback, name: t.dataset.bn || 'them' }); } }, true);
 
-// ---------- player card: hover another seat's face (Dec 27 2026, Renato's ask: hover only, no Back button) ----------
+// ---------- player card: hover another seat's face (Dec 27 2026, Renato's ask: mouse hover only; Back lives here, not on the seat; no Trophy room link) ----------
 // Table bits (title, hands here, best win) come with the table; chips + Board price come from GET /api/live?who= (4 HGETs, kept 60s)
 const peekData = new Map();
 let peekId = null, peekPin = false, peekT = 0;
@@ -869,6 +869,7 @@ function peekHTML(s) {
   const wait = '<span class="gd">…</span>', row = (k, v) => `<div class="pk-r"><span>${k}</span><span>${v}</span></div>`;
   const chips = d.bal != null ? money(d.bal) : d.err || c.d ? '—' : wait;
   const board = d.tk ? `$${esc(d.tk)} ${d.px.toFixed(2)} <span class="${d.chg > 0 ? 'up' : d.chg < 0 ? 'dn' : ''}">${d.chg > 0 ? '▲' : d.chg < 0 ? '▼' : ''}${Math.abs(d.chg).toFixed(2)}%</span>` : '';
+  const riding = rideOn.has(s.id);
   return `${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
     <div class="pk-hd">${b.face(av(s.id, s.name), 52, true)}<div class="nm"><b>${esc(s.name)}</b>${tt ? `<span class="st-ttl" style="--tc:${tt.col}">${esc(tt.name)}</span>` : ''}</div></div>
     <div class="pk-rows">
@@ -878,7 +879,7 @@ function peekHTML(s) {
       ${st.top > 0 ? row('Best win here', `<span class="up">+${money(st.top)}</span>`) : ''}
       ${s.at ? row('Sat down', ago(Date.now() - s.at) + ' ago') : ''}
     </div>
-    <div class="pk-btns"><a href="/trophy?u=${esc(s.id)}">Trophy room</a></div>`;
+    ${S && S.me && s.id !== S.me.id ? `<div class="pk-btns"><button class="lbk${riding ? ' on' : ''}" data-lback="${esc(s.id)}" data-bn="${esc(s.name)}">${riding ? 'RIDING' : '🎯 BACK'}</button></div>` : ''}`;
 }
 function peekDraw() {
   const t = T(), s = peekId && t && t.open ? t.seats.find(x => x && x.id === peekId) : null;
@@ -902,6 +903,7 @@ document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') r
 document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse' || peekPin) return; const f = e.target.closest('.pfw[data-peek]'); if (!f || f.contains(e.relatedTarget)) return;
   if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#peek')) return; clearTimeout(peekT); if (peekId) peekLater(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && peekId) peekClose(); });
+addEventListener('click', e => { if (e.target.closest && e.target.closest('#peek [data-lback]')) setTimeout(peekClose); }, true); // Back opens the ride box; the card steps aside
 addEventListener('scroll', () => { if (peekId) peekDraw(); }, { passive: true });
 addEventListener('resize', () => { if (peekId) peekDraw(); });
 
