@@ -733,18 +733,24 @@ export const fundLive = r => { const [hd, u, px] = Array.isArray(r) ? r : [r], s
   return { stored, live: u != null && +px > 0 ? Math.max(0, Math.round(+u * +px * 100) / 100) : stored }; };
 async function chips(i, opts, s) {
   const me = whoIs(i, s), wk = weekKey();
-  const [bal, names, net, vol, held, hfHd] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held'], fundRead(me.id));
-  const all = boardFrom(bal, names, s, held), rows = all.slice(0, 15).map(r => [r.name, r.bal]);
-  const week = weekLine(net, vol), mine = all.find(r => r.id === me.id);
-  // chips in open Board trades (rides, table rides, pairs, Blue vs Red): the leaders count them, so show the split (Dec 16 2026, two-tone bar)
-  // House Fund chips sit in rd:held too (hf:hd) but are shown apart, in purple: the fund is not a trade (Dec 22 2026, Renato)
-  const split = mine && mine.held > 0 ? (() => { const F = fundLive(hfHd), t = Math.max(0, mine.held - Math.min(mine.held, F.stored)), f = F.live, pl = mine.bal - mine.held, tot = pl + t + f || 1;   // fund at the latest price
-    const a = Math.round(pl / tot * 10), c = Math.round(f / tot * 10), b = Math.max(0, 10 - a - c);
-    return `\n${'🟩'.repeat(a)}${'🟨'.repeat(b)}${'🟪'.repeat(c)}\n🟩 ${money(pl)} to play${t >= 0.01 ? ` · 🟨 ${money(t)} in trades` : ''}${f >= 0.01 ? ` · 🟪 ${money(f)} in the House Fund` : ''}`; })() : '';
+  // hf:hd whole (not fundRead): everyone's House Fund dollars, units and the latest price, so each row can show its split (Dec 27 2026, Renato's pick A)
+  const [bal, names, net, vol, held, hfAll] = await kv(['HGETALL', 'bj:bal'], ['HGETALL', 'bj:name'], ['HGET', 'rb:wk:' + wk, me.id || '-'], ['HGET', 'rb:vol:' + wk, me.id || '-'], ['HGETALL', 'rd:held'], ['HGETALL', 'hf:hd']);
+  const hf = {}; for (let k = 0; k < (hfAll || []).length; k += 2) hf[hfAll[k]] = hfAll[k + 1];
+  const r2 = n => Math.round(n * 100) / 100;
+  // each player: 🟩 on hand (bj:bal), 🟨 in trades (rd:held less their stored fund dollars), 🟪 House Fund at the latest price (fundLive), total = the three
+  const all = boardFrom(bal, names, s, held).map(r => { const F = fundLive([hf[r.id], hf['u:' + r.id], hf['~px']]), t = r2(Math.max(0, r.held - Math.min(r.held, F.stored))), h = r2(r.bal - r.held);
+    return { ...r, h, t, f: F.live, tot: r2(h + t + F.live) }; }).sort((x, y) => y.tot - x.tot);
+  const rows = all.slice(0, 15), week = weekLine(net, vol), mine = all.find(r => r.id === me.id);
+  const sum = k => all.reduce((a, r) => a + r[k], 0), S = { h: sum('h'), t: sum('t'), f: sum('f') };
+  const whole = n => money(n).replace(/\.\d\d$/, '');                           // the small grey lines use whole dollars
+  const parts = r => [`🟩 ${whole(r.h)}`, r.t >= 1 ? `🟨 ${whole(r.t)}` : '', r.f >= 1 ? `🟪 ${whole(r.f)}` : ''].filter(Boolean).join(' · ');
+  const top = all.length ? `-# Everyone: 🟩 ${whole(S.h)} on hand · 🟨 ${whole(S.t)} in trades · 🟪 ${whole(S.f)} in the fund\n` : '';
   const medal = ['🥇', '🥈', '🥉'];
-  const lines = rows.map(([nm, v], k) => `${medal[k] || `\`${k + 1}.\``} **${nm}** · ${money(v)}${v < 1 ? ' · broke 💀' : ''}`);
+  const lines = rows.map((r, k) => `${medal[k] || `\`${k + 1}.\``} **${r.name}** · ${money(r.tot)}${r.tot < 1 ? ' · broke 💀' : ''}${r.t >= 1 || r.f >= 1 ? `\n-# ${parts(r)}` : ''}`);
+  // your own split stays under the list only when you're not on it
+  const split = mine && !rows.includes(mine) && (mine.t >= 1 || mine.f >= 1) ? `\n${parts(mine)}` : '';
   return json({ type: 4, data: { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf1c75b, title: '🪙 Blackjack chip leaders',
-    description: (lines.join('\n') || 'Nobody has chips yet. Use /daily to get started.') + (week || split ? `\n\n**${me.name}**${week ? `, this week: ${week}` : ''}${split}` : ''), footer: { text: '/daily for free chips' } }] } });
+    description: (lines.length ? top + lines.join('\n') : 'Nobody has chips yet. Use /daily to get started.') + (week || split ? `\n\n**${me.name}**${week ? `, this week: ${week}` : ''}${split}` : ''), footer: { text: '/daily for free chips' } }] } });
 }
 
 // ---------- a hand ----------
