@@ -176,12 +176,12 @@ const dayLbl = d => { const t = new Date(d + 'T12:00:00Z'); return WD[t.getUTCDa
 const CAT = [
   { k: 'tables', n: 'Tables', c: '#e0507f' }, { k: 'board', n: 'Board', c: '#4c8dff' }, { k: 'rake', n: 'Rakeback', c: '#4fd18b' },
   { k: 'jp', n: 'Jackpot', c: '#ff9f5a' }, { k: 'perk', n: 'Perks', c: '#6fd6e8' }, { k: 'gift', n: 'Staff gifts', c: '#f2c14e' },
-  { k: 'beg', n: '/beg', c: '#c08bff' }, { k: 'seat', n: 'Poker free seats', c: '#9fe870' }, { k: 'packs', n: 'Packs', c: '#b9a6ff' }, { k: 'other', n: 'Other', c: '#6a6499' }
+  { k: 'beg', n: '/beg', c: '#c08bff' }, { k: 'packs', n: 'Packs', c: '#b9a6ff' }, { k: 'other', n: 'Other', c: '#6a6499' }
 ];
 const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red', 'house fund'], PERK = ['punch card', 'side hustle', 'team bonus'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
 let GAMES = [];
 const catOf = f => GAMES.includes(f) ? 'tables' : BOARD.includes(f) ? 'board' : f === 'rakeback' ? 'rake' : f === 'jackpot paid' ? 'jp' : PERK.includes(f) ? 'perk'
-  : f === 'staff gift' ? 'gift' : f === 'beg' || f === 'beg flip' ? 'beg' : f === 'free seat' ? 'seat' : SKIP.includes(f) ? null : 'other';
+  : f === 'staff gift' || f === 'free seat' ? 'gift' : f === 'beg' || f === 'beg flip' ? 'beg' : SKIP.includes(f) ? null : 'other';
 const LINE = { riding: 'Board rides', 'ride tip': 'Ride tips', dividend: 'Dividends', 'blue vs red': 'Blue vs Red', 'house fund': 'House Fund members', 'jackpot paid': 'Jackpot paid', 'punch card': 'Punch cards',
   'side hustle': 'Side Hustle', 'team bonus': 'Team pot', 'team $25': 'Team $25', 'staff gift': 'Staff gifts', 'free seat': 'Poker free seats', beg: '/beg', 'beg flip': '/beg flips', packs: 'Packs (net of refunds)', rakeback: 'Rakeback' };
 

@@ -160,7 +160,7 @@ function draw() {
     ['Week closes in', left(w.end - now), 'Monday 16:00 UTC'],
   ].map(k => `<div class="kpi ${k[3] || ''}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${esc(k[2])}</div></div>`).join('');
   chart();
-  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides' };
+  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', dividend: 'Dividends' };
   const lines = w.lines || [], tables = lines.filter(x => !LN[x.k]).reduce((t, x) => t + x.v, 0);
   $('parts').innerHTML = (c.bank ? [
     ['House result', w.bank, 'this week, everything the house won or paid'],
