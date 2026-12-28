@@ -25,7 +25,7 @@ const SITE = 'https://www.thepoker.study';
 import { jackpotCmds } from './_jackpot.js';
 import { featuredCmds } from './_featured.js';
 import { hustleCmds, HUSTLE_LUA, hustleSeen, hustleEvBj } from './_hustle.js';
-import { eventCmds } from './_events.js';
+import { eventCmds, claimEventLuck } from './_events.js';
 import { buffReads, activeBuffs, buffView, AURA } from './_buffs.js';
 import { oddsFor, luckReads, playedSince, netSince, badDayLuck, snapCmd, diceFor, diceSteps, rollDice, DIE_LUCK, shownLuck, LUCK_MIN, fundHeld, fundLuckRoll, FUND_LUCK } from './_luck.js';
 export const MAX_BET = 2000;
@@ -546,9 +546,12 @@ export async function claimDaily(me, { names = false, s = null } = {}) {
   const others = names ? otherNames(ids, me.id, s) : [];
   const wait = dailyWait(last, now);
   if (wait) return { wait, payday: claimAmt(last, now + wait) === WEEKLY_CLAIM, others };
-  const buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
+  let buffs = activeBuffs(bfRaw, rsRaw, me.id, now);
   const bank = bankedDays(last, now), bankAmt = bank.length * DAILY;
   if (!got) return { wait: 0, busy: true };
+  // Event player (+1 luck, _events.js): the sweep hands it out every ~25 min; a claim right after the 10th hand checks for itself
+  if (!buffs.some(b => b.k === 'ev')) { const ev = await claimEventLuck(me.id, now).catch(e => { console.error('event luck', e); return null; });
+    if (ev) { const rs = Array.isArray(rsRaw) ? [...rsRaw] : [rsRaw, null, null, null, null, null]; rs[6] = ev; buffs = activeBuffs(bfRaw, rs, me.id, now); } }
   // luck = buffs + one-shots (shown) + hidden dice from bets since the last claim (never shown or mentioned to players)
   const luck = shownLuck(buffs, oneShot), dice = rollDice(diceFor(playedSince(snap, volNow, volPrev, wk, prevWk), me.id, lastReset(now)));
   // bad day luck: down $100+ at the house games since the last claim = +1..+5, hidden too

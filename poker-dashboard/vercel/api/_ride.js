@@ -48,7 +48,7 @@ import { snapFlow } from './_money.js';
 import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
-import { rollEvents, eventDaily, tagNews } from './_events.js';
+import { rollEvents, eventDaily, tagNews, eventLuck } from './_events.js';
 import { takeCoupon, giveBack, nextFree } from './_coupons.js';
 import { fundCmds, fundWeek, fundTick } from './_fund.js';
 import { CAS, EDIT, noteAdd, editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
@@ -327,6 +327,7 @@ export async function sweepRides(now = Date.now()) {
   await eventDaily(now).catch(e => console.error('event daily', e));                      // weekly events (_events.js): the daily check, hour after the reset
   if (tbl) await rollEvents(now).catch(e => console.error('event roll', e));             // weekly events: Monday payout + draw (fallback for the cron)
   if (tbl) await tagNews(now).catch(e => console.error('tag news', e));                 // Tag the Floor: walls that changed hands, one batched #casino post
+  if (tbl) await eventLuck(now).catch(e => console.error('event luck', e));             // Event player +1 luck: 10+ $5+ hands in this week's event
   if (tbl) await sweepTeams(now).catch(e => console.error('team sweep', e));             // Blue vs Red (_bluered.js): rugs
   if (tbl && now - weekStart(now) < 2 * 864e5) await fundWeek(now).catch(e => console.error('fund week', e));   // House Fund (_fund.js): fallback for the Monday close
   if (tbl) await fundTick(now).catch(e => console.error('fund tick', e));   // House Fund price point for the chart, every 2 hours
