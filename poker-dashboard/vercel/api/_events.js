@@ -1,6 +1,6 @@
 // Weekly events (Dec 2026, Renato's go on mockup https://claude.ai/artifact/VgjQsjvbd6m4hCsmdxuaMd): one casino event a week, drawn at the
 // Monday 16:00 UTC reset, page /events, Discord /event. Players vs the House and Game of the Week keep running underneath.
-//   - Events (EVENTS): Blue vs Red (_bluered.js), Survivor, Bracket, King of the Hill (all three on Board moves), Side Quest (side bet stamps),
+//   - Events (EVENTS): Blue vs Red (_bluered.js), Survivor (off: out of the draw), Bracket, King of the Hill (all three on Board moves), Side Quest (side bet stamps),
 //     Big Hit (best win as a multiple of the bet).
 //   - The draw (eventOf): RANDOM, never one that ran in the last EV.cool (3) weeks, so each draw picks from 3; weighted by weeks waiting.
 //     Worked out from a hash of the week + a server secret, chained from EV.start (like Side Hustle), so it needs no Redis and nobody can
@@ -31,13 +31,14 @@ export const EV = { start: '2026-12-28', prior: { '2026-12-21': 'bvr' }, cool: 3
   surv: { hands: 5, enter: 5 }, king: { luck: 1 }, quest: { need: 6, split: 0.7 }, big: { min: 5, x: 3 }, keep: 60 * 86400 };
 export const EVENTS = {
   bvr: { name: 'Blue vs Red', c: '#7fa2ff', kind: 'Teams', rules: 'Two teams drafted Monday. Better average Board move wins. Back your team on the Board.' },
-  surv: { name: 'Survivor', c: '#ff9f5a', kind: 'Last one standing', rules: 'Play 5 hands by Wednesday to get in. Then each day: under 5 hands is out, and the 2 worst Board moves are cut (1 once 6 are left). Monday, whoever is left splits the pot.' },
+  surv: { off: 1, name: 'Survivor', c: '#ff9f5a', kind: 'Last one standing', rules: 'Play 5 hands by Wednesday to get in. Then each day: under 5 hands is out, and the 2 worst Board moves are cut (1 once 6 are left). Monday, whoever is left splits the pot.' },
   bracket: { name: 'Bracket', c: '#e0507f', kind: 'Head to head', rules: "Last week's top 8 bettors, head to head on Board moves: Mon–Wed, Wed–Fri, Fri–Mon. Winner 60%, runner-up 25%, semis 7.5% each." },
   king: { name: 'King of the Hill', c: '#c9a2ff', kind: 'Daily crown', rules: "Each day's best Board gainer (10+ hands) takes the crown and +1 luck. Most crowns on Monday takes the pot." },
   quest: { name: 'Side Quest', c: '#6fd6e8', kind: 'Side bets', rules: "Win a side bet to stamp it, 12 to collect. Today's hot side counts double. 6+ stamps split 70% by points, first full card gets 30%." },
   big: { name: 'Big Hit', c: '#f1c75b', kind: 'One big win', rules: 'Your best win as a multiple of the bet ($5+, 3x or more). Top 3 take 50/30/20.' },
 };
-export const KEYS = Object.keys(EVENTS);
+// off: out of the draw (Survivor, Dec 28 2026, Renato: too few daily players, it was down to 2 by Wednesday); its code stays for old weeks
+export const KEYS = Object.keys(EVENTS).filter(k => !EVENTS[k].off);
 // Side Quest stamps: [key, name]. Read from the hand's Side Hustle events (stats.hu, see _hustle.js / _craps.js).
 export const STAMPS = [['bst', 'Buster'], ['tlx', 'Trilux'], ['p22', 'Push 22'], ['pog', 'Pot of Gold'], ['war', 'War'], ['match', 'Match'],
   ['trips', 'Trips'], ['pp', 'Pair Plus'], ['six', '6 Card'], ['tie', 'Tie'], ['hard', 'Hardway'], ['one', 'One-roll']];
