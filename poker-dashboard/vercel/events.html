@@ -288,7 +288,7 @@ function kingDays(S) {
   return `<div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const t = V.start + i * 864e5, d = new Date(t).toISOString().slice(0, 10), c = by[d], now = V.now >= t && V.now < t + 864e5;
     return `<div class="${c ? 'on' : ''}${now ? ' now' : ''}"><b>${WD[new Date(t).getUTCDay()]}</b>${c ? `${av(c.id, c.n, 1)}<span>👑 ${esc(c.n)}</span>` : now && S.today ? `${av(S.today.id, S.today.n, 1)}<span class="mu">${esc(S.today.n)}?</span>` : ''}</div>`; }).join('')}</div>`;
 }
-function rules() { $('rules').innerHTML = `<h2>How to win</h2><p style="margin:0">${esc(V.ev.rules)}</p><p class="note">Hands count at $5+. Board moves = your stock on <a href="/board">the Board</a>.</p>`; }
+function rules() { $('rules').innerHTML = `<h2>How to win</h2><p style="margin:0">${esc(V.ev.rules)}</p><p class="note">Hands count at $5+. Board moves = your stock on <a href="/board">the Board</a>.</p><p class="note">🎟 Play 10+ hands this week: +1 luck on /daily until Monday.</p>`; }
 
 function pot() {
   const P = V.pot, S = V.spon, left = S.max - S.mine;

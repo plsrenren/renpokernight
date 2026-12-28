@@ -570,3 +570,46 @@ export async function eventCommand(meId, bvrCard) {
       fields: [{ name: '💰 Pot', value: money(v.pot.total), inline: true }, { name: '🎟 Side pot', value: `${v.side.n} in · ${money(v.side.pool)}`, inline: true }] }],
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open events', url: `${SITE}/events` }] }] };
 }
+
+// ---------- Event player luck (Dec 28 2026, Renato: "add event luck") ----------
+// Anyone with EV_LUCK.hands $5+ hands in an event week gets the 'ev' buff (_buffs.js, +1 luck on /daily) until the Monday reset. Hands are
+// read from the Board price history (sk:h, newest first: the same $5+ hands Blue vs Red and King of the Hill count), never per hand.
+// The sweep (~25 min) looks only at players whose last hand (sk:t) moved since this instance last looked; the claim checks too, so a
+// claim right after the 10th hand still gets it. Marker bf:ev:<id> (read by buffReads' MGET, expires at the Monday reset).
+export const EV_LUCK = { hands: 10 };
+const evSeen = new Map();   // '<week>:<id>' -> 'in' or the sk:t value last counted
+const evMark = (id, wk, now) => { const until = weekStart(now) + WEEK, k = eventOf(wk);
+  return ['SET', 'bf:ev:' + id, JSON.stringify({ until, wk, name: (EVENTS[k] || {}).name || 'event' }), 'PXAT', until]; };
+/** $5+ hands since `from` for each id (counts up to EV_LUCK.hands). */
+async function evHands(ids, from, now) {
+  const qs = [...new Set([quarterOf(from), quarterOf(now)])];
+  const got = await kv(...ids.flatMap(id => qs.map(q => ['LRANGE', `sk:h:${q}:${id}`, 0, EV_LUCK.hands - 1])));
+  const out = {};
+  ids.forEach((id, i) => { let n = 0; for (let j = 0; j < qs.length; j++) for (const s of got[i * qs.length + j] || []) if (+String(s).split('|')[0] >= from) n++; out[id] = n; });
+  return out;
+}
+/** Is there an event this week? (weeks before EV.start have none) */
+const evWeek = now => { const wk = weekKey(now); return wk >= EV.start && EVENTS[eventOf(wk)] ? wk : null; };
+/** From sweepRides (~every 25 min): hands out the buff to players who reached EV_LUCK.hands. Returns how many got it. */
+export async function eventLuck(now = Date.now()) {
+  const wk = evWeek(now); if (!wk) return 0;
+  const from = weekStart(now), [tRaw] = await kv(['HGETALL', 'sk:t']), T = num(tRaw);
+  const look = Object.keys(T).filter(id => T[id] >= from && !['in', T[id]].includes(evSeen.get(wk + ':' + id)));
+  if (!look.length) return 0;
+  const [have] = await kv(['MGET', ...look.map(id => 'bf:ev:' + id)]);
+  const todo = look.filter((id, i) => { if (have && have[i]) { evSeen.set(wk + ':' + id, 'in'); return false; } return true; });
+  if (!todo.length) return 0;
+  const n = await evHands(todo, from, now), fresh = todo.filter(id => n[id] >= EV_LUCK.hands);
+  todo.forEach(id => evSeen.set(wk + ':' + id, n[id] >= EV_LUCK.hands ? 'in' : T[id]));
+  if (fresh.length) await kv(...fresh.map(id => evMark(id, wk, now)));
+  return fresh.length;
+}
+/** At the claim, for someone without the buff yet: the marker's JSON if they've reached EV_LUCK.hands (saved too), else null. 1 Redis trip (2 when it lands). */
+export async function claimEventLuck(id, now = Date.now()) {
+  const wk = evWeek(now); if (!wk || !id) return null;
+  const n = await evHands([id], weekStart(now), now);
+  if (n[id] < EV_LUCK.hands) return null;
+  const cmd = evMark(id, wk, now);
+  await kv(cmd); evSeen.set(wk + ':' + id, 'in');
+  return cmd[2];
+}
