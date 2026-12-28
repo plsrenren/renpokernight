@@ -1,7 +1,7 @@
 // Weekly events (Dec 2026, Renato's go on mockup https://claude.ai/artifact/VgjQsjvbd6m4hCsmdxuaMd): one casino event a week, drawn at the
 // Monday 16:00 UTC reset, page /events, Discord /event. Players vs the House and Game of the Week keep running underneath.
-//   - Events (EVENTS): Blue vs Red (_bluered.js), Survivor, Bracket, King of the Hill (all three on Board moves), Side Quest (side bet stamps),
-//     Big Hit (best win as a multiple of the bet).
+//   - Events (EVENTS): Blue vs Red (_bluered.js), Survivor (off: out of the draw), Bracket, King of the Hill (all three on Board moves), Side Quest (side bet stamps),
+//     Big Hit (best win as a multiple of the bet), Tag the Floor (own a table game with your best scoring run on it).
 //   - The draw (eventOf): RANDOM, never one that ran in the last EV.cool (3) weeks, so each draw picks from 3; weighted by weeks waiting.
 //     Worked out from a hash of the week + a server secret, chained from EV.start (like Side Hustle), so it needs no Redis and nobody can
 //     work out next week's. The page only shows which events are in the draw.
@@ -25,19 +25,24 @@ const bvrRoll = async (...a) => (await import('./_bluered.js')).rollWeek(...a);
 const teamView = async (...a) => (await import('./_bluered.js')).teamView(...a);
 const teamSeries = async (...a) => (await import('./_bluered.js')).teamSeries(...a);
 import { createHash } from 'node:crypto';
+import { featuredGame } from './_featured.js';
 
 export const EV = { start: '2026-12-28', prior: { '2026-12-21': 'bvr' }, cool: 3, cut: 0.15, floor: 50, cap: 300, roMax: 300,
   spon: { amt: 25, pot: 20, max: 3, luck: 1 }, side: { amt: 10, rake: 0.1, min: 4, split: [0.6, 0.3, 0.1] },
-  surv: { hands: 5, enter: 5 }, king: { luck: 1 }, quest: { need: 6, split: 0.7 }, big: { min: 5, x: 3 }, keep: 60 * 86400 };
+  surv: { hands: 5, enter: 5 },
+  // Tag the Floor: points a $5+ hand (main win +main / loss -main, each side bet hit +side), times the bet bonus (mult: [min bet, x], biggest first), Game of the Week x gotw
+  tag: { main: 10, side: 4, gotw: 2, min: 5, mult: [[500, 2.5], [100, 2], [25, 1.5]] }, king: { luck: 1 }, quest: { need: 6, split: 0.7 }, big: { min: 5, x: 3 }, keep: 60 * 86400 };
 export const EVENTS = {
   bvr: { name: 'Blue vs Red', c: '#7fa2ff', kind: 'Teams', rules: 'Two teams drafted Monday. Better average Board move wins. Back your team on the Board.' },
-  surv: { name: 'Survivor', c: '#ff9f5a', kind: 'Last one standing', rules: 'Play 5 hands by Wednesday to get in. Then each day: under 5 hands is out, and the 2 worst Board moves are cut (1 once 6 are left). Monday, whoever is left splits the pot.' },
+  surv: { off: 1, name: 'Survivor', c: '#ff9f5a', kind: 'Last one standing', rules: 'Play 5 hands by Wednesday to get in. Then each day: under 5 hands is out, and the 2 worst Board moves are cut (1 once 6 are left). Monday, whoever is left splits the pot.' },
   bracket: { name: 'Bracket', c: '#e0507f', kind: 'Head to head', rules: "Last week's top 8 bettors, head to head on Board moves: Mon–Wed, Wed–Fri, Fri–Mon. Winner 60%, runner-up 25%, semis 7.5% each." },
   king: { name: 'King of the Hill', c: '#c9a2ff', kind: 'Daily crown', rules: "Each day's best Board gainer (10+ hands) takes the crown and +1 luck. Most crowns on Monday takes the pot." },
   quest: { name: 'Side Quest', c: '#6fd6e8', kind: 'Side bets', rules: "Win a side bet to stamp it, 12 to collect. Today's hot side counts double. 6+ stamps split 70% by points, first full card gets 30%." },
+  tag: { name: 'Tag the Floor', c: '#ff9f5a', kind: 'Own the tables', rules: 'Every table game is a wall. Your best run on a game this week tags it: main bet win +10, loss −10, each side bet hit +4, bigger bets count up to ×2.5, Game of the Week ×2. Beat the wall\'s best run to spray over it. Monday, each wall pays its owner a share of the pot (Game of the Week counts double).' },
   big: { name: 'Big Hit', c: '#f1c75b', kind: 'One big win', rules: 'Your best win as a multiple of the bet ($5+, 3x or more). Top 3 take 50/30/20.' },
 };
-export const KEYS = Object.keys(EVENTS);
+// off: out of the draw (Survivor, Dec 28 2026, Renato: too few daily players, it was down to 2 by Wednesday); its code stays for old weeks
+export const KEYS = Object.keys(EVENTS).filter(k => !EVENTS[k].off);
 // Side Quest stamps: [key, name]. Read from the hand's Side Hustle events (stats.hu, see _hustle.js / _craps.js).
 export const STAMPS = [['bst', 'Buster'], ['tlx', 'Trilux'], ['p22', 'Push 22'], ['pog', 'Pot of Gold'], ['war', 'War'], ['match', 'Match'],
   ['trips', 'Trips'], ['pp', 'Pair Plus'], ['six', '6 Card'], ['tie', 'Tie'], ['hard', 'Hardway'], ['one', 'One-roll']];
@@ -86,7 +91,7 @@ const BIG_LUA = "local s=redis.call('ZSCORE',KEYS[1],ARGV[1]) if s and tonumber(
 /** Stamps a hand earned (Side Quest), from its Side Hustle events. bj sw = Buster/Trilux together, so bst/tlx come from hustleEvBj. */
 export const stampsOf = hu => !hu ? [] : STAMPS.map(s => s[0]).filter(k => +hu[k] > 0);
 /** Commands for one finished house-game hand: [] on most hands (only Side Quest weeks with a side bet win, Big Hit weeks with a 3x+ win). */
-export function eventCmds(me, game, net, wager, hu, now = Date.now()) {
+export function eventCmds(me, game, net, wager, hu, ride, now = Date.now()) {
   if (!me || !me.id || !HOUSE_GAMES.has(game)) return [];
   const wk = weekKey(now), k = eventOf(wk);
   if (k === 'quest') {
@@ -98,6 +103,11 @@ export function eventCmds(me, game, net, wager, hu, now = Date.now()) {
     if (st.includes(hot)) cmds.push(['EVAL', QUEST_LUA, 1, 'ev:q:' + wk, me.id + ':' + hot, '2|' + now]);
     return [...cmds, ...expOnce('ev:q:' + wk, EV.keep)];
   }
+  if (k === 'tag') {
+    const d = tagPoints(game, net, wager, hu, ride, now);
+    if (!d) return [];
+    return [['EVAL', TAG_LUA, 2, 'ev:tg:' + wk, 'ev:tgs:' + wk, game, me.id, d, now], ...expOnce('ev:tg:' + wk, EV.keep), ...expOnce('ev:tgs:' + wk, EV.keep)];
+  }
   if (k === 'big') {
     if (!(+wager >= EV.big.min) || !(net > 0)) return [];
     const x = Math.floor(net / wager * 100) / 100;
@@ -106,6 +116,55 @@ export function eventCmds(me, game, net, wager, hu, now = Date.now()) {
       `${x}|${game}|${r2(wager)}|${now}`, EV.keep]];
   }
   return [];
+}
+
+// ---------- Tag the Floor (Dec 28 2026, Renato's go on mockup https://claude.ai/artifact/3oLnhLVLpauo1FypCtAzLh) ----------
+// Hash ev:tg:<week>: 'n|<game>|<id>' = running score, 'p|<game>|<id>' = best run (peak), 'o|<game>' = the wall's owner '<id>|<peak>|<ms>'.
+// A wall changes hands only on a strictly higher peak (a tie stays with whoever got there first). List ev:tgs:<week> = '<game>|<id>|<old owner>|<peak>'
+// on each change, posted in #casino by tagNews (sweep, ~25 min, batched). One EVAL a scoring hand, only on Tag weeks.
+export const TAG_GAMES = { blackjack: 'Blackjack', 'free bet': 'Free Bet', madness: 'Madness', UTH: "Ultimate Hold'em", baccarat: 'Baccarat', roulette: 'Roulette', 'three card': 'Three Card', craps: 'Craps' };
+const TAG_LUA = "local h,g,id,d=KEYS[1],ARGV[1],ARGV[2],tonumber(ARGV[3]) local n=redis.call('HINCRBY',h,'n|'..g..'|'..id,d) "
+  + "local pk=tonumber(redis.call('HGET',h,'p|'..g..'|'..id) or '0') if n<=pk then return 0 end redis.call('HSET',h,'p|'..g..'|'..id,n) "
+  + "local o=redis.call('HGET',h,'o|'..g) local oid,opk='',0 if o then local a,b=string.match(o,'^([^|]*)|([^|]*)') oid=a opk=tonumber(b) or 0 end "
+  + "if oid~=id and n<=opk then return 0 end redis.call('HSET',h,'o|'..g,id..'|'..n..'|'..ARGV[4]) "
+  + "if oid~=id then redis.call('RPUSH',KEYS[2],g..'|'..id..'|'..oid..'|'..n) return 1 end return 0";
+/** Points for one hand on a Tag week (0 = nothing to count). ride = { m main result, b main bet } where the game has one, else net/wager. */
+export function tagPoints(game, net, wager, hu, ride, now = Date.now()) {
+  if (!TAG_GAMES[game]) return 0;
+  const bet = ride && +ride.b > 0 ? +ride.b : +wager || 0;
+  if (!(bet >= EV.tag.min)) return 0;
+  const m = ride && ride.m !== undefined ? +ride.m : +net || 0;
+  const sides = stampsOf(hu).filter(st => !(game === 'baccarat' && st === 'tie')).length;   // a baccarat Tie pick is the main bet
+  const x = (EV.tag.mult.find(([b]) => bet >= b) || [0, 1])[1];
+  const d = Math.round(((m > 0.001 ? EV.tag.main : m < -0.001 ? -EV.tag.main : 0) + sides * EV.tag.side) * x);
+  return featuredGame(now) === game ? d * EV.tag.gotw : d;
+}
+const tagGotw = wk => featuredGame(wkStartMs(wk) + 3600e3);
+const tagShare = (wk, g) => g === tagGotw(wk) ? 2 : 1;
+/** Week wk's walls: { walls: { game: { id, pk, at } }, sc: { game: { id: [now, peak] } } }. */
+async function tagBoard(wk) {
+  const [raw] = await kv(['HGETALL', 'ev:tg:' + wk]), walls = {}, sc = {};
+  for (const [f, v] of Object.entries(str(raw))) {
+    const [t, g, id] = f.split('|');
+    if (t === 'o') { const [oid, pk, at] = String(v).split('|'); walls[g] = { id: oid, pk: +pk, at: +at }; }
+    else if (t === 'n' || t === 'p') { const x = ((sc[g] = sc[g] || {})[id] = sc[g][id] || [0, 0]); x[t === 'n' ? 0 : 1] = +v; }
+  }
+  return { walls, sc };
+}
+/** #casino lines for walls that changed hands since the last sweep (one post, the latest change per wall). From sweepRides. */
+export async function tagNews(now = Date.now()) {
+  const wk = weekKey(now);
+  if (eventOf(wk) !== 'tag') return null;
+  const [L] = await kv(['LPOP', 'ev:tgs:' + wk, 50]);
+  const list = Array.isArray(L) ? L : L ? [L] : [];
+  if (!list.length) return null;
+  const first = {}, last = {};
+  for (const x of list) { const [g, id, from, pk] = String(x).split('|'); if (!first[g]) first[g] = from; last[g] = { id, pk }; }
+  const [names] = await kv(['HGETALL', 'bj:name']), N = str(names);
+  const lines = Object.entries(last).filter(([g, x]) => x.id !== first[g]).map(([g, x]) => `**${clean(N[x.id])}** tagged **${TAG_GAMES[g] || g}**${first[g] ? ` over ${clean(N[first[g]])}` : ''} (best run ${x.pk})`);
+  if (!lines.length) return null;
+  await postCasino({ content: `🎨 **Tag the Floor**\n${lines.join('\n')}\n<${SITE}/events>`, allowed_mentions: { parse: [] } }).catch(e => console.error('tag post', e));
+  return lines.length;
 }
 
 // ---------- Board prices ----------
@@ -203,6 +262,11 @@ async function ranking(wk, k, now = Date.now()) {
       (P[id] = P[id] || { id, st: [], p: 0, last: 0 }); P[id].st.push(st); P[id].p += +pt || 1; P[id].last = Math.max(P[id].last, +ms || 0); }
     const rows = Object.values(P).sort((a, b) => b.p - a.p || a.last - b.last);
     return { ids: rows.map(r => r.id), rows };
+  }
+  if (k === 'tag') {
+    const B = await tagBoard(wk), sh = {}, pk = {};
+    for (const [g, w] of Object.entries(B.walls)) { sh[w.id] = (sh[w.id] || 0) + tagShare(wk, g); pk[w.id] = (pk[w.id] || 0) + w.pk; }
+    return { ids: Object.keys(sh).sort((a, b) => sh[b] - sh[a] || pk[b] - pk[a]), sh, B };
   }
   if (k === 'big') {
     const [z] = await kv(['ZREVRANGE', 'ev:big:' + wk, 0, 49, 'WITHSCORES']);
@@ -347,6 +411,12 @@ async function settle(wk, now) {
     if (full) give(full.id, pot.total * (1 - EV.quest.split), 'Side Quest full card');
     text = el.length ? `${el.length} player${el.length === 1 ? '' : 's'} with ${EV.quest.need}+ stamps split ${money(r2(part))}.${full ? ` First full card: ${nm(full.id)}.` : ''}` : `Nobody got ${EV.quest.need} stamps.`;
   }
+  if (k === 'tag') {
+    const tot = Object.values(R.sh).reduce((t, x) => t + x, 0);
+    R.ids.forEach(id => give(id, Math.floor(pot.total * R.sh[id] / tot * 100) / 100, 'Tag the Floor'));
+    const held = id => Object.keys(R.B.walls).filter(g => R.B.walls[g].id === id).map(g => TAG_GAMES[g] || g).join(', ');
+    text = R.ids.length ? R.ids.slice(0, 5).map(id => `${nm(id)} (${held(id)})`).join(', ') + '.' : 'Nobody tagged a wall.';
+  }
   if (k === 'big') {
     const top = R.rows.slice(0, 3), cut = [0.5, 0.3, 0.2];
     top.forEach((r, i) => give(r.id, pot.total * cut[i], `Big Hit #${i + 1}`));
@@ -382,6 +452,12 @@ export async function eventsView(me, now = Date.now()) {
   const v = vCache.v, mine = me ? me.id : null;
   const [pot, inRaw] = await Promise.all([potOf(wk, mine), kv(['HGETALL', 'ev:in:' + wk]).then(r => str(r[0]))]);
   const ent = Object.keys(inRaw);
+  if (v.st && v.st._sc) {   // Tag the Floor: only your own running scores go out
+    const { _sc, ...st } = v.st, my = {};
+    if (mine) for (const g of Object.keys(_sc)) if (_sc[g][mine]) my[g] = _sc[g][mine];
+    return { ...v, st: { ...st, my }, pot, side: { n: ent.length, pool: r2(ent.length * EV.side.amt * (1 - EV.side.rake)), in: !!(mine && inRaw[mine]), open: now < from + 2 * DAY, closes: from + 2 * DAY, ...EV.side },
+      spon: { ...EV.spon, mine: pot.mine }, me: mine ? { id: mine } : null, now, tag: EV.tag };
+  }
   return { ...v, pot, side: { n: ent.length, pool: r2(ent.length * EV.side.amt * (1 - EV.side.rake)), in: !!(mine && inRaw[mine]), open: now < from + 2 * DAY, closes: from + 2 * DAY, ...EV.side },
     spon: { ...EV.spon, mine: pot.mine }, me: mine ? { id: mine } : null, now };
 }
@@ -416,6 +492,12 @@ async function shared(wk, k, now) {
   if (k === 'quest') {
     const day = iso(lastReset(now));
     st = { hot: hotOf(day), stamps: STAMPS, rows: (R.rows || []).slice(0, 20).map(r => ({ id: r.id, n: n(r.id), s: r.st, p: r.p, full: r.st.length >= STAMPS.length })), need: EV.quest.need };
+  }
+  if (k === 'tag') {
+    const B = R.B, gw = tagGotw(wk), P = id => ({ id, n: n(id) });
+    st = { gotw: gw, sh: R.ids.map(id => ({ ...P(id), s: R.sh[id] })), _sc: B.sc,
+      walls: Object.keys(TAG_GAMES).map(g => { const w = B.walls[g], run = Object.entries(B.sc[g] || {}).filter(([id, x]) => x[1] > 0 && (!w || id !== w.id)).sort((a, b) => b[1][1] - a[1][1])[0];
+        return { g, n: TAG_GAMES[g], x2: g === gw, own: w ? { ...P(w.id), pk: w.pk } : null, next: run ? { ...P(run[0]), pk: run[1][1] } : null }; }) };
   }
   if (k === 'big') st = { rows: (R.rows || []).slice(0, 10).map(r => ({ ...r, n: n(r.id) })), min: EV.big.min, x: EV.big.x };
   if (k === 'bvr') {
@@ -480,6 +562,7 @@ export async function eventCommand(meId, bvrCard) {
     else { const cur = st.rounds[st.rounds.length - 1]; lines.push(...cur.pairs.map(p => `${bold(p.a.n)} ${pct(p.a.mv)} vs ${bold(p.b.n)} ${pct(p.b.mv)}`)); }
   }
   if (k === 'quest') { const hot = STAMPS.find(s => s[0] === st.hot); lines.push(`🔥 Hot side today: ${bold(hot[1])}`, ...st.rows.slice(0, 8).map(r => `${bold(r.n)} · ${r.s.length}/${STAMPS.length} stamps · ${r.p} pts`)); }
+  if (k === 'tag') lines.push(...st.walls.map(w => `${w.x2 ? '⭐ ' : ''}**${w.n}**: ${w.own ? `${bold(w.own.n)} ${w.own.pk}${w.next ? ` · ${w.next.n} ${w.next.pk}` : ''}` : 'untagged'}`));
   if (k === 'big') lines.push(...(st.rows.length ? st.rows.slice(0, 5).map((r, i) => `${i + 1}. ${bold(r.n)} ${r.x}x on ${r.g}`) : ['No 3x wins yet.']));
   return { allowed_mentions: { parse: [] },
     embeds: [{ color: parseInt(E.c.slice(1), 16), url: `${SITE}/events`, title: `🎪 ${E.name}`,

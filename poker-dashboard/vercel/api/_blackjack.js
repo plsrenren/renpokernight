@@ -348,7 +348,7 @@ export const noStorage = () => quiet("Blackjack isn't set up yet: the site needs
 // stats = extra counts for the casino accolades, e.g. { naturals: 1 } (see statCmds); stats.ride = Back them (rideCmd), stats.hu = the hand's Side Hustle events (_hustle.js).
 export const feedCmds = (me, game, net, wager = 0, stats = {}) => { const { ride, hu, ...st } = stats || {}; return [
   ['LPUSH', 'cas:feed', JSON.stringify({ id: me.id, name: me.name, game, net: Math.round(net * 100) / 100, src: me.src || 'discord', at: Date.now() })],
-  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src), ...freshCmd(me, game, wager), ...hustleCmds(me, game, wager, hu), ...eventCmds(me, game, net, wager, hu)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
+  ...(Math.random() < 0.1 ? [['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]] : []), ...houseCmds(me.id, game, net, wager), ...(HOUSE_GAMES.has(game) ? [...jackpotCmds(me, game, net, wager), ...featuredCmds(me.id, game, net, wager, me.src), ...freshCmd(me, game, wager), ...hustleCmds(me, game, wager, hu), ...eventCmds(me, game, net, wager, hu, ride)] : []), ...statCmds(me.id, game, net, st), ...rideCmd(me, game, ride)]; };
 /** Back them (see _ride.js): one HGETALL of the player's riders on every ridden-game hand; ride = { m: main-bet net, b: main bet, t: 1 for an obvious throw, o: 1 = baccarat Tie (not faded) }. */
 function rideCmd(me, game, ride) {
   if (!me || !me.id || !RIDE_GAMES.has(game) || !ride || !(+ride.b > 0)) return [];
