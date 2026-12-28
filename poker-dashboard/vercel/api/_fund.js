@@ -23,7 +23,8 @@
 //     price moves with the WHOLE house result = minus the Players vs the House score (teamNet in _team.js: every house game, Board riding,
 //     rakeback, jackpot paid, punch cards, side hustle), plus open rides at what they're worth now (free ones too). The house's seat is
 //     BANK.seat ($20,000) so members own about a fifth. Players get all their rakeback back (RAKE.fundCuts 0 from that week). New chips the house
-//     prints (day job, poker night rewards, lottery, staff gifts, the $25 starting lots, team $25) stay outside, like in the score.
+//     prints for players (day job, poker night rewards, lottery, staff gifts incl. poker free seats, /beg, the $25 starting lots) stay outside.
+//     Casino costs it DOES pay (BANK.costs, Dec 28 2026, Renato: "the fund is a trade"): jackpot seeds, event prizes, Blue vs Red prizes, team pot + team $25, dividends.
 //     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
 //     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held; also 'u:<id>' = a copy of hf:m and '~px' = the
@@ -35,7 +36,11 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
-export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z') };
+export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z'),
+  // Casino costs the bank also pays (Dec 28 2026, Renato: "the fund is a trade", it should lose sometimes): house books lines outside the
+  // Players vs the House score (hs:wk, - = paid out) + the team $25s (money flow mf:wk, + = paid out). Not poker free seats (staff gifts) or /beg.
+  costs: ['jackpot seed', 'events', 'blue vs red', 'team bonus', 'dividend'], flow: ['team $25'] };
+  // Monday payouts (events, Blue vs Red, team) land in the new week's books: before the close they're in its price (totNow counts the new week), after it they move the new week's.
 const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = v => v === 2 ? BANK.seat : FUND.seed;
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
@@ -81,13 +86,16 @@ async function rakeOf(wk, now) {
  *  (Dec 21 2026, Renato: the fund is a share of the house, so it shares the table result as well as the jackpot). One HGETALL, no Redis per hand. */
 async function weekTot(wk, now) {
   const active = wk >= RAKE.fundFrom;
-  const [raw, hsRaw] = await kv(['HGETALL', 'hf:wk:' + wk], ...(active ? [['HGETALL', 'hs:wk:' + wk]] : []));
+  const bank = wk >= BANK.from;
+  const [raw, hsRaw, mfRaw] = await kv(['HGETALL', 'hf:wk:' + wk], ...(active ? [['HGETALL', 'hs:wk:' + wk]] : []), ...(bank ? [['HMGET', 'mf:wk:' + wk, ...BANK.flow]] : []));
   const W = num(raw), H = active ? num(hsRaw) : {};
+  // the bank's casino costs: [{ k, v }] (v = what it did to the house, - = paid out)
+  const costs = bank ? [...BANK.costs.map(k => ({ k, v: r2(+H[k] || 0) })), ...BANK.flow.map((k, i) => ({ k, v: r2(-(+(mfRaw || [])[i] || 0)) }))].filter(x => x.v) : [];
   const jp = active ? r2((+H['jackpot paid'] || 0) * FUND.jpCut) : 0;
   const tbl = wk >= FUND.tableFrom ? r2([...HOUSE_GAMES].reduce((t, g) => t + (+H[g] || 0), 0) * FUND.tableCut) : 0;
-  const R = await rakeOf(wk, now), bank = wk >= BANK.from;
+  const R = await rakeOf(wk, now);
   return { rides: r2(W.rides), liq: r2(W.liq), rake: R.v, jp, tbl, n: +W['rides #'] || 0, l: +W['liq #'] || 0,
-    bank: bank ? r2(-teamNet(hsRaw, R.owed)) : 0, lines: bank ? teamLines(hsRaw, R.owed).map(x => ({ k: x.k, v: r2(-x.players) })) : [] };
+    bank: bank ? r2(-teamNet(hsRaw, R.owed) + costs.reduce((t, x) => t + x.v, 0)) : 0, lines: bank ? [...teamLines(hsRaw, R.owed).map(x => ({ k: x.k, v: r2(-x.players) })), ...costs] : [] };
 }
 /** What moved the fund in week totals t: the slices (v 1) or the whole house result (v 2, the bank). */
 const sumT = (t, v = 1) => v === 2 ? r2(t.bank) : r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
