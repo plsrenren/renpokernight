@@ -8,7 +8,7 @@
      Server: api/_events.js (GET /api/events, POST /api/events {a:'ev-sp'|'ev-in'}). Casino menu 'Events'; lobby card; Discord /event. -->
 <title>Events · The Study</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Permanent+Marker&family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/badge.css">
 <style>
 :root{--bg:#15132a;--card:#1f1c3b;--card2:#272348;--line:#3a3566;--tx:#ece9ff;--mu:#a49fd0;--gold:#f2c14e;--pink:#e0507f;--vio:#8f78f0;--up:#4fd18b;--dn:#ff6b7a;--t:"Bebas Neue",Impact,sans-serif;--m:"IBM Plex Mono",ui-monospace,monospace;--ec:var(--gold)}
@@ -77,6 +77,22 @@ a{color:var(--gold)}
 .tm.R .faces{justify-content:flex-end}
 .tm.R{background:linear-gradient(240deg,rgba(255,79,94,.35),rgba(255,79,94,.06));text-align:right}
 .tm .n{font:400 26px/1 var(--t)}.tm .p{font:600 22px var(--m)}
+/* Tag the Floor: each game a wall, the owner's pfp sprayed on */
+.walls{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:700px){.walls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wl{--oc:#fff;position:relative;border-radius:10px;padding:10px 10px 8px;min-height:190px;overflow:hidden;border:1px solid #3a3566;
+  background:repeating-linear-gradient(0deg,#ffffff07 0 22px,#0000 22px 24px),repeating-linear-gradient(90deg,#ffffff06 0 46px,#0000 46px 48px),#241f45}
+.wl.mine{border-color:var(--gold)}
+.wl .g{font:700 13px "Space Grotesk",sans-serif;display:flex;gap:6px;align-items:center}
+.wl .x2{font:400 13px "Bebas Neue";background:var(--gold);color:#1b1230;padding:0 5px;border-radius:3px;transform:skew(-10deg)}
+.wl .spr{position:absolute;left:50%;top:50px;margin-left:-38px;transform:rotate(-7deg)}
+.wl .spr .av{width:76px;height:76px;margin:0;border-radius:50%;font:400 28px "Permanent Marker";box-shadow:0 0 0 3px #171331,0 0 0 6px var(--oc),0 0 24px 6px color-mix(in srgb,var(--oc) 45%,transparent)}
+.wl .drip{position:absolute;top:120px;width:3px;border-radius:2px;background:var(--oc);opacity:.6}
+.wl .none{position:absolute;left:0;right:0;top:76px;text-align:center;font:400 20px "Permanent Marker";color:#ffffff30;transform:rotate(-7deg)}
+.wl .ft{position:absolute;left:10px;right:10px;bottom:8px;display:flex;align-items:center;gap:6px;font:600 13px "IBM Plex Mono",monospace}
+.wl .ft .av{width:22px;height:22px;font-size:10px;margin:0;border-radius:50%}
+.wl .ft small{margin-left:auto;color:#a49fd0;display:flex;align-items:center;gap:5px;font-weight:400}
+.wl .you{position:absolute;left:10px;top:28px;font:400 12px "IBM Plex Mono";color:var(--gold)}
 /* pool */
 .pool{display:flex;flex-wrap:wrap;gap:8px}
 .pl{padding:8px 12px 6px;background:var(--card2);border-left:4px solid var(--c);font-size:14px}
@@ -171,7 +187,7 @@ const nameRow = (r, extra = '') => `<tr class="${r.id === me() ? 'me' : ''}${ext
 function header() {
   const E = V.ev, d = Math.min(7, Math.floor((V.now - V.start) / 864e5) + 1);
   document.documentElement.style.setProperty('--ec', E.c);
-  const nextK = { surv: 'NEXT CUT', king: 'NEXT CROWN', bracket: 'ROUND ENDS', quest: 'HOT SIDE CHANGES', big: 'NEW DAY', bvr: 'NEW DAY' }[V.k];
+  const nextK = { surv: 'NEXT CUT', king: 'NEXT CROWN', bracket: 'ROUND ENDS', quest: 'HOT SIDE CHANGES', tag: 'NEW DAY', big: 'NEW DAY', bvr: 'NEW DAY' }[V.k];
   const nextAt = V.k === 'bracket' && V.st.ends ? (V.st.ends.find(t => t > V.now) || V.end) : V.next;
   $('top').innerHTML = `<div><span class="kind">${esc(E.kind.toUpperCase())} · DAY ${d} OF 7</span><h1>This week: <i>${evName(V.k, E.name)}</i></h1></div>
     <div class="timers"><div class="tmr"><div class="k">${nextK}</div><div class="v" data-t="${nextAt}"></div></div><div class="tmr"><div class="k">ENDS</div><div class="v" data-t="${V.end}"></div></div></div>`;
@@ -213,6 +229,17 @@ function stand() {
         return `<div class="stp${have.has(key) ? ' on' : ''}${key === S.hot ? ' hot' : ''}" title="${c} player${c === 1 ? '' : 's'} have it">${esc(nm)}<span class="own"><i style="width:${w}%"></i></span><small>${c} have it</small></div>`; }).join('')}</div>
       ${S.rows.length ? hbar(S.rows.map(r => ({ ...r, n: r.n + (r.full ? ' ⭐' : ''), nm: r.n, v: r.p, t: `${r.p} pts · ${r.s.length}`, c: r.s.length >= S.need ? '' : 'dim' }))) + `<p class="note">Faded = under ${S.need} stamps.</p>`
         : '<p class="empty">No stamps yet.</p>'}`;
+  }
+  if (k === 'tag') {
+    const my = S.my || {}, col = id => `hsl(${hue(id)} 80% 68%)`;
+    h = `<h2>The walls</h2><div class="walls">${S.walls.map(w => { const o = w.own, m = my[w.g];
+      const drips = o ? [18, 41, 63, 80].map((l, i) => `<i class="drip" style="left:${l}%;height:${8 + (l * 7 + i * 13) % 22}px"></i>`).join('') : '';
+      return `<div class="wl${o && o.id === me() ? ' mine' : ''}" style="--oc:${o ? col(o.n) : '#fff'}"><div class="g">${esc(w.n)}${w.x2 ? '<span class="x2">×2</span>' : ''}</div>
+        ${m ? `<span class="you" title="Your score now / your best run">${m[0]} / ${m[1]}</span>` : ''}
+        ${o ? `<div class="spr">${av(o.id, o.n, 1)}</div>${drips}` : '<div class="none">untagged</div>'}
+        <div class="ft">${o ? `<span title="Best run">${o.pk}</span>` : ''}${o && w.next ? `<small>${av(w.next.id, w.next.n)}${o.pk - w.next.pk} back</small>` : ''}</div></div>`; }).join('')}</div>
+      ${S.sh.length ? `<div class="ch-h" style="margin-top:14px">WALLS HELD</div>` + hbar(S.sh.map(r => ({ ...r, n: '', nm: r.n, v: r.s, t: `${r.s}` }))) : ''}
+      <p class="note">${me() ? 'Gold numbers = your score now / your best run on that game. ' : ''}×2 wall = Game of the Week, pays a double share.</p>`;
   }
   if (k === 'big') {
     h = `<h2>Biggest hits</h2>${S.rows.length ? hbar(S.rows.map((r, i) => ({ ...r, n: `${i + 1}. ${r.n}`, nm: r.n, v: r.x, t: `${r.x}x · ${money(r.b)}`, c: i < 3 ? '' : 'dim' }))) + `<p class="note">Top 3 get paid.</p>` : '<p class="empty">No 3x wins yet.</p>'}`;
