@@ -260,7 +260,7 @@ function draw() {
     + `<div><small>THE HOUSE</small><b>${short(c.seed)}</b></div>`
     + `<div><small>WEEK CLOSES IN</small><b>${left(w.end - now)}</b></div>`;
   chart();
-  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', dividend: 'Dividends' };
+  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', packs: 'Card packs', dividend: 'Dividends' };
   const lines = w.lines || [], tables = lines.filter(x => !LN[x.k]).reduce((t, x) => t + x.v, 0);
   $('parts').innerHTML = (c.bank ? [
     ['House result', w.bank, 'this week, everything the house won or paid'],

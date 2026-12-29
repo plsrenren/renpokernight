@@ -24,7 +24,7 @@
 //     rakeback, jackpot paid, punch cards, side hustle), plus open rides at what they're worth now (free ones too). The house's seat is
 //     BANK.seat ($20,000) so members own about a fifth. Players get all their rakeback back (RAKE.fundCuts 0 from that week). New chips the house
 //     prints for players (day job, poker night rewards, lottery, staff gifts incl. poker free seats, /beg, the $25 starting lots) stay outside.
-//     Casino costs it DOES pay (BANK.costs, Dec 28 2026, Renato: "the fund is a trade"): jackpot seeds, event prizes, Blue vs Red prizes, team pot + team $25, dividends.
+//     Casino costs it DOES pay (BANK.costs, Dec 28 2026, Renato: "the fund is a trade"): jackpot seeds, event prizes, Blue vs Red prizes, team pot + team $25, dividends; and it EARNS the Study Cards pack money (BANK.flow 'packs', Dec 29 2026).
 //     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
 //     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held; also 'u:<id>' = a copy of hf:m and '~px' = the
@@ -39,7 +39,8 @@ export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5,
 export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z'),
   // Casino costs the bank also pays (Dec 28 2026, Renato: "the fund is a trade", it should lose sometimes): house books lines outside the
   // Players vs the House score (hs:wk, - = paid out) + the team $25s (money flow mf:wk, + = paid out). Not poker free seats (staff gifts) or /beg.
-  costs: ['jackpot seed', 'events', 'blue vs red', 'team bonus', 'dividend'], flow: ['team $25'] };
+  // 'packs' (Dec 29 2026, Renato): Study Cards packs bought ($100 less dupe refunds, mf:wk is - when the house gains) count as house income.
+  costs: ['jackpot seed', 'events', 'blue vs red', 'team bonus', 'dividend'], flow: ['team $25', 'packs'] };
   // Monday payouts (events, Blue vs Red, team) land in the new week's books: before the close they're in its price (totNow counts the new week), after it they move the new week's.
 const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = v => v === 2 ? BANK.seat : FUND.seed;
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
