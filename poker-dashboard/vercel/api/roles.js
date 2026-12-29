@@ -45,7 +45,7 @@ async function readBody(req) {
 
 export default async function handler(req, res) {
   try {
-    // Wednesday's weekly casino rakeback (Vercel cron, see vercel.json). Pays only last week, only once, never before Wednesday, so any caller is harmless.
+    // Casino rakeback (Vercel cron Saturday + Wednesday, see vercel.json): Saturday's early part of this week, Wednesday's rest of last week, each only once, never early, so any caller is harmless.
     // Moved off Monday on Nov 28 2026 (Renato) so the free chips don't all land on one day.
     const q = new URL(req.url, 'http://x').searchParams;
     if (q.has('rakeback')) {

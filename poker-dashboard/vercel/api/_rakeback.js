@@ -4,44 +4,81 @@
 // (no cap since Dec 3 2026), and the bot posts a plain-text "who got what" note in #casino. The note only shows what people get back,
 // never what they lost (Renato's call). Nets and bets are counted as hands finish (houseCmds in _blackjack.js).
 // Run by the Vercel cron (vercel.json -> /api/roles?rakeback=1). Safe to call any time: each finished week pays once.
-import { kv, money, FEED_KEEP, weekStart, weekKey, rakeFor, rakeSlice, RAKE, RAKE_DAY } from './_blackjack.js';
+// Weekend rakeback (Dec 29 2026, Renato's yes): on Saturday's reset (EARLY_DAY) the cron also pays the bets part (RAKE.volume) of what
+// everyone bet so far THIS week (payEarly, rakeEarly, once via rb:edone:<week>, amounts kept in rb:early:<week>), and Wednesday pays
+// the rest: the full week (rakeFor) minus that. The 10% of a down week still waits for the whole week, so the total is unchanged.
+// rb:paid:<week> = everything paid for the week (both parts). Books 'rakeback' in hs:wk:<week> either day (the Vs the house score counts owed minus paid).
+import { kv, money, FEED_KEEP, weekStart, weekKey, rakeFor, rakeSlice, rakeEarly, RAKE, RAKE_DAY, EARLY_DAY } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
 const pairs = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
 
-/** Who gets what from week wk's rb:wk (nets) and rb:vol (bets) hashes: [{ id, net, vol, amt, hf (the House Fund's slice) }], biggest first. */
-export function rakeList(netRaw, volRaw, wk) {
-  const net = pairs(netRaw), vol = pairs(volRaw);
+/** Who gets what from week wk's rb:wk (nets) and rb:vol (bets) hashes: [{ id, net, vol, amt, hf (the House Fund's slice) }], biggest first.
+ *  earlyRaw = rb:early:<wk> (what Saturday already paid), taken off amt. */
+export function rakeList(netRaw, volRaw, wk, earlyRaw) {
+  const net = pairs(netRaw), vol = pairs(volRaw), early = pairs(earlyRaw);
   return [...new Set([...Object.keys(net), ...Object.keys(vol)])]
-    .map(id => ({ id, net: Math.round((+net[id] || 0) * 100) / 100, vol: Math.round((+vol[id] || 0) * 100) / 100, amt: rakeFor(net[id], vol[id], wk), hf: rakeSlice(net[id], vol[id], wk) }))
+    .map(id => ({ id, net: Math.round((+net[id] || 0) * 100) / 100, vol: Math.round((+vol[id] || 0) * 100) / 100, amt: Math.round((rakeFor(net[id], vol[id], wk) - (+early[id] || 0)) * 100) / 100, hf: rakeSlice(net[id], vol[id], wk) }))
     .filter(p => p.amt >= 0.01).sort((a, b) => b.amt - a.amt);
 }
 
-/** The #casino note. Mentions show names without pinging anyone. */
-export function rakeText(people, from, to) {
+/** The #casino note. Mentions show names without pinging anyone. early = Saturday's part of the week still being played. */
+export function rakeText(people, from, to, early) {
   const lines = people.map(p => `<@${p.id}> **+${money(p.amt)}**`);
-  let text = [`💸 **Weekly rakeback** · ${day(from)} to ${day(to)} · thanks for playing`, ...lines,
-    `-# Already in your balance · every Wednesday`].join('\n');
+  let text = (early ? [`💸 **Weekend rakeback** · ${day(from)} to ${day(to)} · ${RAKE.volume * 100}% of what you bet so far`, ...lines,
+    `-# Already in your balance · the rest of the week lands Wednesday`]
+    : [`💸 **Weekly rakeback** · ${day(from)} to ${day(to)} · thanks for playing`, ...lines,
+    `-# Already in your balance · Saturdays + Wednesdays`]).join('\n');
   if (text.length > 1990) text = text.slice(0, 1985) + '…';
   return text;
 }
 
-/** Pays last week's rakeback once, from Wednesday's reset on (RAKE_DAY). Returns a short report. */
+/** The cron: Saturday's early part of this week + Wednesday's rest of last week, each only once and never early. */
 export async function payRakeback(now = Date.now()) {
+  const week = await payWeek(now);
+  let early; try { early = await payEarly(now); } catch (e) { console.error('rake early', e); early = { error: e.message }; }
+  return { ...week, early };
+}
+
+/** Saturday (EARLY_DAY): pays the bets part of this week's rakeback so far, once. */
+export async function payEarly(now = Date.now()) {
+  const from = weekStart(now), wk = weekKey(now), at = from + EARLY_DAY * 864e5;
+  if (now < at) return { week: wk, skipped: 'pays on Saturday' };
+  const [first] = await kv(['SET', 'rb:edone:' + wk, String(now), 'NX', 'EX', 120 * 86400]);
+  if (!first) return { week: wk, skipped: 'already paid' };
+  const [volRaw, names] = await kv(['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'bj:name']);
+  const v = pairs(volRaw), nm = pairs(names);
+  const people = Object.keys(v).map(id => ({ id, vol: Math.round((+v[id] || 0) * 100) / 100, amt: rakeEarly(v[id], wk) })).filter(p => p.amt >= 0.01).sort((a, b) => b.amt - a.amt);
+  if (!people.length) return { week: wk, paid: [] };
+  const total = Math.round(people.reduce((s, p) => s + p.amt, 0) * 100) / 100, cmds = [];
+  for (const p of people) {
+    cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, p.amt], ['HSET', 'rb:early:' + wk, p.id, p.amt], ['HINCRBYFLOAT', 'rb:paid:' + wk, p.id, p.amt],
+      ['LPUSH', 'cas:feed', JSON.stringify({ id: p.id, name: nm[p.id] || 'Someone', game: 'rakeback', why: `weekend · ${day(from)} to ${day(at)}`, net: p.amt, src: 'night', at: now })]);
+  }
+  cmds.push(['EXPIRE', 'rb:early:' + wk, 120 * 86400], ['EXPIRE', 'rb:paid:' + wk, 120 * 86400], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1],
+    ['HINCRBYFLOAT', 'hs:wk:' + wk, 'rakeback', -total], ['HINCRBYFLOAT', 'hs:all', 'rakeback', -total]);
+  await kv(...cmds);
+  let posted;
+  try { posted = await postCasino({ content: rakeText(people, from, at, true), allowed_mentions: { parse: [] } }); } catch (e) { console.error('rakeback early post', e); posted = 'failed: ' + e.message; }
+  return { week: wk, total, posted, paid: people.map(p => ({ name: nm[p.id] || p.id, bet: p.vol, amt: p.amt })) };
+}
+
+/** Pays last week's rakeback once (minus Saturday's part), from Wednesday's reset on (RAKE_DAY). Returns a short report. */
+async function payWeek(now = Date.now()) {
   await rakeUncap(now);
   const to = weekStart(now), from = to - 7 * 864e5, wk = weekKey(from);
   if (now < to + RAKE_DAY * 864e5) return { week: wk, skipped: 'pays on Wednesday' };
   const [first] = await kv(['SET', 'rb:done:' + wk, String(now), 'NX', 'EX', 120 * 86400]);
   if (!first) return { week: wk, skipped: 'already paid' };
-  const [netRaw, volRaw, names] = await kv(['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'bj:name']);
-  const people = rakeList(netRaw, volRaw, wk), nm = pairs(names);
+  const [netRaw, volRaw, names, earlyRaw] = await kv(['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk], ['HGETALL', 'bj:name'], ['HGETALL', 'rb:early:' + wk]);
+  const people = rakeList(netRaw, volRaw, wk, earlyRaw), nm = pairs(names);
   if (!people.length) return { week: wk, paid: [] };
   const total = Math.round(people.reduce((s, p) => s + p.amt, 0) * 100) / 100, slice = Math.round(people.reduce((s, p) => s + p.hf, 0) * 100) / 100;
   const cmds = [];   // the House Fund's slice (slice) is counted live in the fund's price and settled at the Monday close (rakeOf in _fund.js), so nothing to book here
   for (const p of people) {
-    cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, p.amt], ['HSET', 'rb:paid:' + wk, p.id, p.amt],
+    cmds.push(['HINCRBYFLOAT', 'bj:bal', p.id, p.amt], ['HINCRBYFLOAT', 'rb:paid:' + wk, p.id, p.amt],
       ['LPUSH', 'cas:feed', JSON.stringify({ id: p.id, name: nm[p.id] || 'Someone', game: 'rakeback', why: `${day(from)} to ${day(to)}`, net: p.amt, src: 'night', at: now })]);
   }
   cmds.push(['EXPIRE', 'rb:paid:' + wk, 120 * 86400], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1],

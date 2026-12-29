@@ -200,7 +200,7 @@ function view(p) {
   if (mf['team $25']) { cats.perk = r2((cats.perk || 0) + mf['team $25']); lines['team $25'] = mf['team $25']; }
   if (mf.packs) { cats.packs = r2((cats.packs || 0) + mf.packs); lines.packs = mf.packs; }
   const house = r2(Object.values(cats).reduce((t, v) => t + v, 0));   // players' side: + = house paid more than it took
-  const owed = p === 'wk' || p === 'day' ? (!hs.rakeback ? D.owed : 0) : 0;
+  const owed = p === 'wk' || p === 'day' ? Math.max(0, r2(D.owed + (+hs.rakeback || 0))) : 0;
   return { p, hs, mf, job, claims, trouble, night, nightT: r2(night['Night rewards'] + night.RSVP + night.Lottery), cats, lines, house, label, since, owed };
 }
 

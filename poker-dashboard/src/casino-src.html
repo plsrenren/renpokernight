@@ -1562,7 +1562,7 @@ function vsMore(V) {
   const bars = games.length ? `<div class="legend"><span>◀ house up</span><span>players up ▶</span></div><div class="gl">${games.map(x => `<div class="gr"><span class="n">${VS_GAMES[x.k]}${f && f.short === VS_GAMES[x.k] ? `<span class="ftag" style="--gc:${f.css}">GOTW</span>` : ''}</span>
       <span class="mid"><i class="${x.players >= 0 ? 'p' : 'h'}" style="width:${Math.abs(x.players) / cap * 50}%"></i></span><span class="m ${tone(x.players)}">${sgnMoney(x.players)}</span></div>`).join('')}</div>`
     : '<div class="vnote">No hands at the house games yet this week.</div>';
-  const steps = [['Table games', 'all the games above', gsum], ['Rakeback', rake.owed === false ? 'paid' : 'owed so far, paid Wednesday', +rake.players || 0], ['Jackpot', 'into the pot this week', jp]];
+  const steps = [['Table games', 'all the games above', gsum], ['Rakeback', rake.owed === false ? 'paid' : 'owed so far, paid Saturday + Wednesday', +rake.players || 0], ['Jackpot', 'into the pot this week', jp]];
   let run = 0;
   const rows = steps.map(([n, why, v], i) => { run += v; return `<div class="tr" style="--i:${i}"><span class="op">${i ? '+' : ''}</span><span class="tn">${n}<small>${why}</small></span><b class="${tone(v)}">${sgnMoney(v)}</b>
       <span class="rt">${i && i < steps.length - 1 ? `<span>↳</span> ${money(run)}` : ''}</span></div>`; }).join('');
@@ -1607,7 +1607,7 @@ function lobby() {
   // House Fund slice (me.rkf, from the week of Dec 21) is NOT shown (Dec 21 2026, Renato): both parts are your share after it, so they still add up to the total.
   // me.rkPend = last week's rakeback still to come on Wednesday (a small note).
   const vol = +me.vol || 0, rk = +me.rake || 0, rkf = +me.rkf || 0, rkG = rk + rkf, rkVol = rkG > 0 ? Math.round(Math.min(rkG, vol * 0.0025) * rk / rkG * 100) / 100 : 0, rkDown = Math.max(0, Math.round((rk - rkVol) * 100) / 100);   // the parts add up to the total (only you see yours)
-  const rkTip = `<span class="rktip" role="tooltip"><span><i>Bet this week</i><b>${money(vol)}</b></span><span><i>From your bets</i><b>${money(rkVol)}</b></span><span><i>From a down week</i><b>${money(rkDown)}</b></span><span class="rktot"><i>Rakeback so far</i><b>${money(rk)}</b></span><small>Paid next Wednesday.${+me.rkPend > 0 ? ` Last week's ${money(+me.rkPend)} lands this Wednesday.` : ''}</small></span>`;
+  const rkTip = `<span class="rktip" role="tooltip"><span><i>Bet this week</i><b>${money(vol)}</b></span><span><i>From your bets</i><b>${money(rkVol)}</b></span><span><i>From a down week</i><b>${money(rkDown)}</b></span><span class="rktot"><i>Rakeback so far</i><b>${money(rk)}</b></span><small>${+me.rkEarly > 0 ? `${money(+me.rkEarly)} paid Saturday, the rest next Wednesday.` : 'Your bets part lands Saturday, the rest next Wednesday.'}${+me.rkPend > 0 ? ` Last week's ${money(+me.rkPend)} lands this Wednesday.` : ''}</small></span>`;
   const rows = [`<div class="rk" tabindex="0"><span>Rakeback so far <em class="rki" aria-hidden="true">i</em></span><b>${money(me.rake || 0)}</b>${rkTip}</div>`];
   if (L) rows.push(`<button class="go" data-lot><span>${esc(L.quarter)} lottery tickets</span><b>${mineL ? `${mineL.t} (${(100 * mineL.t / (lotTot || 1)).toFixed(1)}%)` : '0'}</b></button>`);
   rows.push(`<a class="go" href="/collection"><span>Cosmetics</span><b>${COS ? `${COS.own}/${COS.all}` : 'See yours'}</b></a>`);
