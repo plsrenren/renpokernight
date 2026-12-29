@@ -59,6 +59,19 @@ h2{font:400 24px/1 var(--t);margin:0 0 10px;letter-spacing:.06em;color:var(--gol
 .row:last-child{border-bottom:0}
 .row span:first-child{color:var(--mu)}
 .row span:last-child{font-family:var(--m);font-size:13px;white-space:nowrap}
+/* This week, house bank (Dec 29 2026, Renato asked for a neater card, option B): result, in-vs-out bar, 5 groups with size bars */
+.bk-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.bk-h small{font-size:10px;letter-spacing:.08em;color:var(--mu)}.bk-h b{font:600 26px/1 var(--m);white-space:nowrap}
+.bk-sp{display:flex;height:10px;gap:2px;margin:10px 0 4px}.bk-sp i{display:block;height:100%;min-width:2px}
+.bk-lg{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mu);margin-bottom:6px}.bk-lg b{font:600 11.5px var(--m)}
+.bk{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.bk .n{color:var(--mu)}.bk .n small{font-size:11px}
+.bk .bar{height:8px;background:#171530;position:relative}.bk .bar i{position:absolute;inset:0 auto 0 0}
+.bk .v{font-family:var(--m);white-space:nowrap;text-align:right}
+button.bk{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.bk .n::after{content:" ▸";color:var(--gold)}button.bk.open .n::after{content:" ▾"}
+.bk-d{display:none;padding:2px 0 6px 12px;border-bottom:1px solid var(--line)}.bk-d.open{display:block}
+.bk-d .row{font-size:12px;border-bottom:0;padding:3px 0}
 .parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
 .parts div{background:var(--card2);padding:8px 10px}
 .parts .k{font-size:10px;letter-spacing:.08em;color:var(--mu);text-transform:uppercase}
@@ -142,6 +155,32 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n, sign) => { n = Math.round((+n || 0) * 100) / 100; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
+// This week on the house bank: groups Casino tables / Card packs / Jackpot (paid + seeds) / Rakeback / Prizes & perks (everything else), biggest bar = 100%
+function bankWeek(w, lines, tables, LN) {
+  const v = k => lines.filter(x => x.k === k).reduce((t, x) => t + x.v, 0);
+  const sub = ks => lines.filter(x => ks.includes(x.k)).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map(x => ({ n: LN[x.k], v: x.v }));
+  const jp = ['jackpot', 'jackpot seed'], other = Object.keys(LN).filter(k => !['packs', 'rakeback', ...jp].includes(k));
+  const G = [
+    { n: 'Casino tables', v: tables },
+    { n: 'Card packs', v: v('packs') },
+    { n: 'Jackpot', v: v('jackpot') + v('jackpot seed'), d: sub(jp).map(x => ({ n: x.n === 'Jackpot paid' ? 'Paid to winners' : 'New pot seeds', v: x.v })) },
+    { n: 'Rakeback <small>(owed so far)</small>', v: v('rakeback') },
+    { n: 'Prizes &amp; perks', v: other.reduce((t, k) => t + v(k), 0), d: sub(other) },
+  ].filter(g => Math.abs(g.v) >= 0.005 || (g.d && g.d.length));
+  if (w.on) G.push({ n: `Open rides <small>(${w.on}, worth now)</small>`, v: w.open });
+  const vals = [tables, ...lines.filter(x => LN[x.k]).map(x => x.v)];
+  const inn = vals.filter(x => x > 0).reduce((t, x) => t + x, 0), out = -vals.filter(x => x < 0).reduce((t, x) => t + x, 0);
+  const max = Math.max(...G.map(g => Math.abs(g.v)), 0.01);
+  const bar = g => `<span class="bar"><i style="width:${(Math.abs(g.v) / max * 100).toFixed(1)}%;background:var(--${g.v >= 0 ? 'up' : 'dn'})"></i></span><span class="v ${cls(g.v)}">${money(g.v, 1)}</span>`;
+  return `<div class="bk-h"><small>HOUSE RESULT</small><b class="${cls(w.bank)}">${money(w.bank, 1)}</b></div>`
+    + (inn + out > 0 ? `<div class="bk-sp"><i style="flex:${inn};background:var(--up)"></i><i style="flex:${out};background:var(--dn)"></i></div>`
+      + `<div class="bk-lg"><span>In <b class="pos">${money(inn)}</b></span><span>Out <b class="neg">${money(out)}</b></span></div>` : '')
+    + G.map((g, i) => g.d && g.d.length > 1
+      ? `<button class="bk${bkOpen[g.n] ? ' open' : ''}" data-bk="${esc(g.n)}"><span class="n">${g.n}</span>${bar(g)}</button><div class="bk-d${bkOpen[g.n] ? ' open' : ''}">${g.d.map(x => `<div class="row"><span>${x.n}</span><span class="${cls(x.v)}">${money(x.v, 1)}</span></div>`).join('')}</div>`
+      : `<div class="bk"><span class="n">${g.n}</span>${bar(g)}</div>`).join('');
+}
+const bkOpen = {};   // groups opened this visit (kept through redraws)
+document.addEventListener('click', ev => { const b = ev.target.closest('button[data-bk]'); if (!b) return; bkOpen[b.dataset.bk] = !bkOpen[b.dataset.bk]; b.classList.toggle('open'); b.nextElementSibling.classList.toggle('open'); });
 const cls = n => n > 0.004 ? 'pos' : n < -0.004 ? 'neg' : '';
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = wk => { const d = new Date(wk + 'T16:00:00Z'); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
@@ -262,18 +301,15 @@ function draw() {
   chart();
   const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', packs: 'Card packs', dividend: 'Dividends' };
   const lines = w.lines || [], tables = lines.filter(x => !LN[x.k]).reduce((t, x) => t + x.v, 0);
-  $('parts').innerHTML = (c.bank ? [
-    ['House result', w.bank, 'this week, everything the house won or paid'],
-    ['Casino tables', tables, 'every house game'],
-    ['Open rides now', w.open, `${w.on} open, worth now`],
-  ] : [
+  // house bank: no boxes, one result + in/out bar + 5 groups (Renato, Dec 29 2026: "theres gotta be a neater way")
+  $('parts').style.display = c.bank ? 'none' : '';
+  if (!c.bank) $('parts').innerHTML = [
     ['Closed rides', w.rides, `${w.n} closed this week`],
     ['Open rides now', w.open, `${w.on} open, worth now`],
     [w.l ? 'Liquidations' : 'Rakeback slice', w.l ? w.liq : w.rake, w.l ? `${w.l} liquidated this week` : 'grows as people play'],
-  ]).map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
+  ].map(p => `<div><div class="k">${p[0]}</div><div class="v ${cls(p[1])}">${money(p[1], 1)}</div><div class="d">${esc(p[2])}</div></div>`).join('');
   const e = f.est;
-  $('wk').innerHTML = c.bank ? `<div class="row"><span>Casino tables</span><span class="${cls(tables)}">${money(tables, 1)}</span></div>`
-      + lines.filter(x => LN[x.k]).map(x => `<div class="row"><span>${LN[x.k]}${x.k === 'rakeback' ? ' (owed so far)' : ''}</span><span class="${cls(x.v)}">${money(x.v, 1)}</span></div>`).join('')
+  $('wk').innerHTML = c.bank ? bankWeek(w, lines, tables, LN)
     : (w.l ? `<div class="row"><span>Rakeback slice (${Math.round((c.rakeCut || 0.1) * 100)}%)</span><span class="${cls(w.rake)}">${money(w.rake, 1)}</span></div>` : '')
     + (w.tbl ? `<div class="row"><span>Table share (${Math.round((c.tableCut || 0.05) * 100)}% of the house)</span><span class="${cls(w.tbl)}">${money(w.tbl, 1)}</span></div>` : '')
     + (w.jp ? `<div class="row"><span>Jackpot share (${Math.round((c.jpCut || 0.05) * 100)}%)</span><span class="${cls(w.jp)}">${money(w.jp, 1)}</span></div>` : '')
