@@ -99,6 +99,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;cursor:pointer;margin-top:8px;color:var(--mu)}
 .chk input{width:18px;height:18px;accent-color:var(--pink);flex:none}
 .sk{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.lot{padding:9px 0;border-bottom:1px solid var(--line)}.lot:last-child{border-bottom:0}
+.lot .a{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lot .a b{font-weight:500;white-space:nowrap}.lot .a small{font:12px var(--m);color:var(--mu)}.lot .a>span{font:600 15px var(--m);white-space:nowrap}
+.lot .b{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;font:12.5px var(--m)}.lot .b .lock{margin-top:0}
 .sk h3{font:400 15px var(--t);letter-spacing:.1em;color:var(--mu);margin:0 0 2px}
 .howto{margin-top:14px;font-size:13px;color:var(--mu);line-height:1.55}
 .howto summary{cursor:pointer;color:var(--tx);font-weight:600}.howto ul{margin:8px 0 0;padding-left:18px}.howto li{margin:3px 0}
@@ -127,7 +130,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
  </div>
  <div class="col">
   <div class="card" id="youC"><div id="you"></div>
-    <div id="stakeCard" class="sk"><h3>Your stake</h3><div class="scroll" id="lots"></div>
+    <div id="stakeCard" class="sk"><h3>Your stake</h3><div id="lots"></div>
       <label class="tog" id="payL"><input type="checkbox" id="payX"> <b>Pay my profit out every Monday</b></label><div id="mon" class="note"></div></div>
   </div>
   <div class="card" id="memC"><h2>Who's in</h2><div class="scroll" id="mem"></div></div>
@@ -315,8 +318,10 @@ function draw() {
   $('stakeCard').style.display = me ? '' : 'none';
   if (me) {
     const row = (n, ls) => { if (!ls.length) return ''; const inA = ls.reduce((t, l) => t + l.c, 0), v = ls.reduce((t, l) => t + l.v, 0), ends = ls.map(l => l.ends - now).sort((a, b) => a - b), pen = ls.reduce((t, l) => t + l.v * l.pen, 0);
-      return `<tr><td>${n}<br>${n === 'Unlocked' ? '<span class="lock ok">CASH OUT ANY TIME</span>' : `<span class="lock">🔒 ${ends.length > 1 && ends[ends.length - 1] - ends[0] > 36e5 ? 'next in ' + left(ends[0]) + ', all in ' + left(ends[ends.length - 1]) : left(ends[0])}</span>`}</td><td>${money(inA)}</td><td>${money(v)}</td></tr>`; };
-    $('lots').innerHTML = lots.length ? `<table><thead><tr><th></th><th>In</th><th>Worth now</th></tr></thead><tbody>${row('Unlocked', unl)}${row('Locked', lck)}</tbody></table>` : '';
+      // two-line rows (Dec 29 2026, Renato's pick A): name + what you put in + worth now, then the lock tag + your +/- (no table, so it never scrolls)
+      const lk = n === 'Unlocked' ? '<span class="lock ok">ANY TIME</span>' : `<span class="lock">🔒 ${ends.length > 1 && ends[ends.length - 1] - ends[0] > 36e5 ? 'NEXT ' + left(ends[0]) + ' · ALL ' + left(ends[ends.length - 1]) : left(ends[0])}</span>`;
+      return `<div class="lot"><div class="a"><b>${n} <small>in ${money(inA)}</small></b><span>${money(v)}</span></div><div class="b">${lk}<span class="${cls(v - inA)}">${money(v - inA, 1)}</span></div></div>`; };
+    $('lots').innerHTML = lots.length ? row('Unlocked', unl) + row('Locked', lck) : '';
     $('payX').checked = !!me.pay; $('payX').disabled = false;
     const prof = lots.reduce((t, l) => t + Math.max(0, l.v - l.c), 0);
     $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund.';
