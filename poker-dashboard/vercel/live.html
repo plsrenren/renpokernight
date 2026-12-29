@@ -219,6 +219,20 @@ html .pfw .pl-cstk { z-index: 20 !important; pointer-events: none; filter: drop-
 .hero-zone { position: relative; width: 100%; max-width: 640px; height: 100%; background: rgba(15, 12, 34, .68); border: 1.5px solid rgba(241,199,91,.55); padding: 8px 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; z-index: 3; overflow: visible; }
 .hero-zone.turn { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 22px rgba(241,199,91,.35); }
 .hero-zone.jpspot { box-shadow: 0 0 0 2px var(--gold), 0 0 26px rgba(241,199,91,.65); }
+/* envy bonus (Dec 29 2026): the list + your week at the top left of the felt, a short pop when one pays, the seat that hit it glows */
+.envy { position: absolute; left: 14px; top: 14px; z-index: 6; width: 190px; background: rgba(12,10,30,.75); border: 1px solid rgba(142,224,176,.35); padding: 7px 9px 4px; font-size: 11.5px; }
+.envy .hd { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font: 600 11.5px/1 var(--mono); padding-bottom: 4px; border-bottom: 1px solid rgba(142,224,176,.25); }
+.envy .hd b { color: var(--up); } .envy .hd span { color: var(--soft); }
+.envy .r { display: flex; justify-content: space-between; padding: 3px 0; line-height: 1.2; } .envy .r b { font: 600 11.5px var(--mono); color: var(--up); }
+.mate.envyspot, .hero-zone.envyspot { box-shadow: 0 0 0 2px var(--up), 0 0 20px rgba(142,224,176,.5); }
+.envy-pop { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 60; background: #15132a; border: 2px solid var(--up); padding: 9px 18px; display: grid; justify-items: center; gap: 2px; min-width: 230px; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: envyIn .35s both; pointer-events: none; }
+.envy-pop b { font: 400 18px var(--title); letter-spacing: .14em; color: var(--up); } .envy-pop span { font-size: 14px; } .envy-pop em { font: 600 13px var(--mono); font-style: normal; color: var(--up); }
+.envy-pop.gold { border-color: var(--gold); } .envy-pop.gold b { color: var(--gold); } .envy-pop.dim { border-color: var(--line); } .envy-pop.dim em { color: var(--soft); }
+.envy-pop.out { opacity: 0; transform: translate(-50%, -12px); transition: .5s; }
+@keyframes envyIn { from { opacity: 0; transform: translate(-50%, -16px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .envy-pop { animation: none; } }
+@media (max-width: 760px) { .envy { left: 8px; top: 8px; width: auto; cursor: pointer; } .envy .hd { border-bottom: 0; padding-bottom: 2px; }
+  .envy:not(.open) .r { display: none; } .envy.open { width: 170px; } .envy.open .hd { border-bottom: 1px solid rgba(142,224,176,.25); padding-bottom: 4px; } .envy .r { font-size: 10.5px; padding: 2px 0; } }
 .hero-head { width: 100%; height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; overflow: visible; }
 .hero-who { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; }
 .hero-who .st-np { max-width: 150px; }
@@ -520,15 +534,15 @@ function take(j) {
   if (j.ably !== undefined) S.ably = j.ably;
   if (j.table && S.table && j.table.v < S.table.v) return; // an answer slower than a live update: keep the newer table
   if (j.table) { S.table = j.table; skew = j.table.now - Date.now(); }
-  if ('me' in j) { S.me = j.me || null; myKey = keyOf(S.table); }
-  render(); schedule(); jpLive(S.table);
+  if ('me' in j) { const ev = S.me && S.me.envy; S.me = j.me || null; if (S.me && !S.me.envy && ev) S.me.envy = ev; myKey = keyOf(S.table); } // your envy week only comes with a GET
+  render(); schedule(); jpLive(S.table); envyLive(S.table);
 }
 // your own bits (UTH hole cards, chips after a round) only come with your own answer: fetch once per new deal / street / result
 const keyOf = t => t ? [t.round, t.phase, t.board.length].join(':') : '';
 let myKey = '';
 function onTable(t) { if (S && S.table && t.v <= S.table.v) return; S.table = t; skew = t.now - Date.now();
   if (S.me && mySeat() >= 0 && keyOf(t) !== myKey) { myKey = keyOf(t); api().catch(() => {}); }
-  render(); schedule(); jpLive(t); }
+  render(); schedule(); jpLive(t); envyLive(t); }
 // ---------- casino jackpot hit on this table's hands (Nov 26 2026): the winner gets the gold card (table kit jpCard),
 // everyone else the banner (jpBanner) + a spotlight on the winner's seat. The table update that paid it carries t.jp (see payOut in api/_live.js).
 let jpSpot = null; const jpDone = new Set();
@@ -543,6 +557,34 @@ function jpLive(t) {
     }, 2600);
   });
 }
+// ---------- envy bonus (Dec 29 2026, see ENVY in api/_livegame.js): the update that paid it carries t.envy = [{ id (who got it), by, byName,
+// hand, amt (paid after the weekly cap), lk (1 = +1 luck), wk (their week so far) }]. You get a short pop; the seat that hit it glows.
+let envySpot = null, envyOpen = false, envyBusy = false; const envyDone = new Set(), envyQ = [];
+function envyPop(html, cls) { envyQ.push([html, cls]); if (!envyBusy) { envyBusy = true; setTimeout(envyNext, 2600); } }
+function envyNext() { const it = envyQ.shift(); if (!it) { envyBusy = false; return; }
+  const d = document.createElement('div'); d.className = 'envy-pop ' + it[1]; d.innerHTML = it[0]; document.body.appendChild(d); if (SND.win) SND.win();
+  setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => { d.remove(); envyNext(); }, 3100); }
+function envyLive(t) {
+  if (!t || !t.envy || !t.envy.length) return;
+  const me = S && S.me ? S.me.id : null, mine = new Set();
+  let fresh = false;
+  t.envy.forEach(e => {
+    const k = t.round + ':' + e.id + ':' + e.by; if (envyDone.has(k)) return; envyDone.add(k); fresh = true;
+    envySpot = { id: e.by, round: t.round };
+    if (e.id === me) { S.me.envy = { wk: e.wk, lk: Math.min(t.envyCfg.luck, ((S.me.envy || {}).lk || 0) + e.lk) };
+      envyPop(`<b>ENVY</b><span>${esc(e.byName)} hit ${esc(e.hand.toLowerCase())}</span><em>${[e.amt ? '+' + money(e.amt) : '', e.lk ? '+1 luck' : ''].filter(Boolean).join(' · ') || 'Capped this week'}</em>`, e.amt || e.lk ? '' : 'dim'); }
+    if (e.by === me && !mine.has(e.hand)) { mine.add(e.hand); const amt = (t.envyCfg.list.find(r => r[0] === e.hand) || [])[1] || 0;
+      envyPop(`<b>${esc(e.hand.toUpperCase())}</b><em>The table gets +${money(amt)} envy</em>`, 'gold'); }
+  });
+  if (fresh) render();
+}
+function envyHTML(t) {
+  const c = t.envyCfg; if (!c || !c.list.length) return '';
+  const wk = S.me && S.me.envy ? S.me.envy.wk : null;
+  return `<div class="envy${envyOpen ? ' open' : ''}" id="envy" title="Someone hits one of these: everyone else with a bet that round gets it, on the house"><div class="hd"><b>ENVY</b>${wk !== null ? `<span>${money(wk)} / ${money(c.cap)}</span>` : ''}</div>
+    ${c.list.map(([n, b]) => `<div class="r"><span>${esc(n)}</span><b>+$${b}</b></div>`).join('')}</div>`;
+}
+const envyOn = (t, s) => envySpot && envySpot.id === s.id && envySpot.round === t.round && t.phase === 'done';
 if (window.LIVE_API) window.liveUpdate = onTable; // the preview's stand-in for Ably
 let pressed = null; // the dock button just tapped (stays lit while the table answers, like /casino)
 async function act(body, okMsg) {
@@ -718,7 +760,7 @@ function feltHTML(t) {
   const others = t.seats.map((s, i) => ({ s, i })).filter(x => x.i !== me);
   const rail = `<div class="rail${me < 0 ? ' five' : ''}">${others.map(({ s, i }) => mateHTML(t, s, i, resStyle)).join('')}</div>`;
   const hero = me >= 0 && ms ? heroHTML(t, ms, me, resStyle) : '';
-  return `${shoe}<div class="dealer-zone">${top}</div>${status}${rail}${hero}${switchHTML(t)}`;
+  return `${shoe}${envyHTML(t)}<div class="dealer-zone">${top}</div>${status}${rail}${hero}${switchHTML(t)}`;
 }
 /** baccarat: Player + Banker hands where the dealer sits, dealt P B P B (+ third cards), totals and WINS after the last card */
 function bacHTML(t, resDelay) {
@@ -790,7 +832,7 @@ function mateHTML(t, s, i, resDelay) {
   const stake = uth ? s.bet * 2 + (s.play || 0) + s.side : (s.hands ? s.hands.reduce((a, h) => a + h.bet, 0) : s.bet) + s.side + (s.side2 || 0);
   const timer = s.deciding && s.dl ? (() => { const dur = t.cfg.clock, left = Math.max(0, (s.dl - serverNow()) / 1000); return `<div class="tmr"><i style="animation-duration:${dur}s;animation-delay:-${Math.max(0, dur - left).toFixed(2)}s"></i></div>`; })() : '';
   const hands = seatHandsHTML(t, s, i, resDelay, true);
-  return `<div class="mate${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${out ? ' out' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}">
+  return `<div class="mate${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${out ? ' out' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}${envyOn(t, s) ? ' envyspot' : ''}">
     ${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
     <div class="mate-top"><div class="pfw" data-peek="${esc(s.id)}" aria-label="${esc(s.name)}">${b.face(av(s.id, s.name), size, true)}</div>
       ${inR || s.locked ? `<span class="mate-sk">${money(stake)}</span>` : ''}
@@ -813,7 +855,7 @@ function heroHTML(t, s, i, resDelay) {
     betPills = bac ? (pend.bet ? `<span class="btag">${esc(PICKS[pend.pick] || '')} ${money(pend.bet)}</span>` : '')
       : (pend.bet ? `<span class="btag">${uth ? 'Ante ' : ''}${money(pend.bet)}</span>` : '') + sidesOf(t).map(([k, name, ik]) => pend[k] ? `<span class="btag side" title="${name}">${K.sideIcon(ik)} ${money(pend[k])}</span>` : '').join('');
   }
-  return `<div class="hero-zone${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}">
+  return `<div class="hero-zone${b.bar ? ' pl-wash' : ''}${s.deciding ? ' turn' : ''}${jpSpot && jpSpot.id === s.id && Date.now() < jpSpot.until ? ' jpspot' : ''}${envyOn(t, s) ? ' envyspot' : ''}">
     ${b.bar ? `<span class="pl-bg ${b.bar}" aria-hidden="true"></span>` : ''}
     <div class="hero-head">
       <div class="hero-who"><div class="pfw" title="${esc(s.name)}">${b.face(av(s.id, s.name), size, true)}</div>
@@ -974,12 +1016,15 @@ function dockHTML(t) {
 const HOWTO = { uth: 'Bet 4x pre-flop, 2x on the flop or 1x on the river (or fold).', fb: 'Free doubles on 9 to 11, free splits on pairs but 10s. Dealer 22 pushes. Push 22 + Pot of Gold side bets.', bj: 'Blackjack pays 3:2. Split up to 6 hands. Buster + Trilux side bets.',
   mad: 'One card to start. Double (adds your whole bet) as often as you like. Suited blackjack 2:1. Dealer 22 pushes. War 1:1 and Match up to 12:1 pay on the deal.',
   bac: 'Player 1:1, Banker 0.95:1, Tie 8:1. Player and Banker push on a tie. 6 decks, standard third-card rules.' };
+function envyLine(t) { const c = t.envyCfg; if (!c || !c.list.length) return '';
+  return `<li>Envy: someone hits ${c.list.map(([n, b]) => `${n.toLowerCase()} (+$${b})`).join(', ')} and everyone else in that round gets it, on the house. Up to ${money(c.cap)} a week, +1 luck each up to ${c.luck}.</li>`; }
 function lowerHTML(t) {
   return `<div class="lower"><section class="panel"><h2 class="p">Table log</h2><div class="log">${t.log.length ? t.log.map(l => `<div>${esc(l)}</div>`).join('') : '<div>Nothing yet.</div>'}</div></section>
     <section class="panel"><h2>How it plays</h2><ul class="howto">
       <li>Bets close ${t.cfg.betClock}s after the first one.</li>
       ${t.game === 'bac' ? '<li>One coup for the whole table: bet Player, Banker or Tie and the cards play themselves.</li>' : `<li>Everyone plays at once, ${t.cfg.clock}s each. Out of time = ${t.game === 'uth' ? 'check (fold on the river)' : t.game === 'mad' ? 'stand (hit if you only have one card)' : 'stand'}.</li>`}
       <li>${HOWTO[t.game]}</li>
+      ${envyLine(t)}
       <li>Same payouts as solo. Counts for rakeback, the jackpot and titles.</li>
       <li>Sit out 5 rounds and you're stood up.</li></ul></section></div>`;
 }
@@ -987,6 +1032,7 @@ function bindTable() {
   const t = T();
   document.querySelectorAll('[data-sit]').forEach(b => b.onclick = () => act({ a: 'sit', seat: +b.dataset.sit }));
   const lv = $('#leaveBtn'); if (lv) lv.onclick = () => act({ a: 'leave' });
+  const ev = $('#envy'); if (ev) ev.onclick = () => { envyOpen = !envyOpen; ev.classList.toggle('open', envyOpen); }; // phones: the list folds into one line
   document.querySelectorAll('[data-tksnd]').forEach(b => b.onclick = e => { e.stopPropagation(); if (K.toggleSound()) setTimeout(() => SND.chips(), 30); render(); });
   const hb = $('#hostBtn'); if (hb) hb.onclick = e => { e.stopPropagation(); drop = !drop; render(); };
   const d = $('#drop');

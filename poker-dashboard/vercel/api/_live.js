@@ -15,7 +15,7 @@
 // plus Renato / admins / pitbosses; once the opener leaves the table, any server member can pick them up.
 // Live updates: after each change the public table is published to Ably "live:table" (same ABLY_API_KEY as the poker room).
 import { createHmac, randomBytes } from 'node:crypto';
-import { kv, jpSink, takeChips, feedCmds, nameCmd, quarterOf, lastReset } from './_blackjack.js';
+import { kv, jpSink, takeChips, feedCmds, nameCmd, quarterOf, lastReset, weekKey, expOnce, KEEP_WEEKS } from './_blackjack.js';
 import { postChannel } from './_rewards.js';
 import { isHost, isMember } from './_poker.js';
 import * as E from './_livegame.js';
@@ -37,12 +37,13 @@ async function change(fn, t = Date.now()) {
     if (typeof r === 'string') return { T, err: r };
     if (r === false) return { T, same: true };
     T.at = t; T.v = was + 1;
-    const pays = T._pay || []; delete T._pay;
+    const pays = T._pay || [], envy = T._envy || []; delete T._pay; delete T._envy;
     const [ok] = await kv(['EVAL', CAS, 2, REF.ver, REF.key, String(was), String(T.v), JSON.stringify(T)]);
     if (+ok === 1) {
       const jp = pays.length ? await payOut(pays).catch(e => { console.error('live payout', e, JSON.stringify(pays)); return []; }) : [];
-      await publish(T, t, jp);
-      return { T, jp };
+      const ev = envy.length ? await payEnvy(envy, t).catch(e => { console.error('live envy', e, JSON.stringify(envy)); return []; }) : [];
+      await publish(T, t, jp, ev);
+      return { T, jp, ev };
     }
     await new Promise(res => setTimeout(res, 30 + Math.random() * 90));
   }
@@ -58,6 +59,22 @@ async function payOut(list) {
   const jp = [];
   if (cmds.length) await jpSink.run(jp, () => kv(...cmds));
   return jp.map(w => ({ id: w.id, name: w.name, win: w.win }));
+}
+
+// Envy bonus (see ENVY in _livegame.js): one script per payment = cap the chips at ENVY.cap a week, +1 luck up to ENVY.luck a week,
+// house books 'live envy' (a Players vs the House perk, so the House Bank pays it). Hash lv:env:<week>: id -> chips this week, 'l:'+id -> luck this week.
+// Answers "paid|luck|week total". Only runs on rounds where someone hit a big hand.
+const ENVY_LUA = "local got=tonumber(redis.call('HGET',KEYS[1],ARGV[1]) or '0') local pay=math.min(tonumber(ARGV[2]),tonumber(ARGV[3])-got) "
+  + "if pay<0 then pay=0 end pay=math.floor(pay*100+0.5)/100 "
+  + "if pay>0 then redis.call('HINCRBYFLOAT',KEYS[1],ARGV[1],pay) redis.call('HINCRBYFLOAT',KEYS[2],ARGV[1],pay) redis.call('HINCRBYFLOAT',KEYS[4],'live envy',-pay) redis.call('HINCRBYFLOAT',KEYS[5],'live envy',-pay) end "
+  + "local l=0 if redis.call('HINCRBY',KEYS[1],'l:'..ARGV[1],1)<=tonumber(ARGV[4]) then redis.call('HINCRBY',KEYS[3],ARGV[1],1) l=1 end "
+  + "return tostring(pay)..'|'..l..'|'..tostring(got+pay)";
+const envyKey = t => 'lv:env:' + weekKey(t);
+async function payEnvy(list, t) {
+  const wk = weekKey(t), key = envyKey(t);
+  const res = await kv(...list.map(e => ['EVAL', ENVY_LUA, 5, key, 'bj:bal', 'lk', 'hs:wk:' + wk, 'hs:all', e.id, e.amt, E.ENVY.cap, E.ENVY.luck]), ...expOnce(key, KEEP_WEEKS));
+  return list.map((e, i) => { const [paid, lk, tot] = String(res[i] || '0|0|0').split('|');
+    return { id: e.id, by: e.by, byName: e.byName, hand: e.hand, amt: +paid, lk: +lk, wk: Math.round(+tot * 100) / 100 }; });
 }
 
 // ---------- /live on Discord (Nov 25 2026, by request: info only, playing stays on the site) ----------
@@ -94,7 +111,7 @@ export async function liveCommand(origin = 'https://www.thepoker.study') {
 
 // ---------- Ably ----------
 const ablyKey = () => process.env.ABLY_API_KEY || '';
-async function publish(T, t, jp = []) {
+async function publish(T, t, jp = [], ev = []) {
   const key = ablyKey(); if (!key) return;
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 1500);
   try {
@@ -102,7 +119,7 @@ async function publish(T, t, jp = []) {
     // nobody got live tables and every page fell back to polling Redis (found Nov 25 2026)
     const r = await fetch(`https://rest.ably.io/channels/${encodeURIComponent(CHAN)}/messages`, { method: 'POST', signal: c.signal,
       headers: { Authorization: 'Basic ' + Buffer.from(key).toString('base64'), 'X-Ably-ClientId': Buffer.from('server').toString('base64'), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 't', data: JSON.stringify(jp.length ? { ...E.publicView(T, t), jp } : E.publicView(T, t)) }) });
+      body: JSON.stringify({ name: 't', data: JSON.stringify({ ...E.publicView(T, t), ...(jp.length ? { jp } : {}), ...(ev.length ? { envy: ev } : {}) }) }) });
     if (!r.ok) console.error('ably publish', r.status, (await r.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('ably publish', e.name); } finally { clearTimeout(timer); }
 }
@@ -118,11 +135,14 @@ function tokenRequest(clientId) {
 // ---------- the page's data ----------
 const canHost = async (T, id) => T.open && T.host && T.host.id === id ? true : (await isHost(id)) || (E.hostFree(T) && (await isMember(id)));
 async function view(T, me, t, extra = {}) {
-  const body = { table: extra.jp && extra.jp.length ? { ...E.publicView(T, t), jp: extra.jp } : E.publicView(T, t), ably: !!ablyKey() };
+  const body = { table: { ...E.publicView(T, t), ...(extra.jp && extra.jp.length ? { jp: extra.jp } : {}), ...(extra.ev && extra.ev.length ? { envy: extra.ev } : {}) }, ably: !!ablyKey() };
   if (!me) return body;
   const i = E.seatOf(T, me.id);
-  const [bal] = extra.bal !== undefined ? [extra.bal] : await kv(['HGET', 'bj:bal', me.id]);
+  // your envy this week (chips, luck) comes only with a GET (page load); after that the table updates carry it
+  const [bal, ew, el] = extra.bal !== undefined ? [extra.bal] : await kv(['HGET', 'bj:bal', me.id], ...(extra.envy ? [['HMGET', envyKey(t), me.id, 'l:' + me.id]] : []))
+    .then(r => r.length > 1 ? [r[0], ...(r[1] || [])] : r);
   body.me = { id: me.id, name: me.name, seat: i, mine: i >= 0 ? E.mine(T, i) : null, bal: bal === null ? 0 : Math.floor(+bal * 100) / 100, host: await canHost(T, me.id) };
+  if (extra.envy) body.me.envy = { wk: +ew || 0, lk: Math.min(E.ENVY.luck, +el || 0) };
   return body;
 }
 
@@ -144,11 +164,11 @@ export async function liveWeb(req, me, out) {
     if (who) return out(await peek(who));
     let T = await load();
     if (T.open && E.tick({ ...structuredClone(T) }, t)) { const r = await change((X, now) => E.tick(X, now) ? true : false, t); if (r.T) T = r.T; }
-    return out(await view(T, me, t));
+    return out(await view(T, me, t, { envy: true }));
   }
   let b; try { b = await req.json(); } catch (e) { return out({ err: 'Bad request.' }, 400); }
   const who = { id: me.id, name: me.name };
-  const done = async (r, extra = {}) => r.err ? out({ err: r.err, ...(r.T ? await view(r.T, me, t) : {}) }) : out(await view(r.T, me, t, { ...extra, jp: r.jp }));
+  const done = async (r, extra = {}) => r.err ? out({ err: r.err, ...(r.T ? await view(r.T, me, t) : {}) }) : out(await view(r.T, me, t, { ...extra, jp: r.jp, ev: r.ev }));
   const HOST = ['close', 'pause', 'game'];
   if (b.a === 'open' && !(await isMember(me.id))) return out({ err: 'Tables are for people in the Poker Club Discord. Join the server, then try again.' }, 403);
   if (HOST.includes(b.a) && !(await canHost(await load(), me.id))) return out({ err: 'Only the host can do that.' }, 403);

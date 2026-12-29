@@ -178,12 +178,12 @@ const CAT = [
   { k: 'jp', n: 'Jackpot', c: '#ff9f5a' }, { k: 'perk', n: 'Perks', c: '#6fd6e8' }, { k: 'gift', n: 'Staff gifts', c: '#f2c14e' },
   { k: 'beg', n: '/beg', c: '#c08bff' }, { k: 'packs', n: 'Packs', c: '#b9a6ff' }, { k: 'other', n: 'Other', c: '#6a6499' }
 ];
-const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red', 'house fund'], PERK = ['punch card', 'side hustle', 'team bonus'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
+const BOARD = ['riding', 'ride tip', 'dividend', 'blue vs red', 'house fund'], PERK = ['punch card', 'side hustle', 'team bonus', 'live envy'], SKIP = ['jackpot', 'jackpot seed', 'jackpot early bird'];
 let GAMES = [];
 const catOf = f => GAMES.includes(f) ? 'tables' : BOARD.includes(f) ? 'board' : f === 'rakeback' ? 'rake' : f === 'jackpot paid' ? 'jp' : PERK.includes(f) ? 'perk'
   : f === 'staff gift' || f === 'free seat' ? 'gift' : f === 'beg' || f === 'beg flip' ? 'beg' : SKIP.includes(f) ? null : 'other';
 const LINE = { riding: 'Board rides', 'ride tip': 'Ride tips', dividend: 'Dividends', 'blue vs red': 'Blue vs Red', 'house fund': 'House Fund members', 'jackpot paid': 'Jackpot paid', 'punch card': 'Punch cards',
-  'side hustle': 'Side Hustle', 'team bonus': 'Team pot', 'team $25': 'Team $25', 'staff gift': 'Staff gifts', 'free seat': 'Poker free seats', beg: '/beg', 'beg flip': '/beg flips', packs: 'Packs (net of refunds)', rakeback: 'Rakeback' };
+  'side hustle': 'Side Hustle', 'live envy': 'Live envy', 'team bonus': 'Team pot', 'team $25': 'Team $25', 'staff gift': 'Staff gifts', 'free seat': 'Poker free seats', beg: '/beg', 'beg flip': '/beg flips', packs: 'Packs (net of refunds)', rakeback: 'Rakeback' };
 
 /** One period = { hs, mf } summed. Returns the three sources + house by category + by line. */
 function view(p) {
