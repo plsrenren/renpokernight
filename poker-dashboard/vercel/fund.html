@@ -48,7 +48,7 @@ h2{font:400 24px/1 var(--t);margin:0 0 10px;letter-spacing:.06em;color:var(--gol
 .chart{position:relative;background:#171530;border:1px solid var(--line)}
 .chart svg{display:block;width:100%;height:540px}
 @media(max-width:1100px){.chart svg{height:480px}}
-@media(max-width:640px){.chart svg{height:420px}.ph{flex-wrap:wrap}.ph>div:last-child{margin-left:70px!important;text-align:left!important}}
+@media(max-width:640px){.chart svg{height:420px}.ph{flex-wrap:wrap;align-items:center;row-gap:10px}.ph>div:nth-child(2){flex:1 1 calc(100% - 70px)}.ph>div:last-child{flex:1 1 100%;margin-left:0!important;text-align:left!important}.ph .nm{font-size:34px}.ph .tk{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .tip{position:absolute;pointer-events:none;background:#0f0d20;border:1px solid var(--gold);padding:6px 8px;font-size:12px;font-family:var(--m);white-space:nowrap;display:none;z-index:2}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .stats div{background:var(--card2);padding:8px 10px}.stats small{display:block;font-size:10px;color:var(--mu);letter-spacing:.08em}
@@ -196,7 +196,9 @@ function chart() {
   let mn = Math.min(...vals), mx = Math.max(...vals); const padv = (mx - mn) * .12 || 1; mn -= padv; mx += padv;
   const y = v => pt + (H - pt - pb) * (1 - (v - mn) / (mx - mn)), gw = W - pl - pr; let out = '';
   for (let k = 0; k <= 4; k++) { const v = mn + (mx - mn) * k / 4, yy = y(v); out += `<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}" stroke="#2a2650"/><text x="${W - pr + 6}" y="${yy + 4}" fill="#a49fd0" font-size="11" font-family="IBM Plex Mono">${fmt(v)}</text>`; }
-  out += `<line x1="${pl}" x2="${W - pr}" y1="${y(o)}" y2="${y(o)}" stroke="#a49fd0" stroke-dasharray="3 4" opacity=".6"/><text x="${pl + 4}" y="${y(o) - 5}" fill="#a49fd0" font-size="10" font-family="IBM Plex Mono">${S.oLab} ${fmt(o)}</text>`;
+  out += `<line x1="${pl}" x2="${W - pr}" y1="${y(o)}" y2="${y(o)}" stroke="#a49fd0" stroke-dasharray="3 4" opacity=".6"/>`;
+  const oTxt = `${S.oLab} ${fmt(o)}`, oW = oTxt.length * 6.1 + 10, oY = y(o) - 5 < pt + 12 ? y(o) + 15 : y(o) - 5;
+  const oLabel = `<rect x="${pl + 2}" y="${oY - 11}" width="${oW}" height="15" rx="2" fill="#171530" opacity=".9"/><text x="${pl + 7}" y="${oY}" fill="#a49fd0" font-size="10" font-family="IBM Plex Mono">${oTxt}</text>`;
   geo = { W, pl, pr, S, kind: kind };
   if (kind === 'candle') {
     const cs = S.c, cw = gw / Math.max(1, cs.length);
@@ -221,7 +223,7 @@ function chart() {
     out += `<circle cx="${ex}" cy="${ey}" r="4" fill="${col}"><animate attributeName="r" values="4;8;4" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.3;1" dur="1.4s" repeatCount="indefinite"/></circle>`;
     geo.xs = xs;
   }
-  out += `<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" opacity="0"/>`;
+  out += oLabel + `<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="#f2c14e" opacity="0"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out;
 }
 function hover(e) {
@@ -242,6 +244,8 @@ function hover(e) {
 }
 $('svg').addEventListener('mousemove', hover);
 $('svg').addEventListener('touchstart', hover, { passive: true });
+$('svg').addEventListener('touchmove', hover, { passive: true });
+let tipT = 0; $('svg').addEventListener('touchend', () => { clearTimeout(tipT); tipT = setTimeout(() => { $('tip').style.display = 'none'; const xh = document.getElementById('xh'); if (xh) xh.setAttribute('opacity', 0); }, 2000); });
 $('svg').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; const xh = document.getElementById('xh'); if (xh) xh.setAttribute('opacity', 0); });
 let rT = 0; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => F && !F.err && chart(), 120); });
 function draw() {
