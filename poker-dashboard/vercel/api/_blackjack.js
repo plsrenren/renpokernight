@@ -473,6 +473,9 @@ export const weekKey = (now = Date.now()) => new Date(weekStart(now)).toISOStrin
 export const paydayStart = (now = Date.now()) => { const r = lastReset(now); return r - ((new Date(r).getUTCDay() - PAYDAY + 7) % 7) * DAY; };
 /** Rakeback pays RAKE_DAY days after the week's Monday start (2 = Wednesday 16:00 UTC), for the week that ended that Monday (Nov 28 2026). */
 export const RAKE_DAY = 2;
+/** Weekend rakeback (Dec 29 2026, Renato's yes): EARLY_DAY days into the week (5 = Saturday 16:00 UTC) the volume part of THIS week's
+ *  rakeback so far is paid early (rakeEarly); Wednesday then pays the rest (rakeFor minus what Saturday paid, rb:early:<week>). Same total. */
+export const EARLY_DAY = 5;
 export const KEEP_WEEKS = 120 * 86400;   // seconds the weekly hashes are kept
 function houseCmds(id, game, net, wager) {
   net = Math.round(net * 100) / 100; wager = Math.round((+wager || 0) * 100) / 100;
@@ -516,8 +519,10 @@ export const fundCut = wk => { wk = wk || weekKey(); let c = 0; for (const [from
 export const rakeFor = (net, vol = 0, wk) => Math.round(rakeAll(net, vol) * (1 - fundCut(wk)) * 100) / 100;
 /** The House Fund's slice of that same rakeback. */
 export const rakeSlice = (net, vol = 0, wk) => Math.round(rakeAll(net, vol) * fundCut(wk) * 100) / 100;
+/** Saturday's part: the volume part of rakeFor on what was bet so far, rounded down so Wednesday's rest is never below 0. */
+export const rakeEarly = (vol = 0, wk) => Math.floor((+vol || 0) * RAKE.volume * (1 - fundCut(wk)) * 100 + 1e-6) / 100;
 /** The /chips line: only the rakeback so far, never the loss. '' when they haven't played this week. */
-export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >= 0.01 ? `**${money(r)}** rakeback so far, paid the Wednesday after the week ends` : ''; };
+export const weekLine = (net, vol) => { const r = rakeFor(net, vol); return r >= 0.01 ? `**${money(r)}** rakeback so far, paid Saturday + the Wednesday after the week ends` : ''; };
 /** Total bet in a blackjack hand (all hands incl. paid doubles/splits, plus the side bet). */
 /** 1 when a blackjack hand was split into 3+ hands and every one of them won (Clean Sweep) */
 const sweep = g => g.hands.length >= 3 && g.hands.every(h => h.res === 'win' || h.res === 'bj') ? 1 : 0;

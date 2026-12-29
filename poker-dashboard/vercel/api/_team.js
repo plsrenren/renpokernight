@@ -3,8 +3,8 @@
 //   the house games (blackjack, free bet, madness, UTH, baccarat, roulette) + what the house hands back through
 //   rakeback and jackpot wins ('jackpot paid', counted the week someone wins it;
 //   slices + seeds were counted until Dec 2 2026, Renato's pick: only chips a player actually got count). Poker free seats and /beg are left out (Renato's call).
-// Rakeback only lands in the books the Wednesday after the week, so until then the rakeback owed is counted instead
-// (the score doesn't jump when it's paid, and Monday's settle counts it even though it isn't paid yet).
+// Rakeback lands in the books in two parts (Saturday: the bets part so far, Wednesday after the week: the rest), so whatever is owed
+// but not paid yet is counted on top of what's paid (the score doesn't jump when it's paid, and Monday's settle counts it even though it isn't paid yet).
 // Shown on the casino lobby (Vs the house card: everyone + you), on the public /house in #casino, and settled on
 // Monday by teamWeek() (Vercel cron, roles.js ?weekly=1; rakeback is paid Wednesday by ?rakeback=1):
 //   - everyone who bet TEAM.minBet+ that week gets TEAM.playing chips, win or lose. New chips, not in the house books.
@@ -35,7 +35,7 @@ export function teamNet(hsRaw, owed = 0) {
   const h = pairs(hsRaw);
   let house = 0;
   for (const k of [...HOUSE_GAMES, ...TEAM.perks]) house += +h[k] || 0;
-  if (!(+h.rakeback)) house -= owed;
+  house -= Math.max(0, owed + (+h.rakeback || 0));   // owed but not paid yet (h.rakeback = paid so far, negative)
   return r2(-house);
 }
 
@@ -43,8 +43,8 @@ export function teamNet(hsRaw, owed = 0) {
 export function teamLines(hsRaw, owed = 0) {
   const h = pairs(hsRaw), out = [];
   for (const k of HOUSE_GAMES) if (+h[k]) out.push({ k, players: r2(-h[k]) });
-  const rake = +h.rakeback ? -h.rakeback : owed;
-  if (rake) out.push({ k: 'rakeback', players: r2(rake), owed: !(+h.rakeback) });
+  const paid = -(+h.rakeback || 0), rake = Math.max(paid, owed);
+  if (rake) out.push({ k: 'rakeback', players: r2(rake), owed: owed > paid + 0.004 });
   const jp = -(+h['jackpot paid'] || 0);
   if (jp) out.push({ k: 'jackpot', players: r2(jp) });
   if (+h['punch card']) out.push({ k: 'punch card', players: r2(-h['punch card']) });

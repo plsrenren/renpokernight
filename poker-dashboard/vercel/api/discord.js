@@ -348,7 +348,7 @@ function earnEmbed() {
     fields: [
       { name: '🎁 /daily', value: `A pay envelope a day ($35 to $250, sometimes time and a half, double or triple time), doubled on Thursdays. Poker night buffs add luck for better envelopes, and Headliner gets +${BUFFS.head.luck} luck all week. Missed days wait for you (up to ${BANK_MAX}).` },
       { name: '🃏 Poker night', value: `${night}\n-# Plus streaks, bounties and more: [full list](${SITE}/casino)` },
-      { name: '💸 Rakeback', value: `Wednesdays, ${RAKE.loss * 100}% of last week's losses + ${RAKE.volume * 100}% of everything you bet, back` },
+      { name: '💸 Rakeback', value: `${RAKE.volume * 100}% of everything you bet + ${RAKE.loss * 100}% of a down week, back. Saturdays: the bets part so far, Wednesdays: the rest` },
       { name: '🏦 Vs the house', value: `Bet ${money(TEAM.minBet)}+ in a week, get ${money(TEAM.playing)} Monday. If players finish up ${money(TEAM.pot.minWin)}+, the team pot (1% of every bet) is split by bets. /house` },
       { name: '🎰 Jackpot', value: `Drops on a losing hand before $${JP.cap.toLocaleString('en-US')}.${JP.early.amt > 0 ? ` Early bird $${JP.early.amt} before $${JP.early.max.toLocaleString('en-US')}.` : ''} /jackpot` },
       { name: '🎟️ Lottery', value: `1 ticket per $${TICKET} bought in at poker night. /lottery odds` },
