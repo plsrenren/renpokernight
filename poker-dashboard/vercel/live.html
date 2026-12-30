@@ -223,6 +223,7 @@ html .pfw .pl-cstk { z-index: 20 !important; pointer-events: none; filter: drop-
 .envy { position: absolute; left: 14px; top: 14px; z-index: 6; width: 190px; background: rgba(12,10,30,.75); border: 1px solid rgba(142,224,176,.35); padding: 7px 9px 4px; font-size: 11.5px; }
 .envy .hd { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font: 600 11.5px/1 var(--mono); padding-bottom: 4px; border-bottom: 1px solid rgba(142,224,176,.25); }
 .envy .hd b { color: var(--up); } .envy .hd span { color: var(--soft); }
+.envy .r.cr { border-top: 1px solid rgba(142,224,176,.2); margin-top: 3px; padding-top: 5px; color: var(--mute, #9aa); font-size: 10.5px; } .envy .r.cr b { color: var(--gold, #f3c560); }
 .envy .r { display: flex; justify-content: space-between; padding: 3px 0; line-height: 1.2; } .envy .r b { font: 600 11.5px var(--mono); color: var(--up); }
 .mate.envyspot, .hero-zone.envyspot { box-shadow: 0 0 0 2px var(--up), 0 0 20px rgba(142,224,176,.5); }
 .envy-pop { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 60; background: #15132a; border: 2px solid var(--up); padding: 9px 18px; display: grid; justify-items: center; gap: 2px; min-width: 230px; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: envyIn .35s both; pointer-events: none; }
@@ -572,17 +573,19 @@ function envyLive(t) {
     const k = t.round + ':' + e.id + ':' + e.by; if (envyDone.has(k)) return; envyDone.add(k); fresh = true;
     envySpot = { id: e.by, round: t.round };
     if (e.id === me) { S.me.envy = { wk: e.wk, lk: Math.min(t.envyCfg.luck, ((S.me.envy || {}).lk || 0) + e.lk) };
-      envyPop(`<b>ENVY</b><span>${esc(e.byName)} hit ${esc(e.hand.toLowerCase())}</span><em>${[e.amt ? '+' + money(e.amt) : '', e.lk ? '+1 luck' : ''].filter(Boolean).join(' · ') || 'Capped this week'}</em>`, e.amt || e.lk ? '' : 'dim'); }
-    if (e.by === me && !mine.has(e.hand)) { mine.add(e.hand); const amt = (t.envyCfg.list.find(r => r[0] === e.hand) || [])[1] || 0;
-      envyPop(`<b>${esc(e.hand.toUpperCase())}</b><em>The table gets +${money(amt)} envy</em>`, 'gold'); }
+      envyPop(`<b>ENVY${e.x > 1 ? ` x${e.x}` : ''}</b><span>${esc(e.byName)} hit ${esc(e.hand.toLowerCase())}</span><em>${[e.amt ? '+' + money(e.amt) : '', e.lk ? '+1 luck' : ''].filter(Boolean).join(' · ') || 'Capped this week'}</em>`, e.amt || e.lk ? '' : 'dim'); }
+    if (e.by === me && !mine.has(e.hand)) { mine.add(e.hand); const amt = e.full || (t.envyCfg.list.find(r => r[0] === e.hand) || [])[1] || 0;
+      envyPop(`<b>${esc(e.hand.toUpperCase())}</b><em>The table gets +${money(amt)} envy${e.x > 1 ? ` (x${e.x} crowd)` : ''}</em>`, 'gold'); }
   });
   if (fresh) render();
 }
 function envyHTML(t) {
   const c = t.envyCfg; if (!c || !c.list.length) return '';
-  const wk = S.me && S.me.envy ? S.me.envy.wk : null;
+  const wk = S.me && S.me.envy ? S.me.envy.wk : null, cr = c.crowd || [];
+  const n = c.n || 0, x = (cr.find(([k]) => n >= k) || [0, 1])[1];
   return `<div class="envy${envyOpen ? ' open' : ''}" id="envy" title="Someone hits one of these: everyone else with a bet that round gets it, on the house"><div class="hd"><b>ENVY</b>${wk !== null ? `<span>${money(wk)} / ${money(c.cap)}</span>` : ''}</div>
-    ${c.list.map(([n, b]) => `<div class="r"><span>${esc(n)}</span><b>+$${b}</b></div>`).join('')}</div>`;
+    ${c.list.map(([n, b]) => `<div class="r"><span>${esc(n)}</span><b>+$${b}</b></div>`).join('')}
+    ${cr.length ? `<div class="r cr"><span>${cr.slice().reverse().map(([k, m]) => `${k}${k === cr[0][0] ? '+' : ''} players x${m}`).join(' · ')}</span>${x > 1 ? `<b>x${x} now</b>` : ''}</div>` : ''}</div>`;
 }
 const envyOn = (t, s) => envySpot && envySpot.id === s.id && envySpot.round === t.round && t.phase === 'done';
 if (window.LIVE_API) window.liveUpdate = onTable; // the preview's stand-in for Ably
@@ -1017,7 +1020,7 @@ const HOWTO = { uth: 'Bet 4x pre-flop, 2x on the flop or 1x on the river (or fol
   mad: 'One card to start. Double (adds your whole bet) as often as you like. Suited blackjack 2:1. Dealer 22 pushes. War 1:1 and Match up to 12:1 pay on the deal.',
   bac: 'Player 1:1, Banker 0.95:1, Tie 8:1. Player and Banker push on a tie. 6 decks, standard third-card rules.' };
 function envyLine(t) { const c = t.envyCfg; if (!c || !c.list.length) return '';
-  return `<li>Envy: someone hits ${c.list.map(([n, b]) => `${n.toLowerCase()} (+$${b})`).join(', ')} and everyone else in that round gets it, on the house. Up to ${money(c.cap)} a week, +1 luck each up to ${c.luck}.</li>`; }
+  return `<li>Envy: someone hits ${c.list.map(([n, b]) => `${n.toLowerCase()} (+$${b})`).join(', ')} and everyone else in that round gets it, on the house${c.crowd ? `, ${c.crowd.slice().reverse().map(([k, m]) => `x${m} with ${k}${k === c.crowd[0][0] ? '+' : ''} players`).join(', ')}` : ''}. Up to ${money(c.cap)} a week, +1 luck each up to ${c.luck}.</li>`; }
 function lowerHTML(t) {
   return `<div class="lower"><section class="panel"><h2 class="p">Table log</h2><div class="log">${t.log.length ? t.log.map(l => `<div>${esc(l)}</div>`).join('') : '<div>Nothing yet.</div>'}</div></section>
     <section class="panel"><h2>How it plays</h2><ul class="howto">
