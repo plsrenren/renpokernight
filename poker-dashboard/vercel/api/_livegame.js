@@ -34,11 +34,15 @@ export const PICKS = { player: 'Player', banker: 'Banker', tie: 'Tie' }; // bacc
 // bet that round gets a small bonus. The house pays it (no side bet). Each player collects at most ENVY.cap a casino week, and each envy
 // collected gives +1 luck, up to ENVY.luck a week (still counted once the chips are capped). Capped + paid in api/_live.js (ENVY_LUA).
 // Per game: [name, bonus], best first; a seat counts its best hit only.
-export const ENVY = { cap: 50, luck: 3,
+// Crowd (Dec 29 2026, Renato: "reward more players at the table"): the bonus is multiplied by how many different players bet that round,
+// ENVY.crowd = [players, x] best first (4+ = x2, 3 = x1.5, 2 = x1). The weekly cap stays the same.
+export const ENVY = { cap: 50, luck: 3, crowd: [[4, 2], [3, 1.5]],
   bj: [['Three 7s', 25], ['Suited blackjack', 2]], fb: [['Three 7s', 25], ['Suited blackjack', 2]],
   mad: [['Won it doubled 3+ times', 5], ['Blackjack', 1]],
   uth: [['Royal flush', 100], ['Straight flush', 25], ['Four of a kind', 10], ['Full house', 2], ['Flush', 1]],
   bac: [['Tie on a natural', 5], ['Tie', 2]] };
+/** crowd multiplier for a round with n different players betting */
+export const envyX = n => (ENVY.crowd.find(([k]) => n >= k) || [0, 1])[1];
 const suited = cs => cs.length === 2 && cs[0][1] === cs[1][1];
 /** the big hand this seat hit this round (its ENVY row), or null. Baccarat: your Tie bet won. */
 function envyOf(T, s) {
@@ -313,11 +317,11 @@ function finish(T, now) {
   }
   const cents = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); // cents on every amount, site-wide
   // envy: one line per payment in T._envy (to, by, hand, amt); the server caps it per week and pays it after the save
-  const ins = inRound(T);
+  const ins = inRound(T), x = envyX(new Set(ins.map(s => s.id)).size);
   if (ins.length >= 2) for (const s of ins) {
-    const e = envyOf(T, s); if (!e) continue;
-    for (const o of ins) if (o !== s) (T._envy ||= []).push({ id: o.id, name: o.name, by: s.id, byName: s.name, hand: e[0], amt: e[1] });
-    log(T, `${s.name} hit ${e[0].toLowerCase()}: envy +$${e[1]} to the table`);
+    const e = envyOf(T, s); if (!e) continue; const amt = Math.round(e[1] * x * 100) / 100;
+    for (const o of ins) if (o !== s) (T._envy ||= []).push({ id: o.id, name: o.name, by: s.id, byName: s.name, hand: e[0], amt, x });
+    log(T, `${s.name} hit ${e[0].toLowerCase()}: envy +$${cents(amt)} to the table${x > 1 ? ` (x${x}, ${new Set(ins.map(s => s.id)).size} players)` : ''}`);
   }
   const line = inRound(T).map(s => `${s.name} ${s.res.net > 0 ? '+$' + cents(s.res.net) : s.res.net < 0 ? '−$' + cents(-s.res.net) : 'push'}`).join(', ');
   if (line) log(T, `Round ${T.round}: ${line}`);
@@ -368,7 +372,7 @@ export function publicView(T, now) {
     pause: !!T.pause, closing: !!T.closing, street: T.street, board: T.board || [], dealer, dealerHand: show ? T.dealerHand || '' : '',
     bac: T.game === 'bac' && T.bac ? T.bac : null, // baccarat: the coup is only ever stored once it's dealt and paid
     dealerTotal: T.game !== 'uth' && T.dealer.length ? (show ? total(T.dealer).t : null) : null, log: T.log, now, v: T.v,
-    sideMax: sideMax(T), side2Max: side2Max(T), betMax: betMax(T), envyCfg: { cap: ENVY.cap, luck: ENVY.luck, list: ENVY[T.game] || [] },
+    sideMax: sideMax(T), side2Max: side2Max(T), betMax: betMax(T), envyCfg: { cap: ENVY.cap, luck: ENVY.luck, crowd: ENVY.crowd, n: new Set((inRound(T).length ? inRound(T) : T.seats.filter(s => s && s.locked && s.bet)).map(s => s.id)).size, list: ENVY[T.game] || [] },
     fg: Object.keys(FEED).find(k => FEED[k] === featuredGame(now)) || null, // this week's Game of the Week, if it's a live game (date math, no Redis)
     seats: T.seats.map(s => s && { id: s.id, name: s.name, bet: s.bet, side: s.side, side2: s.side2 || 0, pick: s.pick || null, locked: s.locked, dl: s.dl, last: s.last, res: s.res, left: !!s.left, deciding: false, st: s.st || null, at: s.at || 0,
       ...(s.g ? T.game === 'uth' ? { play: s.g.play, folded: s.g.folded, cards: show && !s.g.folded ? s.g.me : ['XX', 'XX'], dec: !!s.dec }

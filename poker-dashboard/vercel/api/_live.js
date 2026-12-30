@@ -74,7 +74,7 @@ async function payEnvy(list, t) {
   const wk = weekKey(t), key = envyKey(t);
   const res = await kv(...list.map(e => ['EVAL', ENVY_LUA, 5, key, 'bj:bal', 'lk', 'hs:wk:' + wk, 'hs:all', e.id, e.amt, E.ENVY.cap, E.ENVY.luck]), ...expOnce(key, KEEP_WEEKS));
   return list.map((e, i) => { const [paid, lk, tot] = String(res[i] || '0|0|0').split('|');
-    return { id: e.id, by: e.by, byName: e.byName, hand: e.hand, amt: +paid, lk: +lk, wk: Math.round(+tot * 100) / 100 }; });
+    return { id: e.id, by: e.by, byName: e.byName, hand: e.hand, x: e.x || 1, full: e.amt, amt: +paid, lk: +lk, wk: Math.round(+tot * 100) / 100 }; });
 }
 
 // ---------- /live on Discord (Nov 25 2026, by request: info only, playing stays on the site) ----------
