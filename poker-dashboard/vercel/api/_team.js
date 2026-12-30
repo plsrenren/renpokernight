@@ -19,7 +19,7 @@
 import { kv, money, weekKey, weekStart, rakeFor, FEED_KEEP, HOUSE_GAMES, lastReset, flowCmds } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 
-export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card', 'side hustle', 'riding'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
+export const TEAM = { perks: ['rakeback', 'jackpot paid', 'punch card', 'side hustle', 'riding', 'live envy'], playing: 25, minBet: 50, streak: 3, cap: 1000, capYou: 250,
   pot: { seedPer: 10, rate: 0.01, capPer: 50, maxEach: 100, minWin: 50 } };
 const WEEK = 7 * 864e5, KEEP = 120 * 86400;
 const r2 = n => Math.round(n * 100) / 100;
@@ -50,6 +50,7 @@ export function teamLines(hsRaw, owed = 0) {
   if (+h['punch card']) out.push({ k: 'punch card', players: r2(-h['punch card']) });
   if (+h['side hustle']) out.push({ k: 'side hustle', players: r2(-h['side hustle']) });   // Side Hustle prizes (_hustle.js)
   if (+h.riding) out.push({ k: 'riding', players: r2(-h.riding) });   // Back them rides (_ride.js)
+  if (+h['live envy']) out.push({ k: 'live envy', players: r2(-h['live envy']) });   // live table envy bonus (_live.js)
   return out;
 }
 
