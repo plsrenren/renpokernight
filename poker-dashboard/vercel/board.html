@@ -1179,8 +1179,8 @@ function draw() {
   let o = $$('.edo'); const I = info();
   if (!I) { if (o) o.remove(); return; }
   if (!o) { o = document.createElement('div'); o.className = 'edo'; document.body.appendChild(o); }
-  const r = I.r;
-  if (r.f) { o.innerHTML = `<div class="edm"><button class="x" data-ex>×</button><h2>${esc(I.name)}</h2><p class="hint">🔒 This is a free ride. Free trades run 7 days and can't be changed. You can open a paid trade next to it.</p></div>`; return; }
+  const r = I.r;   // table rides: f = fade (tables are never free); pairs + player rides: f = free
+  if (I.kind !== 'ix' && r.f) { o.innerHTML = `<div class="edm"><button class="x" data-ex>×</button><h2>${esc(I.name)}</h2><p class="hint">🔒 This is a free ride. Free trades run 7 days and can't be changed. You can open a paid trade next to it.</p></div>`; return; }
   const ops = I.price ? [['add', 'ADD'], ['take', 'TAKE OFF'], ['lev', 'MOVES'], ['stop', 'AUTO-STOP']] : [['add', 'ADD'], ['take', 'TAKE OFF'], ['per', 'PER HAND'], ['stop', 'AUTO-STOP']];
   const P = preview(I), bal = D.bal || 0;
   const v = I.price ? pvOf(r, I.lp, I.s) : r.l;
