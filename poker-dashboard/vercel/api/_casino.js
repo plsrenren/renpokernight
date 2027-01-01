@@ -160,7 +160,7 @@ async function state(me, sheet) {
   // linked players show their Members-tab name everywhere, even on older feed lines and stored names saved as their Discord name
   const feed = groupFeed((feedRaw || []).map(x => { try { const f = JSON.parse(x); if (sn[f.id]) f.name = sn[f.id]; return f; } catch (e) { return null; } }).filter(Boolean));
   await fixNames(names, sn);
-  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, maxSix: MAX_SIX, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp),
+  const body = { me: null, board: board.slice(0, 15), players: board.length, feed, maxBet: MAX_BET, maxPush22: MAX_PUSH22, maxSide: MAX_SIDE, maxAnte: MAX_ANTE, maxTrips: MAX_TRIPS, maxTcAnte: MAX_TC_ANTE, maxPP: MAX_PP, maxSix: MAX_SIX, uthPaytable: plain(UTH_PAYTABLE), rewards: REWARD_LIST, jackpot: jackpotView(jp, me ? me.id : null),
     open: { live: liveSummary(ltRaw), poker: roomSummary(pkRaw) }, vs: teamView(hsWk, wkNetAll, wkVolAll, tmRaw, me ? me.id : null, Date.now(), jpwMe), ev: lobbyEvent() };
   // Game of the Week (see _featured.js): this week's game, the Headliner race, your own line
   { const nm = {}; for (let k = 0; k < (names || []).length; k += 2) nm[names[k]] = names[k + 1];
@@ -351,7 +351,7 @@ export async function casinoWeb(req, what, sheet) {
         jpw = me ? res[5] : null;
       }
       const [jp, hs, net, vol, tm] = raw;
-      return out({ jackpot: jackpotView(jp), vs: teamView(hs, net, vol, tm, me ? me.id : null, now, jpw) });
+      return out({ jackpot: jackpotView(jp, me ? me.id : null), vs: teamView(hs, net, vol, tm, me ? me.id : null, now, jpw) });
     }
     if (req.method === 'GET' && new URL(req.url).searchParams.get('ro')) return await rouletteWeb(req, me, out); // the roulette table (polled while open)
     if (req.method === 'GET' && new URL(req.url).searchParams.get('cr')) return await crapsWeb(req, me, out); // the craps table (Ably pushes, rare polls)

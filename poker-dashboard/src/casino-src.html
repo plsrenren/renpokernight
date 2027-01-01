@@ -1474,6 +1474,9 @@ function jpExtras(J) {
   const E = J.early, F = J.fresh;
   if (E && E.up) h += `<span class="jpx"><b>EARLY BIRD ${money(E.amt)}</b><span>Drops before ${money(E.max)}.</span></span>`;
   else if (E && E.taken && Date.now() - E.taken.at < 864e5) h += `<span class="jpx off"><b>EARLY BIRD</b><span>Taken by ${esc(E.taken.name)} · ${jpAgo(E.taken.at)}</span></span>`;
+  // winner's cooldown (second chance roll, see JP.repeat in _jackpot.js): only your own, from the lobby load
+  const C = J.cool;
+  if (C && C.until > Date.now()) h += `<span class="jpx off"><b>YOUR COOLDOWN</b><span>You won it recently: ${Math.round(C.skip * 100)}% chance it skips you until ${new Date(C.until).toLocaleDateString([], { month: 'short', day: 'numeric' })}. At ${money(J.cap)} it drops for anyone.</span></span>`;
   if (F && F.until > Date.now()) {
     const n = Math.min(F.every * F.max, F.mine || 0), got = Math.floor(n / F.every), left = n % F.every;
     const end = new Date(F.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1486,9 +1489,9 @@ function jackpotCard(J) {
   // for 10 minutes after a hit the card turns gold with the winner (the pot under it has already started over)
   if (J.last && Date.now() - J.last.at < JP_FRESH) return `<div class="nowc jhit" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot <i class="g">JUST HIT</i></span>
     <span class="jwho">${av(J.last.id, J.last.name)}<span><b>${cents(J.last.win)}</b><small>${esc(J.last.name)} won it${J.last.game ? ` on ${esc(J.last.game)}` : ''} · ${jpAgo(J.last.at)}</small></span></span>
-    <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}<span class="go">Must drop by ${money(J.cap)}</span></div>`;
+    <span class="s">New pot <b id="jpN">${cents(J.pot)}</b></span><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}<span class="go" title="Won it in the last ${(J.repeat || {}).days || 14} days? It may skip you and keep growing. At ${money(J.cap)} it drops for anyone.">Must drop by ${money(J.cap)}</span></div>`;
   return `<div class="nowc" id="jpb" style="--c:var(--gold)"><span class="k">Jackpot</span><b id="jpN">${cents(J.pot)}</b><span class="meter"><i id="jpBar" style="width:${pct}%"></i>${ebTick(J)}</span>${jpExtras(J)}
-    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : 'Drops at a secret amount.'}</span><span class="go">Must drop by ${money(J.cap)}</span></div>`;
+    <span class="s" id="jpHint">${J.last ? `Last hit: ${esc(J.last.name)} ${cents(J.last.win)} · ${jpAgo(J.last.at)}` : 'Drops at a secret amount.'}</span><span class="go" title="Won it in the last ${(J.repeat || {}).days || 14} days? It may skip you and keep growing. At ${money(J.cap)} it drops for anyone.">Must drop by ${money(J.cap)}</span></div>`;
 }
 let jpTimer = null;
 function jpRefresh() {
@@ -1504,6 +1507,7 @@ function jpRefresh() {
     // keep your fresh-round count from the lobby load (this refresh doesn't carry it); a hit starts a new round at 0
     if (!hit && old && old.fresh && j.jackpot.fresh && old.fresh.mine !== undefined && j.jackpot.fresh.until === old.fresh.until) j.jackpot.fresh.mine = old.fresh.mine;
     else if (hit && S.me && j.jackpot.fresh) j.jackpot.fresh.mine = 0;
+    if (old && old.cool && !('cool' in j.jackpot)) j.jackpot.cool = old.cool;   // the once-a-minute refresh doesn't carry your cooldown
     S.jackpot = j.jackpot;
     const box = document.getElementById('jpb'); if (!box) return;
     // early bird taken (or the round ended) since the last look: redraw the card, no fanfare
