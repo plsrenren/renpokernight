@@ -185,14 +185,22 @@ async function toShares(L, now) {
   const P = price(L), pxOld = P.px, M = (+L.ck.u || 0) * pxOld, p3 = (BANK.seat + M) / SHARES.n, k = pxOld / p3, f = p3 / pxOld;
   const [mRaw, lotsRaw, histRaw, pxRaw, monRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:lots'], ['LRANGE', 'hf:hist', 0, -1], ['LRANGE', 'hf:px', 0, -1], ['GET', 'hf:p']);
   const U = num(mRaw), LOTS = str(lotsRaw), cmds = [];
-  for (const [id, u] of Object.entries(U)) cmds.push(['HSET', 'hf:m', id, String(r6(u * k))], ['HSET', 'hf:hd', 'u:' + id, String(r6(Math.max(0, u * k)))]);
-  for (const [id, raw] of Object.entries(LOTS)) cmds.push(['HSET', 'hf:lots', id, JSON.stringify(js(raw, []).map(l => ({ ...l, u: r6(l.u * k) })))]);
+  // The top-up also rounds every member worth under FUND.start ($25) up to $25 (Renato, Jan 1 2027), paid in the house's own shares (price unchanged):
+  // an extra unlocked lot costing what it adds, so it's not profit.
+  let gu = 0; const gave = {};
+  for (const [id, u] of Object.entries(U)) { const v = u * k * p3; if (top && u > 1e-9 && v < FUND.start - 0.005) { gave[id] = (FUND.start - v) / p3; gu += gave[id]; } }
+  for (const [id, u] of Object.entries(U)) { const nu = r6(u * k + (gave[id] || 0)); cmds.push(['HSET', 'hf:m', id, String(nu)], ['HSET', 'hf:hd', 'u:' + id, String(Math.max(0, nu))]); }
+  for (const [id, raw] of Object.entries(LOTS)) {
+    const lots = js(raw, []).map(l => ({ ...l, u: r6(l.u * k) }));
+    if (gave[id]) { const add = r2(gave[id] * p3); lots.push({ t: now - FUND.lock, u: r6(gave[id]), c: add }); cmds.push(['HINCRBYFLOAT', 'hf:hd', id, add], ['HINCRBYFLOAT', 'rd:held', id, add]); }
+    cmds.push(['HSET', 'hf:lots', id, JSON.stringify(lots)]);
+  }
   const hist = (histRaw || []).map(x => js(x, null)).filter(Boolean).map(h => JSON.stringify({ ...h, p: Math.round(h.p * f * 1e4) / 1e4 }));
   const pts = (pxRaw || []).map(x => { const [t, p] = x.split('|'); return `${t}|${r6(+p * f)}`; });
   if (hist.length) cmds.push(['DEL', 'hf:hist'], ['RPUSH', 'hf:hist', ...hist]);
   if (pts.length) cmds.push(['DEL', 'hf:px'], ['RPUSH', 'hf:px', ...pts]);
-  const ck = { p: r6(p3), u: r6((+L.ck.u || 0) * k), wk: L.wk, b: sumT(L.cur, 3), mk: mkOf(L.mk, 3), mon: r6((+L.mon || 100) * f), at: now, v: 3, n: SHARES.n };
-  cmds.push(['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)], ['SET', 'hf:p', String(r6((+monRaw || L.mon) * f))], ['SET', top ? 'hf:v5' : 'hf:v4', JSON.stringify({ at: now, pxOld, p3, k, n: SHARES.n })]);
+  const ck = { p: r6(p3), u: r6((+L.ck.u || 0) * k + gu), wk: L.wk, b: sumT(L.cur, 3), mk: mkOf(L.mk, 3), mon: r6((+L.mon || 100) * f), at: now, v: 3, n: SHARES.n };
+  cmds.push(['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)], ['SET', 'hf:p', String(r6((+monRaw || L.mon) * f))], ['SET', top ? 'hf:v5' : 'hf:v4', JSON.stringify({ at: now, pxOld, p3, k, n: SHARES.n, gave })]);
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + L.wk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   await kv(...cmds);
 }
