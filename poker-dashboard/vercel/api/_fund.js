@@ -47,16 +47,20 @@ export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5,
 // House buyback (Jan 1 2027, Renato's pick A of a steady boost): the house adds BOOST.cut (0.1%) of every bet into the fund, so $HOUSE drifts up with play.
 // Counted from the week's rb:vol (no Redis per hand, no extra read). New value from the house, like the markup; shown as 'House buyback' on the page.
 export const BOOST = { from: '2026-12-28', cut: 0.001 };
-export const SHARES = { from: '2026-12-28', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
+// Jan 1 2027, Renato: "do $100000" (the $20k house was too small for $2k bets): the house's stake topped up to BANK.seat $100,000 at the price,
+// so SHARES.n grew 1,000 -> 10,000, float 500 -> 5,000 and the markup bands x10 (SHARES.band). Members' values didn't change (split, toShares).
+// The checkpoint carries n (missing = 1,000, the first conversion).
+export const SHARES = { from: '2026-12-28', n: 10000, float: 5000, band: 10, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
+const nOf = ck => +(ck && ck.n) || 1000;
 /** Markup on the next share for someone who already owns o shares (Renato, Dec 30 2026: cheaper for small holders, scales steeply). */
-export const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
+export const markupOf = (o, s = SHARES.band) => (o = o / s, o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20));
 /** What q shares cost someone who owns o, at price px: share by share across the markup bands. */
-export function costOf(o, q, px) {
+export function costOf(o, q, px, s = SHARES.band) {
   let c = 0, x = o; const end = o + q;
-  while (x < end - 1e-9) { const edge = x < 100 ? [20, 40, 60, 80, 100].find(e => e > x + 1e-9) : 100 + (Math.floor((x - 100 + 1e-9) / 20) + 1) * 20, seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x)); x += seg; }
+  while (x < end - 1e-9) { const y = x / s, edge = s * (y < 100 ? [20, 40, 60, 80, 100].find(e => e > y + 1e-9) : 100 + (Math.floor((y - 100 + 1e-9) / 20) + 1) * 20), seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x, s)); x += seg; }
   return r2(c);
 }
-export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z'),
+export const BANK = { from: '2026-12-28', seat: 100000, freeUntil: Date.parse('2027-01-04T16:00:00Z'),
   // Casino costs the bank also pays (Dec 28 2026, Renato: "the fund is a trade", it should lose sometimes): house books lines outside the
   // Players vs the House score (hs:wk, - = paid out) + the team $25s (money flow mf:wk, + = paid out). Not poker free seats (staff gifts) or /beg.
   // 'packs' (Dec 29 2026, Renato): Study Cards packs bought ($100 less dupe refunds, mf:wk is - when the house gains) count as house income.
@@ -139,7 +143,7 @@ function price(L) {
   const totNow = (L.old ? sumT(L.old, v) : sumT(L.cur, v)) + (L.old ? sumT(L.cur, v) : 0);   // everything since the checkpoint's week began
   const dR = r2(totNow + mkOf(L.mk, v) - (+ck.b || 0) - (+ck.mk || 0));
   if (v === 3) {   // shares: the result is spread over every share, the house's included (no cut)
-    const px = Math.max(FUND.minPx, +ck.p + dR / SHARES.n), got = (px - ck.p) * (+ck.u || 0);
+    const px = Math.max(FUND.minPx, +ck.p + dR / nOf(ck)), got = (px - ck.p) * (+ck.u || 0);
     return { px: r6(px), dR, m: r2(m), raw: r2(got), got: r2(got), house: 0 };
   }
   if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0 };
@@ -153,8 +157,8 @@ function price(L) {
  *  removed (-) right now, extra = chips given to the members who stay (early exit penalties). */
 function checkpoint(L, P, du = 0, extra = 0, bookWk = L.wk) {
   let v = vOf(L.wk); if (v === 3 && +L.ck.v !== 3) v = 2;   // only rebase() switches to shares (it converts everyone's units)
-  const u = Math.max(0, (+L.ck.u || 0) + du), p = v === 3 ? P.px + extra / SHARES.n : u > 1e-9 && extra ? P.px + extra / u : P.px;   // shares: fees + markups go to every share
-  const ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v };
+  const u = Math.max(0, (+L.ck.u || 0) + du), p = v === 3 ? P.px + extra / nOf(L.ck) : u > 1e-9 && extra ? P.px + extra / u : P.px;   // shares: fees + markups go to every share
+  const ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v, ...(v === 3 ? { n: nOf(L.ck) } : {}) };
   const cmds = [['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)]];   // ~px: the badge's fund price (fundLive)
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + bookWk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   return { px: P.px, cmds, ck };
@@ -164,10 +168,11 @@ const lockOff = () => kv(['DEL', 'hf:lk']).catch(() => {});
 /** The switch to the bank: once the week of BANK.from is on, the first read folds the old (slices) price into a v 2 checkpoint, so nothing jumps. */
 async function rebase(now) {
   const [ckRaw] = await kv(['GET', 'hf:ck']), ck = js(ckRaw, null), want = vOf(weekKey(now));
-  if (!ck || (+ck.v || 1) >= want || !(await lockOn())) return;
+  const due = c => c && ((+c.v || 1) < want || (want === 3 && nOf(c) !== SHARES.n));   // (or the house top-up to SHARES.n shares)
+  if (!due(ck) || !(await lockOn())) return;
   try {
     const L = await load(now);
-    if ((+L.ck.v || 1) >= want) return;
+    if (!due(L.ck)) return;
     if (want === 3) return await toShares(L, now);
     await kv(...checkpoint(L, price(L)).cmds);
   } finally { await lockOff(); }
@@ -175,19 +180,27 @@ async function rebase(now) {
 /** The switch to shares (under the lock): everyone's value now -> shares at (house seat + members) / SHARES.n. Units, lots, the badge copies and
  *  the price history are rescaled like a stock split, so nobody's chips change and the chart doesn't jump. */
 async function toShares(L, now) {
-  if (+L.ck.v !== 2) await kv(...checkpoint(L, price(L)).cmds);   // (from the old slices: go through the bank first)
-  if (+L.ck.v !== 2) L = await load(now);
+  const top = +L.ck.v === 3;   // already shares: the house top-up (Jan 1 2027) re-splits to SHARES.n at (BANK.seat + members) / SHARES.n
+  if (+L.ck.v < 2) { await kv(...checkpoint(L, price(L)).cmds); L = await load(now); }   // (from the old slices: go through the bank first)
   const P = price(L), pxOld = P.px, M = (+L.ck.u || 0) * pxOld, p3 = (BANK.seat + M) / SHARES.n, k = pxOld / p3, f = p3 / pxOld;
   const [mRaw, lotsRaw, histRaw, pxRaw, monRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:lots'], ['LRANGE', 'hf:hist', 0, -1], ['LRANGE', 'hf:px', 0, -1], ['GET', 'hf:p']);
   const U = num(mRaw), LOTS = str(lotsRaw), cmds = [];
-  for (const [id, u] of Object.entries(U)) cmds.push(['HSET', 'hf:m', id, String(r6(u * k))], ['HSET', 'hf:hd', 'u:' + id, String(r6(Math.max(0, u * k)))]);
-  for (const [id, raw] of Object.entries(LOTS)) cmds.push(['HSET', 'hf:lots', id, JSON.stringify(js(raw, []).map(l => ({ ...l, u: r6(l.u * k) })))]);
+  // The top-up also rounds every member worth under FUND.start ($25) up to $25 (Renato, Jan 1 2027), paid in the house's own shares (price unchanged):
+  // an extra unlocked lot costing what it adds, so it's not profit.
+  let gu = 0; const gave = {};
+  for (const [id, u] of Object.entries(U)) { const v = u * k * p3; if (top && u > 1e-9 && v < FUND.start - 0.005) { gave[id] = (FUND.start - v) / p3; gu += gave[id]; } }
+  for (const [id, u] of Object.entries(U)) { const nu = r6(u * k + (gave[id] || 0)); cmds.push(['HSET', 'hf:m', id, String(nu)], ['HSET', 'hf:hd', 'u:' + id, String(Math.max(0, nu))]); }
+  for (const [id, raw] of Object.entries(LOTS)) {
+    const lots = js(raw, []).map(l => ({ ...l, u: r6(l.u * k) }));
+    if (gave[id]) { const add = r2(gave[id] * p3); lots.push({ t: now - FUND.lock, u: r6(gave[id]), c: add }); cmds.push(['HINCRBYFLOAT', 'hf:hd', id, add], ['HINCRBYFLOAT', 'rd:held', id, add]); }
+    cmds.push(['HSET', 'hf:lots', id, JSON.stringify(lots)]);
+  }
   const hist = (histRaw || []).map(x => js(x, null)).filter(Boolean).map(h => JSON.stringify({ ...h, p: Math.round(h.p * f * 1e4) / 1e4 }));
   const pts = (pxRaw || []).map(x => { const [t, p] = x.split('|'); return `${t}|${r6(+p * f)}`; });
   if (hist.length) cmds.push(['DEL', 'hf:hist'], ['RPUSH', 'hf:hist', ...hist]);
   if (pts.length) cmds.push(['DEL', 'hf:px'], ['RPUSH', 'hf:px', ...pts]);
-  const ck = { p: r6(p3), u: r6((+L.ck.u || 0) * k), wk: L.wk, b: sumT(L.cur, 3), mk: mkOf(L.mk, 3), mon: r6((+L.mon || 100) * f), at: now, v: 3 };
-  cmds.push(['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)], ['SET', 'hf:p', String(r6((+monRaw || L.mon) * f))], ['SET', 'hf:v4', JSON.stringify({ at: now, pxOld, p3, k })]);
+  const ck = { p: r6(p3), u: r6((+L.ck.u || 0) * k + gu), wk: L.wk, b: sumT(L.cur, 3), mk: mkOf(L.mk, 3), mon: r6((+L.mon || 100) * f), at: now, v: 3, n: SHARES.n };
+  cmds.push(['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)], ['SET', 'hf:p', String(r6((+monRaw || L.mon) * f))], ['SET', top ? 'hf:v5' : 'hf:v4', JSON.stringify({ at: now, pxOld, p3, k, n: SHARES.n, gave })]);
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + L.wk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   await kv(...cmds);
 }
@@ -313,7 +326,7 @@ export async function fundState(me, now = Date.now()) {
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: mkOf(L.mk, +L.ck.v || 1), on: L.mk.n, bank: L.cur.bank, lines: L.cur.lines },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    shares: +L.ck.v === 3 ? { n: SHARES.n, float: SHARES.float, sold: r6(+L.ck.u || 0), min: SHARES.min, mine: me ? r6(js(lotsRaw, []).reduce((t, l) => t + (+l.u || 0), 0)) : 0 } : null,
+    shares: +L.ck.v === 3 ? { n: nOf(L.ck), float: SHARES.float, band: SHARES.band, sold: r6(+L.ck.u || 0), min: SHARES.min, mine: me ? r6(js(lotsRaw, []).reduce((t, l) => t + (+l.u || 0), 0)) : 0 } : null,
     cfg: { bank: +L.ck.v >= 2, sharesFrom: SHARES.from, freeUntil: BANK.freeUntil, seed: seatOf(+L.ck.v || 1), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
