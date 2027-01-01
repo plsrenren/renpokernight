@@ -27,6 +27,14 @@
 //     Casino costs it DOES pay (BANK.costs, Dec 28 2026, Renato: "the fund is a trade"): jackpot seeds, event prizes, Blue vs Red prizes, team pot + team $25, dividends; and it EARNS the Study Cards pack money (BANK.flow 'packs', Dec 29 2026).
 //     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
 //     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
+//   - SHARES (Dec 31 2026, Renato's "50% float is good. let's ship", mockup /mnt/project-files/fund-shares/mock.html): from the Monday close of
+//     SHARES.from the fund is a stock of SHARES.n (1,000) shares. The house owns every share nobody bought and keeps at least half locked
+//     (SHARES.float = the most players can own together). Price = the whole fund's value / shares, moved ONLY by the house result above (no 20%
+//     cut, the house earns by owning most of it): price = checkpoint price + result since / SHARES.n, so the house's shares win and lose with
+//     everyone's. Buying takes shares from the house at the price PLUS a markup by how many you already own (markupOf: 0-20 none, 20-40 +5%,
+//     40-60 +15%, 60-80 +35%, 80-100 +75%, then doubling every 20), worked out share by share; the markup and early exit fees go into the fund
+//     (raise the price for every share). Selling back pays the plain price. Units in hf:m ARE shares ($HOUSE). The switch (rebase, v 3) turns
+//     everyone's value into shares at (house seat + members) / SHARES.n and rescales the price history (hf:p, hf:hist, hf:px) like a split.
 // Redis: hf:ck, hf:p (Monday close), hf:m (id -> units), hf:lots, hf:hd (fund chips counted in rd:held; also 'u:<id>' = a copy of hf:m and '~px' = the
 //   latest price, so the badge, lobby and /chips show units x price in the read they already make: fundRead/fundLive in _blackjack.js), hf:nm, hf:pay, hf:st, hf:wk:<week>,
 //   hf:pos:ix / hf:pos:pr (taken-over trades), hf:hist, hf:px (price points for the chart), hf:done:<week>, hf:lk (lock), bf:hf.
@@ -36,13 +44,22 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
+export const SHARES = { from: '2027-01-04', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
+/** Markup on the next share for someone who already owns o shares (Renato, Dec 30 2026: cheaper for small holders, scales steeply). */
+export const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
+/** What q shares cost someone who owns o, at price px: share by share across the markup bands. */
+export function costOf(o, q, px) {
+  let c = 0, x = o; const end = o + q;
+  while (x < end - 1e-9) { const edge = x < 100 ? [20, 40, 60, 80, 100].find(e => e > x + 1e-9) : 100 + (Math.floor((x - 100 + 1e-9) / 20) + 1) * 20, seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x)); x += seg; }
+  return r2(c);
+}
 export const BANK = { from: '2026-12-28', seat: 20000, freeUntil: Date.parse('2027-01-04T16:00:00Z'),
   // Casino costs the bank also pays (Dec 28 2026, Renato: "the fund is a trade", it should lose sometimes): house books lines outside the
   // Players vs the House score (hs:wk, - = paid out) + the team $25s (money flow mf:wk, + = paid out). Not poker free seats (staff gifts) or /beg.
   // 'packs' (Dec 29 2026, Renato): Study Cards packs bought ($100 less dupe refunds, mf:wk is - when the house gains) count as house income.
   costs: ['jackpot seed', 'events', 'blue vs red', 'team bonus', 'dividend'], flow: ['team $25', 'packs'] };
   // Monday payouts (events, Blue vs Red, team) land in the new week's books: before the close they're in its price (totNow counts the new week), after it they move the new week's.
-const vOf = wk => wk >= BANK.from ? 2 : 1, seatOf = v => v === 2 ? BANK.seat : FUND.seed;
+const vOf = wk => wk >= SHARES.from ? 3 : wk >= BANK.from ? 2 : 1, seatOf = v => v >= 2 ? BANK.seat : FUND.seed;
 const DAY = 864e5, r2 = n => Math.round((+n || 0) * 100) / 100, r6 = n => Math.round((+n || 0) * 1e6) / 1e6;
 const num = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = +a[k + 1]; return o; };
 const str = a => { const o = {}; for (let k = 0; k < (a || []).length; k += 2) o[a[k]] = a[k + 1]; return o; };
@@ -99,8 +116,8 @@ async function weekTot(wk, now) {
     bank: bank ? r2(-teamNet(hsRaw, R.owed) + costs.reduce((t, x) => t + x.v, 0)) : 0, lines: bank ? [...teamLines(hsRaw, R.owed).map(x => ({ k: x.k, v: r2(-x.players) })), ...costs] : [] };
 }
 /** What moved the fund in week totals t: the slices (v 1) or the whole house result (v 2, the bank). */
-const sumT = (t, v = 1) => v === 2 ? r2(t.bank) : r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
-const mkOf = (mk, v) => v === 2 ? mk.va : mk.v;
+const sumT = (t, v = 1) => v >= 2 ? r2(t.bank) : r2(t.rides + t.liq + t.rake + (t.jp || 0) + (t.tbl || 0));
+const mkOf = (mk, v) => v >= 2 ? mk.va : mk.v;
 
 /** Reads everything the price needs. ck = the last checkpoint. */
 async function load(now = Date.now()) {
@@ -116,6 +133,10 @@ function price(L) {
   const { ck } = L, m = (+ck.u || 0) * (+ck.p || 100), v = +ck.v || 1;
   const totNow = (L.old ? sumT(L.old, v) : sumT(L.cur, v)) + (L.old ? sumT(L.cur, v) : 0);   // everything since the checkpoint's week began
   const dR = r2(totNow + mkOf(L.mk, v) - (+ck.b || 0) - (+ck.mk || 0));
+  if (v === 3) {   // shares: the result is spread over every share, the house's included (no cut)
+    const px = Math.max(FUND.minPx, +ck.p + dR / SHARES.n), got = (px - ck.p) * (+ck.u || 0);
+    return { px: r6(px), dR, m: r2(m), raw: r2(got), got: r2(got), house: 0 };
+  }
   if (!(m > 0)) return { px: +ck.p || 100, dR, m: 0, raw: 0, got: 0, house: 0 };
   const raw = dR * m / (m + seatOf(v)), cut = raw > 0 ? raw * (1 - FUND.cut) : raw;
   let px = ck.p * (1 + cut / m);
@@ -126,8 +147,9 @@ function price(L) {
 /** A new checkpoint at the live price: books the members' gain since the last one (into week bookWk) and returns { px, cmds, ck }. du = units added (+) or
  *  removed (-) right now, extra = chips given to the members who stay (early exit penalties). */
 function checkpoint(L, P, du = 0, extra = 0, bookWk = L.wk) {
-  const u = Math.max(0, (+L.ck.u || 0) + du), p = u > 1e-9 && extra ? P.px + extra / u : P.px;
-  const v = vOf(L.wk), ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v };
+  let v = vOf(L.wk); if (v === 3 && +L.ck.v !== 3) v = 2;   // only rebase() switches to shares (it converts everyone's units)
+  const u = Math.max(0, (+L.ck.u || 0) + du), p = v === 3 ? P.px + extra / SHARES.n : u > 1e-9 && extra ? P.px + extra / u : P.px;   // shares: fees + markups go to every share
+  const ck = { p: r6(p), u: r6(u), wk: L.wk, b: sumT(L.cur, v), mk: mkOf(L.mk, v), mon: L.mon, at: L.now, v };
   const cmds = [['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)]];   // ~px: the badge's fund price (fundLive)
   if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + bookWk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
   return { px: P.px, cmds, ck };
@@ -136,9 +158,33 @@ const lockOn = async () => { for (let k = 0; k < 15; k++) { const [g] = await kv
 const lockOff = () => kv(['DEL', 'hf:lk']).catch(() => {});
 /** The switch to the bank: once the week of BANK.from is on, the first read folds the old (slices) price into a v 2 checkpoint, so nothing jumps. */
 async function rebase(now) {
-  const [ckRaw] = await kv(['GET', 'hf:ck']), ck = js(ckRaw, null);
-  if (!ck || +ck.v === 2 || weekKey(now) < BANK.from || !(await lockOn())) return;
-  try { const L = await load(now); if (+L.ck.v !== 2) await kv(...checkpoint(L, price(L)).cmds); } finally { await lockOff(); }
+  const [ckRaw] = await kv(['GET', 'hf:ck']), ck = js(ckRaw, null), want = vOf(weekKey(now));
+  if (!ck || (+ck.v || 1) >= want || !(await lockOn())) return;
+  try {
+    const L = await load(now);
+    if ((+L.ck.v || 1) >= want) return;
+    if (want === 3) return await toShares(L, now);
+    await kv(...checkpoint(L, price(L)).cmds);
+  } finally { await lockOff(); }
+}
+/** The switch to shares (under the lock): everyone's value now -> shares at (house seat + members) / SHARES.n. Units, lots, the badge copies and
+ *  the price history are rescaled like a stock split, so nobody's chips change and the chart doesn't jump. */
+async function toShares(L, now) {
+  if (+L.ck.v !== 2) await kv(...checkpoint(L, price(L)).cmds);   // (from the old slices: go through the bank first)
+  if (+L.ck.v !== 2) L = await load(now);
+  const P = price(L), pxOld = P.px, M = (+L.ck.u || 0) * pxOld, p3 = (BANK.seat + M) / SHARES.n, k = pxOld / p3, f = p3 / pxOld;
+  const [mRaw, lotsRaw, histRaw, pxRaw, monRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:lots'], ['LRANGE', 'hf:hist', 0, -1], ['LRANGE', 'hf:px', 0, -1], ['GET', 'hf:p']);
+  const U = num(mRaw), LOTS = str(lotsRaw), cmds = [];
+  for (const [id, u] of Object.entries(U)) cmds.push(['HSET', 'hf:m', id, String(r6(u * k))], ['HSET', 'hf:hd', 'u:' + id, String(r6(Math.max(0, u * k)))]);
+  for (const [id, raw] of Object.entries(LOTS)) cmds.push(['HSET', 'hf:lots', id, JSON.stringify(js(raw, []).map(l => ({ ...l, u: r6(l.u * k) })))]);
+  const hist = (histRaw || []).map(x => js(x, null)).filter(Boolean).map(h => JSON.stringify({ ...h, p: Math.round(h.p * f * 1e4) / 1e4 }));
+  const pts = (pxRaw || []).map(x => { const [t, p] = x.split('|'); return `${t}|${r6(+p * f)}`; });
+  if (hist.length) cmds.push(['DEL', 'hf:hist'], ['RPUSH', 'hf:hist', ...hist]);
+  if (pts.length) cmds.push(['DEL', 'hf:px'], ['RPUSH', 'hf:px', ...pts]);
+  const ck = { p: r6(p3), u: r6((+L.ck.u || 0) * k), wk: L.wk, b: sumT(L.cur, 3), mk: mkOf(L.mk, 3), mon: r6((+L.mon || 100) * f), at: now, v: 3 };
+  cmds.push(['SET', 'hf:ck', JSON.stringify(ck)], ['HSET', 'hf:hd', '~px', String(ck.p)], ['SET', 'hf:p', String(r6((+monRaw || L.mon) * f))], ['SET', 'hf:v4', JSON.stringify({ at: now, pxOld, p3, k })]);
+  if (P.got) cmds.push(['HINCRBYFLOAT', 'hs:wk:' + L.wk, 'house fund', -P.got], ['HINCRBYFLOAT', 'hs:all', 'house fund', -P.got]);
+  await kv(...cmds);
 }
 
 /** Adds a lot of `amt` chips (already taken) for id at price px: commands. */
@@ -172,6 +218,7 @@ export async function fundWeek(now = Date.now()) {
   const [first] = await kv(['SET', 'hf:done:' + lw, String(now), 'NX', 'EX', FUND.keep]);
   doneWk = lw;
   if (!first) return { week: lw, skipped: 'already settled' };
+  await rebase(now);   // the switch to shares happens at a Monday close: convert first, then close the week
   if (!(await lockOn())) { await kv(['DEL', 'hf:done:' + lw]); doneWk = ''; return { week: lw, skipped: 'busy' }; }
   try {
     const L = await load(now), P = price(L), monOld = L.mon;
@@ -236,6 +283,7 @@ export async function fundTick(now = Date.now()) {
 // ---------- the page: GET /api/fund + POST /api/fund { a: 'hf-in' | 'hf-out' | 'hf-pay' } ----------
 /** Everything /fund shows. me = the signed-in player or null. */
 export async function fundState(me, now = Date.now()) {
+  await rebase(now);
   if (me) {   // first visit: the starting lot (once; HEXISTS first so a normal view costs one read)
     const [has, bal] = await kv(['HEXISTS', 'hf:st', me.id], ['HEXISTS', 'bj:bal', me.id]);
     if (!+has && +bal && await lockOn()) {
@@ -243,7 +291,6 @@ export async function fundState(me, now = Date.now()) {
         if (g.n) await kv(...g.cmds, ...checkpoint(L, P, g.du).cmds, ['HSET', 'hf:nm', me.id, clean(me.name)]); } finally { await lockOff(); }
     }
   }
-  await rebase(now);
   const id = me ? me.id : '-', L = await load(now), P = price(L);
   const [mRaw, nmRaw, hist, lotsRaw, payRaw, bal, pxRaw] = await kv(['HGETALL', 'hf:m'], ['HGETALL', 'hf:nm'], ['LRANGE', 'hf:hist', 0, 11],
     ['HGET', 'hf:lots', id], ['HGET', 'hf:pay', id], ['HGET', 'bj:bal', id], ['LRANGE', 'hf:px', 0, 120]);
@@ -261,18 +308,35 @@ export async function fundState(me, now = Date.now()) {
     week: { wk: L.wk, start: weekStart(now), end: weekStart(now) + 7 * DAY, rides: L.cur.rides, n: L.cur.n, liq: L.cur.liq, l: L.cur.l, rake: L.cur.rake, jp: L.cur.jp, tbl: L.cur.tbl, open: mkOf(L.mk, +L.ck.v || 1), on: L.mk.n, bank: L.cur.bank, lines: L.cur.lines },
     est: { R: r2(P.dR), raw: P.raw, got: P.got, house: P.house, since: L.ck.at }, pts, held: 0,
     hist: (hist || []).map(s => js(s, null)).filter(Boolean), me: mine,
-    cfg: { bank: +L.ck.v === 2, freeUntil: BANK.freeUntil, seed: seatOf(+L.ck.v || 1), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
+    shares: +L.ck.v === 3 ? { n: SHARES.n, float: SHARES.float, sold: r6(+L.ck.u || 0), min: SHARES.min, mine: me ? r6(js(lotsRaw, []).reduce((t, l) => t + (+l.u || 0), 0)) : 0 } : null,
+    cfg: { bank: +L.ck.v >= 2, sharesFrom: SHARES.from, freeUntil: BANK.freeUntil, seed: seatOf(+L.ck.v || 1), min: FUND.min, lock: FUND.lock, cut: FUND.cut, pen: FUND.pen, penMin: FUND.penMin, liq: FUND.liq, rakeCut: fundCut(L.wk), jpCut: FUND.jpCut, tableCut: FUND.tableCut, tableFrom: FUND.tableFrom }
   };
 }
 /** The /fund buttons. b = the POST body. Returns { ok, msg } or { err }. */
 export async function fundAction(me, b, now = Date.now()) {
   if (b.a === 'hf-pay') { await kv(b.on ? ['HSET', 'hf:pay', me.id, '1'] : ['HDEL', 'hf:pay', me.id]); return { ok: true, msg: b.on ? 'Your profit gets paid out every Monday.' : 'Profit stays in the fund.' }; }
   if (b.a !== 'hf-in' && b.a !== 'hf-out') return { err: 'Unknown action.' };
+  await rebase(now);
   if (!(await lockOn())) return { err: 'The fund is busy, try again in a moment.' };
   try {
     const L = await load(now), P = price(L), px = P.px;
     const [lotsRaw, uRaw, hdRaw, hfRaw] = await kv(['HGET', 'hf:lots', me.id], ['HGET', 'hf:m', me.id], ['HGET', 'hf:hd', me.id], ['GET', 'bf:hf']);
     const lots = js(lotsRaw, []).filter(l => l.u > 1e-9), have = r2(lots.reduce((t, l) => t + l.u, 0) * px);
+    const sh = +L.ck.v === 3, mineU = lots.reduce((t, l) => t + l.u, 0);
+    if (b.a === 'hf-in' && sh) {   // shares: b.sh shares (to hundredths) from the house, at the price + your markup (it goes into the fund)
+      const q = Math.floor((+b.sh || 0) * 100 + 1e-6) / 100, left = SHARES.float - (+L.ck.u || 0);
+      if (!(q >= SHARES.min)) return { err: `Buy at least ${SHARES.min} $HOUSE.` };
+      if (q > left + 1e-9) return { err: left >= 0.01 ? `Only ${(Math.floor(left * 100 + 1e-6) / 100).toFixed(2)} $HOUSE left for sale.` : 'Sold out: every share for sale is taken. Try again when someone sells.' };
+      const amt = costOf(mineU, q, px), extra = r2(amt - q * px);
+      const took = await takeChips(me.id, amt);
+      if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `That costs ${money(amt)} and you have ${money(took.had)}.` };
+      const hf = js(hfRaw, null) || { ids: {}, until: weekStart(now) + 8 * DAY };
+      hf.ids = hf.ids || {}; hf.ids[me.id] = Math.max(+hf.ids[me.id] || 0, r2(have + q * px - FUND.start));   // hidden luck counts the most you held this week
+      await kv(...addLot(me.id, lots, q, amt, now), ...checkpoint(L, P, q, extra).cmds, ['HSET', 'hf:nm', me.id, clean(me.name)], ['SET', 'bf:hf', JSON.stringify(hf)],
+        ['HSETNX', 'hf:st', me.id, String(now)]);
+      say(`🏦 **${clean(me.name)}** bought into the House Fund.`);
+      return { ok: true, bal: took.bal, msg: `Bought ${q.toFixed(2)} $HOUSE for ${money(amt)}${extra > 0 ? ` (${money(extra)} markup went into the fund)` : ''}. Locked until ${day(now + FUND.lock)}.` };
+    }
     if (b.a === 'hf-in') {
       const amt = r2(+b.amt);
       if (!(amt >= FUND.min)) return { err: `Buy in at least ${money(FUND.min)}.` };
@@ -286,7 +350,7 @@ export async function fundAction(me, b, now = Date.now()) {
       return { ok: true, bal: took.bal, msg: `You're in at ${px.toFixed(2)}. Locked until ${day(now + FUND.lock)}.` };
     }
     // cash out: unlocked lots first (oldest first), then locked ones if early, each with its own penalty
-    const early = !!b.early, want = b.amt === 'all' ? Infinity : r2(+b.amt);
+    const early = !!b.early, want = b.amt === 'all' || b.sh === 'all' ? Infinity : b.sh != null ? r2(Math.min(+b.sh, mineU) * px) : r2(+b.amt);   // shares: b.sh = how many to sell
     if (!(want > 0)) return { err: 'Pick how much to cash out.' };
     const order = lots.map((l, k) => ({ l, k, pen: penOf(l, now) })).filter(x => early || !x.pen).sort((a, b2) => a.pen - b2.pen || a.l.t - b2.l.t);
     if (!order.length) return { err: early ? "You're not in the fund." : 'Nothing unlocked yet. Tick early exit to take locked chips out.' };
@@ -302,7 +366,7 @@ export async function fundAction(me, b, now = Date.now()) {
       left.length ? ['HSET', 'hf:lots', me.id, JSON.stringify(left)] : ['HDEL', 'hf:lots', me.id], ...(cu >= Utot - 1e-7 ? [['HDEL', 'hf:m', me.id], ['HDEL', 'hf:hd', 'u:' + me.id]] : [['HINCRBYFLOAT', 'hf:m', me.id, -cu], ['HINCRBYFLOAT', 'hf:hd', 'u:' + me.id, -cu]]),
       ...checkpoint(L, P, -cu, pen).cmds];
     const [bal] = await kv(...cmds);
-    return { ok: true, bal: +bal, msg: `${money(pay)} back in your chips${pen > 0 ? ` (${money(pen)} early exit penalty went to the members who stay)` : ''}.` };
+    return { ok: true, bal: +bal, msg: `${sh ? `Sold ${r2(cu).toFixed(2)} $HOUSE. ` : ''}${money(pay)} back in your chips${pen > 0 ? ` (${money(pen)} early exit penalty went ${sh ? 'into the fund' : 'to the members who stay'})` : ''}.` };
   } finally { await lockOff(); }
 }
 const say = text => postCasino({ content: text, allowed_mentions: { parse: [] } }).catch(e => console.error('fund say', e));
