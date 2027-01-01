@@ -148,7 +148,7 @@ const chipRow = (key, vals, fmt) => `<div class="chips">${vals.map(v => `<button
 function opts() { const C = D.cfg; let h = '';
   if (S.kind === 'coupon') h = `<div class="lab">COUPON SIZE</div>${chipRow('amt', C.coupons, v => '$' + v)}
     <div class="row2"><div><div class="lab">HOW MANY EACH</div>${chipRow('cnt', C.cnt, v => v + 'x')}</div><div><div class="lab">USE IT WITHIN</div>${chipRow('days', C.days, v => v + ' days')}</div></div>
-    <p class="note">Same rules as the weekly free ride: back a player or a pair (never tables), profit only, locked, pays out after 7 days. It comes on top of their weekly one. They use the weekly one first, then the coupon that runs out soonest.</p>`;
+    <p class="note">Same rules as the standing free ride: back a player or a pair (never tables), profit only, locked, pays out after 7 days. It comes on top of the one everyone always has. They use that one first, then the coupon that runs out soonest.</p>`;
   if (S.kind === 'chips') h = `<div class="lab">AMOUNT EACH</div>${chipRow('chips', [10, 25, 50, 100, 250], v => '$' + v)}<div class="lab">OR TYPE ONE (UP TO ${short(C.chipsMax)})</div><input id="camt" type="number" min="1" max="${C.chipsMax}" value="${S.chips}">
     <p class="note">New chips from the house, booked as "staff gift" on /house. They don't count toward the Players vs the House score, rakeback or titles.</p>`;
   if (S.kind === 'luck') h = `<div class="lab">LUCK POINTS EACH</div>${chipRow('luck', C.luck, v => '+' + v)}
