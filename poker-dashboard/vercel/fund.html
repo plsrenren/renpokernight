@@ -116,6 +116,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .lot .a{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lot .a b{font-weight:500;white-space:nowrap}.lot .a small{font:12px var(--m);color:var(--mu)}.lot .a>span{font:600 15px var(--m);white-space:nowrap}
 .lot .b{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;font:12.5px var(--m)}.lot .b .lock{margin-top:0}
 .sk h3{font:400 15px var(--t);letter-spacing:.1em;color:var(--mu);margin:0 0 2px}
+.own{display:flex;height:24px;margin:2px 0 6px;border:1px solid var(--line)}.own i{display:flex;align-items:center;justify-content:center;font:600 11px var(--m);color:#15132a;overflow:hidden;white-space:nowrap;min-width:2px}
+.olg{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--mu);margin-bottom:10px}.olg b{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+.stp{display:grid;grid-template-columns:1fr 64px 64px;gap:6px;margin:10px 0 6px}.stp input{font:600 22px var(--m);text-align:center;background:#171530;border:1px solid var(--gold);color:var(--tx);padding:8px 0;width:100%}
+.stp button,.am4 button{font:400 15px var(--t);letter-spacing:.08em;background:var(--card2);border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.am4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.am4 button{font:600 13px var(--m);padding:8px 0}
 .howto{margin-top:14px;font-size:13px;color:var(--mu);line-height:1.55}
 .howto summary{cursor:pointer;color:var(--tx);font-weight:600}.howto ul{margin:8px 0 0;padding-left:18px}.howto li{margin:3px 0}
 </style>
@@ -155,6 +160,13 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n, sign) => { n = Math.round((+n || 0) * 100) / 100; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
+// Shares (Jan 4 2027): the markup by how many you already own, same as markupOf/costOf in api/_fund.js (keep both in step)
+const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
+function costOf(o, q, px) { let c = 0, x = o; const end = o + q;
+  while (x < end - 1e-9) { const edge = x < 100 ? [20, 40, 60, 80, 100].find(e => e > x + 1e-9) : 100 + (Math.floor((x - 100 + 1e-9) / 20) + 1) * 20, seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x)); x += seg; }
+  return Math.round(c * 100) / 100; }
+const shr = n => (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+let nsh = 1;   // $HOUSE to buy (add-up picker)
 // This week on the house bank: groups Casino tables / Card packs / Jackpot (paid + seeds) / Rakeback / Prizes & perks (everything else), biggest bar = 100%
 function bankWeek(w, lines, tables, LN) {
   const v = k => lines.filter(x => x.k === k).reduce((t, x) => t + x.v, 0);
@@ -189,7 +201,7 @@ const left = ms => { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h =
 const short = n => money(n).replace(/\.\d\d$/, '');
 let F = null, side = 'in', amt = 100, early = false, busy = false, note = null, oamt = null;   // oamt = cash out amount (null = all of it)
 // Cash out any amount (Dec 22 2026, Renato): same order as the server (fundAction in _fund.js): unlocked first, then locked lots, lowest penalty first.
-let OUT = [];
+let OUT = [], nT = 0;
 function outCalc(want) {
   let gross = 0, pen = 0;
   for (const l of OUT) { if (gross >= want - 0.004) break; const take = Math.min(l.v, want - gross); gross += take; pen += take * l.pen; }
@@ -197,10 +209,10 @@ function outCalc(want) {
 }
 function outShow() {
   const max = OUT.reduce((t, l) => t + l.v, 0), want = oamt == null ? max : Math.min(oamt, max), o = outCalc(want), q = id => document.getElementById(id);
-  if (q('oGross')) q('oGross').textContent = money(o.gross);
+  if (q('oGross')) q('oGross').textContent = F && F.shares ? `${shr(o.gross / F.price)} $HOUSE · ${money(o.gross)}` : money(o.gross);
   if (q('oPenR')) { q('oPenR').style.display = o.pen >= 0.005 ? '' : 'none'; q('oPen').textContent = money(-o.pen); }
   if (q('oGet')) q('oGet').textContent = money(o.get);
-  const b = document.querySelector('[data-do="hf-out"]'); if (b) { b.disabled = !(o.get > 0); b.textContent = o.get > 0 ? 'Cash out ' + money(o.get) : max > 0 ? 'Pick an amount' : 'Nothing unlocked yet'; }
+  const b = document.querySelector('[data-do="hf-out"]'); if (b) { b.disabled = !(o.get > 0); b.textContent = o.get > 0 ? (F && F.shares ? 'Sell for ' : 'Cash out ') + money(o.get) : max > 0 ? 'Pick an amount' : 'Nothing unlocked yet'; }
 }
 
 // ---------- chart: the Board's look (Dec 29 2026, Renato: "closer to the board, especially the graph") ----------
@@ -292,11 +304,11 @@ function draw() {
   const lots = me ? me.lots : [], unl = lots.filter(l => l.ends <= now), lck = lots.filter(l => l.ends > now);
   const vU = unl.reduce((t, l) => t + l.v, 0), vL = lck.reduce((t, l) => t + l.v, 0);
   const dp = px - f.mon, chp = (px / f.mon - 1) * 100, wv = [f.mon, ...f.pts.filter(p => p[0] > w.start).map(p => p[1]), px];
-  $('head').innerHTML = `<div class="ava" aria-hidden="true">🏦</div><div><div class="nm">House Fund</div><div class="tk">$HOUSE · ${c.bank ? 'a share of the whole house' : 'the other side of the Board'}</div></div>`
+  $('head').innerHTML = `<div class="ava" aria-hidden="true">🏦</div><div><div class="nm">House Fund</div><div class="tk">$HOUSE · ${f.shares ? f.shares.n.toLocaleString('en-US') + ' shares' : c.bank ? 'a share of the whole house' : 'the other side of the Board'}</div></div>`
     + `<div style="margin-left:auto;text-align:right"><div class="big">${px.toFixed(2)}</div><div class="chg ${dp >= 0 ? 'up' : 'dn'}">${dp >= 0 ? '▲ +' : '▼ '}${dp.toFixed(2)} (${dp >= 0 ? '+' : ''}${chp.toFixed(2)}%) this week</div></div>`;
   $('stats').innerHTML = `<div><small>WEEK HIGH / LOW</small><b>${Math.max(...wv).toFixed(2)} / ${Math.min(...wv).toFixed(2)}</b></div>`
     + `<div><small>MEMBERS IN</small><b>${money(M)}</b> <span class="note">· ${f.members.length}</span></div>`
-    + `<div><small>THE HOUSE</small><b>${short(c.seed)}</b></div>`
+    + (f.shares ? `<div><small>FOR SALE NOW</small><b>${shr(f.shares.float - f.shares.sold)} $HOUSE</b></div>` : `<div><small>THE HOUSE</small><b>${short(c.seed)}</b></div>`)
     + `<div><small>WEEK CLOSES IN</small><b>${left(w.end - now)}</b></div>`;
   chart();
   const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', 'live envy': 'Live envy', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', packs: 'Card packs', dividend: 'Dividends' };
@@ -325,10 +337,24 @@ function draw() {
   else {
     const mine = vU + vL;
     y = `<h2>Your spot</h2>`
+      + (f.shares ? `<div class="row"><span>Your shares</span><span>${shr(f.shares.mine)} $HOUSE</span></div>` : '')
       + `<div class="row"><span>Worth now</span><span>${money(mine)}${lots.length ? ` <span class="${cls(mine - me.c)}">(${money(mine - me.c, 1)})</span>` : ''}</span></div>`
       + `<div class="row"><span>Your chips</span><span>${money(me.bal)}</span></div>`
-      + `<div class="sd" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' || !lots.length ? 'on' : ''}">BUY IN</button>${lots.length ? `<button data-s="out" class="f ${side === 'out' ? 'on' : ''}">CASH OUT</button>` : ''}</div>`;
-    if (side === 'in' || !lots.length) {
+      + `<div class="sd" style="margin-top:12px" id="side"><button data-s="in" class="${side === 'in' || !lots.length ? 'on' : ''}">${f.shares ? 'BUY' : 'BUY IN'}</button>${lots.length ? `<button data-s="out" class="f ${side === 'out' ? 'on' : ''}">${f.shares ? 'SELL' : 'CASH OUT'}</button>` : ''}</div>`;
+    if ((side === 'in' || !lots.length) && f.shares) {   // shares: add-up picker (Renato's pick D), markup by what you already own
+      const S = f.shares, left = Math.max(0, S.float - S.sold), own = S.mine;
+      let mx = 0; { let lo = 0, hi = Math.floor(left); while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (costOf(own, m, px) <= (+me.bal || 0)) lo = m; else hi = m - 1; } mx = lo; }
+      nsh = Math.max(0, Math.min(Math.floor(nsh), mx)) || (mx ? 1 : 0);
+      const cost = costOf(own, nsh, px), extra = cost - nsh * px, mk = markupOf(own);
+      y += `<p class="note" style="margin:10px 0 0">You own ${shr(own)}, so your next share costs ${mk ? `<b class="neg">+${Math.round(mk * 100)}%</b>` : '<b class="pos">the plain price</b>'}.</p>`
+        + (mx >= S.min ? `<div class="stp"><input id="nsh" type="number" inputmode="numeric" min="1" max="${mx}" step="1" value="${nsh}" aria-label="$HOUSE to buy"><button data-n="0">CLEAR</button><button data-n="max">MAX</button></div>`
+          + `<div class="am4">${[1, 5, 10, 25].map(a => `<button data-n="+${a}">+${a}</button>`).join('')}</div>`
+          + `<div class="row" style="margin-top:8px"><span>Cost</span><span>${money(cost)}</span></div>`
+          + (extra > 0.004 ? `<div class="row"><span>Markup, into the fund</span><span>${money(extra)} <small class="note">(avg ${(cost / nsh).toFixed(2)})</small></span></div>` : '')
+          + `<div class="row"><span>Locked until</span><span>${fmtD(now + c.lock)} (7 days)</span></div>`
+          + `<button class="go" data-do="hf-in" ${nsh >= S.min ? '' : 'disabled'}>Buy ${nsh} $HOUSE</button>`
+          : `<p class="note">${left < 1 ? 'Sold out: every share for sale is taken. Check back when someone sells.' : `You need ${money(costOf(own, 1, px))} in chips for one share.`}</p>`);
+    } else if (side === 'in' || !lots.length) {
       const room = Math.max(0, +me.bal || 0), ch = [25, 50, 100, 250, 500, 1000].filter(a => a <= room);   // no cap (Renato, Dec 17 2026): up to your chips
       if (amt > room) amt = ch[ch.length - 1] || 0;
       y += room >= c.min ? `<div class="am">${ch.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">$${a}</button>`).join('')}</div>`
@@ -341,10 +367,11 @@ function draw() {
       const max = OUT.reduce((t, l) => t + l.v, 0);
       if (oamt != null && oamt >= max - 0.004) oamt = null;
       const picks = [[25, '25%'], [50, '50%'], [75, '75%']].map(([k, n]) => [Math.floor(max * k / 100), n]).filter(([v]) => v >= 1);
-      y += (lck.length ? `<label class="chk"><input type="checkbox" id="earlyX" ${early ? 'checked' : ''}> Early exit: include locked chips (the penalty goes to the members who stay)</label>` : '')
+      y += (lck.length ? `<label class="chk"><input type="checkbox" id="earlyX" ${early ? 'checked' : ''}> Early exit: include locked chips (the penalty goes ${f.shares ? 'into the fund' : 'to the members who stay'})</label>` : '')
         + (max > 0 ? `<div class="am q4">${picks.map(([v, n]) => `<button data-o="${v}" class="${oamt === v ? 'on' : ''}">${n}</button>`).join('')}<button data-o="all" class="${oamt == null ? 'on' : ''}">All</button></div>`
-          + `<div class="amt"><input id="oamt" type="number" inputmode="decimal" min="1" max="${(Math.floor(max * 100) / 100).toFixed(2)}" step="0.01" value="${oamt == null ? (Math.floor(max * 100) / 100).toFixed(2) : oamt}" aria-label="Amount to cash out"></div>` : '')
-        + `<div class="row" style="margin-top:8px"><span>Cashing out</span><span id="oGross"></span></div>`
+          + (f.shares ? `<div class="amt"><input id="oamt" type="number" inputmode="decimal" min="0.1" max="${(Math.floor(max / px * 10) / 10).toFixed(1)}" step="0.1" value="${(Math.floor((oamt == null ? max : oamt) / px * 10) / 10).toFixed(1)}" aria-label="$HOUSE to sell"></div>`
+            : `<div class="amt"><input id="oamt" type="number" inputmode="decimal" min="1" max="${(Math.floor(max * 100) / 100).toFixed(2)}" step="0.01" value="${oamt == null ? (Math.floor(max * 100) / 100).toFixed(2) : oamt}" aria-label="Amount to cash out"></div>`) : '')
+        + `<div class="row" style="margin-top:8px"><span>${f.shares ? 'Selling' : 'Cashing out'}</span><span id="oGross"></span></div>`
         + `<div class="row" id="oPenR"><span>Early exit penalty</span><span class="neg" id="oPen"></span></div>`
         + `<div class="row"><span>You get, right away</span><span><b id="oGet"></b></span></div>`
         + `<button class="go pk" data-do="hf-out"></button>`
@@ -367,6 +394,14 @@ function draw() {
     $('mon').textContent = me.pay ? `On: at Monday's close your profit goes to your chips (${money(prof)} if it closed now), what you put in stays in.` : 'Off: profit stays in the fund.';
   }
 
+  if (f.shares) {   // shares: who owns what, the house's locked half, what's still for sale
+    const S = f.shares, hs = S.n - S.sold, fl = Math.max(0, S.float - S.sold);
+    $('mem').innerHTML = `<div class="own"><i style="flex:${S.n - S.float};background:#5a548f;color:var(--tx)">HOUSE ${(S.n - S.float).toLocaleString('en-US')}</i><i style="flex:${S.sold};background:var(--vio)">${S.sold >= 40 ? Math.round(S.sold) : ''}</i><i style="flex:${fl};background:var(--gold)">${fl >= 40 ? Math.round(fl) : ''}</i></div>`
+      + `<div class="olg"><span><b style="background:#5a548f"></b>House, locked</span><span><b style="background:var(--vio)"></b>Players ${shr(S.sold)}</span><span><b style="background:var(--gold)"></b>For sale ${shr(fl)}</span></div>`
+      + `<table><thead><tr><th>Member</th><th>$HOUSE</th><th>Worth now</th><th>Share</th></tr></thead><tbody>`
+      + f.members.map(m => `<tr><td>${esc(m.n)}${me && m.id === meId ? ' (you)' : ''}</td><td>${shr(m.v / px)}</td><td>${money(m.v)}</td><td>${(m.v / px / S.n * 100).toFixed(1)}%</td></tr>`).join('')
+      + `<tr><td>The house</td><td>${shr(hs)}</td><td>${money(hs * px)}</td><td>${(hs / S.n * 100).toFixed(1)}%</td></tr></tbody></table>`;
+  } else
   $('mem').innerHTML = `<table><thead><tr><th>Member</th><th>Worth now</th><th>Share</th></tr></thead><tbody>`
     + f.members.map(m => `<tr><td>${esc(m.n)}${me && m.id === meId ? ' (you)' : ''}</td><td>${money(m.v)}</td><td>${(m.v / tot * 100).toFixed(1)}%</td></tr>`).join('')
     + `<tr><td>The house</td><td>${money(c.seed)}</td><td>${(c.seed / tot * 100).toFixed(1)}%</td></tr></tbody></table>`;
@@ -374,7 +409,12 @@ function draw() {
   $('hist').innerHTML = f.hist.length ? `<table><thead><tr><th>Week of</th><th>Fund result</th><th>Members</th><th>Close</th></tr></thead><tbody>`
     + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(hR(h))}">${money(hR(h), 1)}${h.bank != null ? '' : ''}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
-  $('rules').innerHTML = [
+  $('rules').innerHTML = f.shares ? [
+    `$HOUSE is a stock of ${f.shares.n.toLocaleString('en-US')} shares. The house owns every share nobody bought and always keeps at least ${Math.round((1 - f.shares.float / f.shares.n) * 100)}% locked; players can own up to ${f.shares.float} together.`,
+    `The price is the whole fund's value divided by the shares. It moves only with the house's result: every casino table, Board ride, rakeback, jackpot, perk and casino cost. The house's shares win and lose with yours. No floor.`,
+    `Buying takes shares from the house at the price plus a markup by how many you already own: up to 20 none, 20-40 +5%, 40-60 +15%, 60-80 +35%, 80-100 +75%, then it doubles every 20. The markup goes into the fund.`,
+    `Selling back pays the plain price. Each buy is locked 7 days; selling early costs 10% sliding to 2%, which goes into the fund. Holding more makes your dailies a bit less lucky.`,
+  ].map(t => `<li>${esc(t)}</li>`).join('') : [
     `Buy in any time at the live price. Each buy-in is locked 7 days; leaving early costs 10% sliding to 2%, paid to the members who stay.`,
     c.bank ? `The fund owns a share of the whole house: every casino table, Board ride, rakeback, jackpot and perk. No floor: when players beat the house, the fund loses.`
       : `The fund is the other side of the Board's paid rides and takes a slice of rakeback, liquidations and the casino tables. No floor: when riders win, the fund loses.`,
@@ -406,12 +446,15 @@ document.addEventListener('click', e => {
   const s = e.target.closest('[data-s]'); if (s) { side = s.dataset.s; note = null; draw(); return; }
   const o = e.target.closest('[data-o]'); if (o) { oamt = o.dataset.o === 'all' ? null : +o.dataset.o; note = null; draw(); return; }
   const a = e.target.closest('[data-a]'); if (a) { amt = +a.dataset.a; note = null; draw(); return; }
+  const nb = e.target.closest('[data-n]'); if (nb) { const v = nb.dataset.n; nsh = v === 'max' ? 1e9 : v[0] === '+' ? Math.floor(nsh) + +v.slice(1) : 0; note = null; draw(); return; }
   const d = e.target.closest('[data-do]'); if (!d) return;
-  if (d.dataset.do === 'hf-in') act('hf-in', { amt: +($('amt') ? $('amt').value : amt) });
-  else if (d.dataset.do === 'hf-out') { const max = OUT.reduce((t, l) => t + l.v, 0); act('hf-out', { amt: oamt == null || oamt >= max - 0.004 ? 'all' : Math.round(oamt * 100) / 100, early }); }
+  if (d.dataset.do === 'hf-in') act('hf-in', F.shares ? { sh: Math.floor(nsh) } : { amt: +($('amt') ? $('amt').value : amt) });
+  else if (d.dataset.do === 'hf-out') { const max = OUT.reduce((t, l) => t + l.v, 0), all = oamt == null || oamt >= max - 0.004;
+    act('hf-out', F.shares ? { sh: all ? 'all' : Math.round(oamt / F.price * 1e4) / 1e4, early } : { amt: all ? 'all' : Math.round(oamt * 100) / 100, early }); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'earlyX') { early = e.target.checked; draw(); } if (e.target.id === 'payX') act('hf-pay', { on: e.target.checked }); });
-document.addEventListener('input', e => { if (e.target.id === 'oamt') { const v = +e.target.value; oamt = v > 0 ? v : 0; document.querySelectorAll('[data-o]').forEach(x => x.classList.remove('on')); outShow(); return; }
+document.addEventListener('input', e => { if (e.target.id === 'nsh') { nsh = Math.max(0, Math.floor(+e.target.value || 0)); clearTimeout(nT); nT = setTimeout(() => { const k = document.activeElement && document.activeElement.id === 'nsh'; draw(); if (k) { const i = $('nsh'); if (i) { i.focus(); const v = i.value; i.value = ''; i.value = v; } } }, 350); return; }
+  if (e.target.id === 'oamt') { const v = +e.target.value * (F.shares ? F.price : 1); oamt = v > 0 ? v : 0; document.querySelectorAll('[data-o]').forEach(x => x.classList.remove('on')); outShow(); return; }
   if (e.target.id === 'amt') { amt = +e.target.value || 0; const b = document.querySelector('[data-do="hf-in"]'); if (b) b.textContent = 'Buy in ' + money(amt); } });
 load();
 setInterval(() => { if (!document.hidden && !busy) load(); }, 60e3);
