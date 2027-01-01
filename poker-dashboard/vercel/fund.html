@@ -172,10 +172,11 @@ let nsh = 1;   // $HOUSE to buy (add-up picker)
 function bankWeek(w, lines, tables, LN) {
   const v = k => lines.filter(x => x.k === k).reduce((t, x) => t + x.v, 0);
   const sub = ks => lines.filter(x => ks.includes(x.k)).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map(x => ({ n: LN[x.k], v: x.v }));
-  const jp = ['jackpot', 'jackpot seed'], other = Object.keys(LN).filter(k => !['packs', 'rakeback', ...jp].includes(k));
+  const jp = ['jackpot', 'jackpot seed'], other = Object.keys(LN).filter(k => !['packs', 'rakeback', 'buyback', ...jp].includes(k));
   const G = [
     { n: 'Casino tables', v: tables },
     { n: 'Card packs', v: v('packs') },
+    { n: 'House buyback <small>(0.1% of bets)</small>', v: v('buyback') },
     { n: 'Jackpot', v: v('jackpot') + v('jackpot seed'), d: sub(jp).map(x => ({ n: x.n === 'Jackpot paid' ? 'Paid to winners' : 'New pot seeds', v: x.v })) },
     { n: 'Rakeback <small>(owed so far)</small>', v: v('rakeback') },
     { n: 'Prizes &amp; perks', v: other.reduce((t, k) => t + v(k), 0), d: sub(other) },
@@ -312,7 +313,7 @@ function draw() {
     + (f.shares ? `<div><small>FOR SALE NOW</small><b>${shr(f.shares.float - f.shares.sold)} $HOUSE</b></div>` : `<div><small>THE HOUSE</small><b>${short(c.seed)}</b></div>`)
     + `<div><small>WEEK CLOSES IN</small><b>${left(w.end - now)}</b></div>`;
   chart();
-  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', 'live envy': 'Live envy', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', packs: 'Card packs', dividend: 'Dividends' };
+  const LN = { rakeback: 'Rakeback', jackpot: 'Jackpot paid', 'punch card': 'Punch cards', 'side hustle': 'Side hustle', 'live envy': 'Live envy', riding: 'Board rides', 'jackpot seed': 'Jackpot seeds', events: 'Event prizes', 'blue vs red': 'Blue vs Red prizes', 'team bonus': 'Team pot', 'team $25': 'Team $25', packs: 'Card packs', dividend: 'Dividends', buyback: 'House buyback' };
   const lines = w.lines || [], tables = lines.filter(x => !LN[x.k]).reduce((t, x) => t + x.v, 0);
   // house bank: no boxes, one result + in/out bar + 5 groups (Renato, Dec 29 2026: "theres gotta be a neater way")
   $('parts').style.display = c.bank ? 'none' : '';
@@ -412,7 +413,7 @@ function draw() {
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = f.shares ? [
     `$HOUSE is a stock of ${f.shares.n.toLocaleString('en-US')} shares. The house owns every share nobody bought and always keeps at least ${Math.round((1 - f.shares.float / f.shares.n) * 100)}% locked; players can own up to ${f.shares.float} together.`,
-    `The price is the whole fund's value divided by the shares. It moves only with the house's result: every casino table, Board ride, rakeback, jackpot, perk and casino cost, and every Study Cards pack sold pushes it up. The house's shares win and lose with yours. No floor.`,
+    `The price is the whole fund's value divided by the shares. It moves only with the house's result: every casino table, Board ride, rakeback, jackpot, perk and casino cost, and every Study Cards pack sold pushes it up. The house also adds 0.1% of every bet into the fund, so busy weeks lift the price. The house's shares win and lose with yours. No floor.`,
     `Buying takes shares from the house at the price plus a markup by how many you already own: up to 20 none, 20-40 +5%, 40-60 +15%, 60-80 +35%, 80-100 +75%, then it doubles every 20. The markup goes into the fund.`,
     `Selling back pays the plain price. Each buy is locked 7 days; selling early costs 10% sliding to 2%, which goes into the fund. Holding more makes your dailies a bit less lucky.`,
   ].map(t => `<li>${esc(t)}</li>`).join('') : [
