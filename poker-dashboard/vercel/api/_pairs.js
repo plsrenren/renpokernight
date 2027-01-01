@@ -19,7 +19,7 @@
 //   calls checkPairs, which reads pr:on + the two prices (only for players in a pair).
 import { kv, money, takeChips, quarterOf, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
-import { takeCoupon, giveBack } from './_coupons.js';
+import { takeCoupon, giveBack, freeBack } from './_coupons.js';
 import { FUND, fundCmds } from './_fund.js';
 import { CAS, TAKE, priceEdit, noteAdd, riderOf } from './_edit.js';
 export { riderOf };
@@ -90,7 +90,7 @@ export async function startPair(me, l, s, amt, opt = {}) {
   if (!(now - Math.max(+tl || 0, +ts || 0) < PAIR.recent)) return { err: `Neither ${clean(ln)} nor ${clean(sn)} has played in the last 7 days. Pick someone active.` };
   const fw = freeKey();
   let cp = null;
-  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "You already used this week's free ride. Next one comes at Thursday's payday." }; amt = cp.a; }   // weekly first, then desk coupons (_coupons.js)
+  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "Your free ride is already out. You get it back as soon as that one closes." }; amt = cp.a; }   // weekly first, then desk coupons (_coupons.js)
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
   const lev = PAIR.levs.includes(+opt.lev) ? +opt.lev : PAIR.lev;
   const tp = Math.min(100000, Math.max(0, r2(+opt.tp || 0))), sl = Math.min(100000, Math.max(0, r2(+opt.sl || 0)));
@@ -122,7 +122,7 @@ async function settle(field, r0, LP, why, quiet = false) {
   if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a]);
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
   if (why === 'liq') cmds.push(...fundCmds('liq', rawV, 1));   // House Fund books the leftover <=20% value immediately
-  if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free pair that never moved: the coupon comes back
+  cmds.push(...freeBack(id, r));   // the standing free ride comes back the moment this pair ends
   const n = [];
   if (net > 0) n.push(['HINCRBYFLOAT', 'ac:n:' + id, 'prwon', net]);
   if (net > 0 && (+LP[r.l] || 0) < (+r.la || 0) && (+LP[r.s] || 0) < (+r.sa || 0)) n.push(['HSET', 'ac:n:' + id, 'prneutral', 1]);   // both fell, you still won

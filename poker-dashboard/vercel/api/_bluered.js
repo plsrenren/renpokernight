@@ -22,7 +22,7 @@
 //   bf:bvr = the buff (see _buffs.js). No extra command per hand: the Board works team prices out of the sk:lp it already reads.
 import { kv, money, takeChips, quarterOf, weekKey, weekStart, expOnce, KEEP_WEEKS, FEED_KEEP } from './_blackjack.js';
 import { say, bookCmds, freeKey, RIDE } from './_ride.js';
-import { takeCoupon, giveBack, nextFree } from './_coupons.js';
+import { takeCoupon, giveBack, nextFree, freeBack } from './_coupons.js';
 import { postCasino } from './_rewards.js';
 import { fundCmds } from './_fund.js';
 import { eventOf } from './_events.js';
@@ -214,7 +214,7 @@ async function settleRide(id, r, lp, why, quiet = false) {
   const cmds = [...bookCmds(id, net, r.f ? 0 : r.a)];
   if (!r.f) cmds.push(['HINCRBYFLOAT', 'rd:held', id, -r.a], ...fundCmds('rides', -net, 1));   // the House Fund is the other side of paid team rides
   if (pay > 0) cmds.push(['HINCRBYFLOAT', 'bj:bal', id, pay]);
-  if (r.f && !moved && !r.cp) cmds.push(['SREM', r.fw || freeKey(), id]);   // a free ride that never moved: the coupon comes back
+  cmds.push(...freeBack(id, r));   // the standing free ride comes back the moment this team ride ends
   if (net > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id, name: r.nm, game: 'riding', why: `backed Team ${NAME[r.k]}`, net, src: 'site', at: now })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
   const px = l => (100 * Math.exp(+l || 0)).toFixed(2);
   const done = { pr: 1, pn: `Team ${NAME[r.k]}`, lev: BVR.lev, d: 0, n: 0, f: r.f ? 1 : 0, profit: net, back: pay, why, in: px(r.e), out: px(lp), at: now };
@@ -243,7 +243,7 @@ export async function startTeam(me, amt) {
   if (+have) return { err: 'You already have a team ride this week.' };
   const fw = freeKey();
   let cp = null;
-  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "You already used this week's free ride. Next one comes at Thursday's payday." }; amt = cp.a; }
+  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "Your free ride is already out. You get it back as soon as that one closes." }; amt = cp.a; }
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
   const e = nowLp(W);
   const r = { k, a: amt, e, wk, st: now, nm: clean(me.name), ...(free ? (cp.cp ? { f: 1, cp: cp.cp } : { f: 1, fw }) : {}) };

@@ -7,8 +7,8 @@
 //   - A ride ends after RIDE.idle with no hand from the player (swept by the 5-minute scheduler, /api/invite?refresh=1), after
 //     RIDE.hands hands, when its chips run out, or when the rider presses Stop. What's left comes back.
 //   - The player gets RIDE.tip (5%) of a winning ride's profit, paid by the house ('ride tip' in the books).
-//   - One free $25 ride a week from the payday reset (Thursday 16:00 UTC): profit kept, a loss costs nothing. A free ride that
-//     never saw a hand gives the coupon back. LOCKED for RIDE.lock (7 days) once it has seen a hand (Renato, Dec 14 2026): no Stop,
+//   - One free $25 ride at all times (Jan 1 2027, Renato; was one a week from Thursday payday): profit kept, a loss costs nothing.
+//     It comes back as soon as the free ride (or free pair / team ride) closes (rd:free:open, freeBack in _coupons.js). LOCKED for RIDE.lock (7 days) once it has seen a hand (Renato, Dec 14 2026): no Stop,
 //     no take profit / stop loss, so nobody closes a free ride the moment it's up. It still ends when its $25 runs out or the player skips 7 days.
 //   - The house is the other side at the game's normal odds. Riders' results go to the house books as 'riding' (counts in the
 //     Players vs the House score) and to rb:wk / rb:vol (rakeback), never to hand counts, titles, punch cards or the jackpot.
@@ -40,7 +40,7 @@
 // while someone is riding that player.
 import { maybeHustlePost } from './_hustle.js';
 import { randomInt } from 'node:crypto';
-import { kv, kvHooks, money, takeChips, weekKey, weekStart, lastReset, paydayStart, expOnce, KEEP_WEEKS, FEED_KEEP, quarterOf, STOCK } from './_blackjack.js';
+import { kv, kvHooks, money, takeChips, weekKey, weekStart, lastReset, expOnce, KEEP_WEEKS, FEED_KEEP, quarterOf, STOCK } from './_blackjack.js';
 import { postCasino } from './_rewards.js';
 import { maybeDividend } from './_dividend.js';
 import { snapBets } from './_team.js';
@@ -49,7 +49,7 @@ import { sweepTables, closeTables } from './_tables.js';
 import { sweepPairs, closePairs, checkPairs, MARK } from './_pairs.js';
 import { sweepTeams } from './_bluered.js';
 import { rollEvents, eventDaily, tagNews, eventLuck } from './_events.js';
-import { takeCoupon, giveBack, nextFree } from './_coupons.js';
+import { takeCoupon, giveBack, nextFree, FREE_KEY, freeBack } from './_coupons.js';
 import { fundCmds, fundWeek, fundTick } from './_fund.js';
 import { CAS, EDIT, noteAdd, editOpts, editRow, editModal, editId, boxFields, applyBox } from './_edit.js';
 
@@ -100,7 +100,7 @@ export function endLine(r, profit, tip) {
   return fillLine(pickOne(profit > 0 ? RIDE_LINES.fadeWon : profit < 0 ? RIDE_LINES[r.d ? 'fadeLost' : 'backLost'] : RIDE_LINES.even), v) + (r.f && profit < 0 ? ' 🎟 Free ride, so it cost nothing.' : '');
 }
 const pairs = a => { const o = []; for (let k = 0; k < (a || []).length; k += 2) { try { o.push([a[k], JSON.parse(a[k + 1])]); } catch (e) {} } return o; };
-export const freeKey = (now = Date.now()) => 'rd:free:' + new Date(paydayStart(now)).toISOString().slice(0, 10);
+export const freeKey = () => FREE_KEY;   // Jan 1 2027 (Renato): one standing free ride, not one a week. rd:free:open = who has theirs out right now
 const luckKey = (now = Date.now()) => 'rd:lk:' + new Date(lastReset(now)).toISOString().slice(0, 10);
 const DONE_KEEP = 30 * 86400;
 export const PD_KEEP = 20;   // rd:pd:<player> = the last 20 finished rides ON that player (who, back/fade, amount, start, end, profit), for their own Board chart
@@ -135,7 +135,8 @@ async function finish(pid, rid, r, why, quiet = false) {
     if (profit > 0) cmds.push(['HINCRBYFLOAT', 'ac:n:' + rid, r.d ? 'fadewon' : 'ridewon', profit]);
     if (r.c) cmds.push(['HSET', 'ac:n:' + rid, r.d ? 'jinx' : 'coattails', 1]);   // a 10-hand win run: backer = they won 10 straight, fader = they lost 10 straight
     cmds.push(['SADD', 'ac:dirty', rid]);
-  } else if (r.f && !r.cp) cmds.push(['SREM', r.fw || freeKey(), rid]);   // a free ride that never saw a hand: the coupon comes back
+  }
+  cmds.push(...freeBack(rid, r));   // the standing free ride comes back the moment this one ends
   if (profit > 0) cmds.push(['LPUSH', 'cas:feed', JSON.stringify({ id: rid, name: r.nm, game: 'riding', why: `${r.d ? 'faded' : 'rode'} ${r.pn} · ${r.n} hand${r.n === 1 ? '' : 's'}`, net: profit, src: 'site', at: Date.now() })], ['LTRIM', 'cas:feed', 0, FEED_KEEP - 1]);
   const luckAt = cmds.length;
   if (rolls[0]) cmds.push(luckCmd(rid));
@@ -209,7 +210,7 @@ export async function startRide(me, pid, amt, fade = false, opt = {}) {
   if (+mine >= RIDE.max) return { err: `You can ride ${RIDE.max} people at once. Stop one first.` };
   const fw = freeKey();
   let cp = null;
-  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: 'You already used this week\'s free ride. Next one comes at Thursday\'s payday.' }; amt = cp.a; }   // weekly first, then desk coupons (_coupons.js)
+  if (free) { cp = await takeCoupon(me.id, fw, RIDE.free); if (!cp) return { err: "Your free ride is already out. You get it back as soon as that one closes." }; amt = cp.a; }   // weekly first, then desk coupons (_coupons.js)
   else { const took = await takeChips(me.id, amt); if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `You only have ${money(took.had)}.` }; }
   const now = Date.now(), r = { v: 2, a: amt, l: amt, p: free ? r2(amt / RIDE.part) : Math.max(RIDE.minPer, r2(amt * pct / 100)), n: 0, f: free ? 1 : 0, ...(free ? (cp.cp ? { cp: cp.cp } : { fw }) : {}), s: now, t: now, w: 0, k: 0, nm: me.name, pn: name, ...(fade ? { d: 1 } : {}),
     mx: typeof dur === 'number' ? dur : 0, ses: dur === 's' ? 1 : 0, ...(tp ? { tp } : {}), ...(sl ? { sl } : {}) };
@@ -307,6 +308,21 @@ async function reapply(key, rid, was, n) {
 // Dec 12 2026 (halves this check's Redis commands): sk:q is read only until this instance has seen it match the current quarter, and the
 // table sweep runs in every fifth 5-minute slot by the clock (~every 25 minutes) instead of a SET NX lock each time.
 let qSeen = '';
+let freeSeeded = false;
+/** One time (Jan 1 2027, the standing free ride): anyone with a free ride, pair or team ride still open from the old weekly coupon
+ *  goes into rd:free:open, so they can't open a second one before it closes. rd:free:v2 = done. */
+async function seedFree() {
+  freeSeeded = true;
+  const [got] = await kv(['SET', 'rd:free:v2', '1', 'NX']);
+  if (!got) return;
+  const [act, pr, bvr] = await kv(['ZRANGE', 'rd:act', 0, -1], ['HGETALL', 'pr:on'], ['HGETALL', 'bvr:on']);
+  const ids = new Set();
+  const raws = act && act.length ? await kv(...act.map(pid => ['HGETALL', 'rd:on:' + pid])) : [];
+  for (const raw of raws) for (const [rid, r] of pairs(raw)) if (r && r.f && !r.cp) ids.add(rid);
+  for (const [field, r] of pairs(pr)) if (r && r.f && !r.cp) ids.add(String(field).split('|')[0]);
+  for (const [id, r] of pairs(bvr)) if (r && r.f && !r.cp) ids.add(id);
+  if (ids.size) await kv(['SADD', FREE_KEY, ...ids], ['EXPIRE', FREE_KEY, 60 * 86400]);
+}
 export async function sweepRides(now = Date.now()) {
   const dv = await maybeDividend(now).catch(e => { console.error('dividend', e); return null; });   // daily dividend (_dividend.js): only in the hour after the reset
   await snapBets(now).catch(e => console.error('bets by day', e));      // bets by day for /house (_team.js): same hour, once
@@ -331,6 +347,7 @@ export async function sweepRides(now = Date.now()) {
   if (tbl) await sweepTeams(now).catch(e => console.error('team sweep', e));             // Blue vs Red (_bluered.js): rugs
   if (tbl && now - weekStart(now) < 2 * 864e5) await fundWeek(now).catch(e => console.error('fund week', e));   // House Fund (_fund.js): fallback for the Monday close
   if (tbl) await fundTick(now).catch(e => console.error('fund tick', e));   // House Fund price point for the chart, every 2 hours
+  if (tbl && !freeSeeded) await seedFree().catch(e => console.error('free seed', e));   // once: who already has the old weekly free ride out
   let ended = 0;
   for (const pid of due || []) {
     const [raw] = await kv(['HGETALL', 'rd:on:' + pid]);

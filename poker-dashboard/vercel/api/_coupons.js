@@ -1,9 +1,14 @@
 // Free ride coupons (Dec 15 2026, Renato).
-//   - Everyone gets ONE free ride a week from Thursday payday (rd:free:<payday> = set of who used it; RIDE.free $25), see _ride.js.
+//   - Everyone always has ONE free ride (Jan 1 2027, Renato: was one a week from Thursday payday). rd:free:open = set of who has it out
+//     right now (RIDE.free $25); it comes back the moment that ride / pair / team ride closes, however it closed (freeBack).
 //   - EXTRA coupons come from the owner desk (/desk, _desk.js): hash cp, field = player id, value = JSON list [{ c: id, a: $ amount, x: use-by ms, w: reason }].
 // A free ride (player back or pair, never tables) uses the weekly one first, then the extra coupon that runs out soonest.
-// Same rules either way: profit only, locked, pays out after 7 days. A free ride that never moved gives its coupon back.
+// Same rules either way: profit only, locked, pays out after 7 days. A desk coupon that never moved comes back; the standing one always does.
 import { kv } from './_blackjack.js';
+
+export const FREE_KEY = 'rd:free:open';
+/** Commands that hand the standing free ride back when a trade that used it ends (r.fw = the key it came from; old weekly keys too). */
+export const freeBack = (id, r) => r && r.f && !r.cp ? [['SREM', FREE_KEY, id], ...(r.fw && r.fw !== FREE_KEY ? [['SREM', r.fw, id]] : [])] : [];
 
 const live = (raw, now = Date.now()) => { try { return (JSON.parse(raw) || []).filter(c => c && +c.x > now && +c.a > 0).sort((a, b) => a.x - b.x); } catch (e) { return []; } };
 export const extrasFrom = raw => live(raw);
@@ -14,7 +19,7 @@ export function nextFree(weeklyUsed, extrasRaw, weeklyAmt) {
 }
 /** Uses one free ride: { a, fw } (the weekly one) or { a, cp } (an extra coupon), or null when none is left. */
 export async function takeCoupon(id, fw, weeklyAmt) {
-  const [got] = await kv(['SADD', fw, id], ['EXPIRE', fw, 14 * 86400]);
+  const [got] = await kv(['SADD', fw, id], ['EXPIRE', fw, 60 * 86400]);   // safety net only: every free trade closes within 7 days
   if (+got) return { a: weeklyAmt, fw };
   const [raw] = await kv(['HGET', 'cp', id]);
   const ex = live(raw);
