@@ -44,7 +44,7 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
-export const SHARES = { from: '2027-01-04', n: 1000, float: 500, min: 1 };
+export const SHARES = { from: '2027-01-04', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
 /** Markup on the next share for someone who already owns o shares (Renato, Dec 30 2026: cheaper for small holders, scales steeply). */
 export const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
 /** What q shares cost someone who owns o, at price px: share by share across the markup bands. */
@@ -323,10 +323,10 @@ export async function fundAction(me, b, now = Date.now()) {
     const [lotsRaw, uRaw, hdRaw, hfRaw] = await kv(['HGET', 'hf:lots', me.id], ['HGET', 'hf:m', me.id], ['HGET', 'hf:hd', me.id], ['GET', 'bf:hf']);
     const lots = js(lotsRaw, []).filter(l => l.u > 1e-9), have = r2(lots.reduce((t, l) => t + l.u, 0) * px);
     const sh = +L.ck.v === 3, mineU = lots.reduce((t, l) => t + l.u, 0);
-    if (b.a === 'hf-in' && sh) {   // shares: b.sh whole shares from the house, at the price + your markup (it goes into the fund)
-      const q = Math.floor(+b.sh || 0), left = SHARES.float - (+L.ck.u || 0);
+    if (b.a === 'hf-in' && sh) {   // shares: b.sh shares (to hundredths) from the house, at the price + your markup (it goes into the fund)
+      const q = Math.floor((+b.sh || 0) * 100 + 1e-6) / 100, left = SHARES.float - (+L.ck.u || 0);
       if (!(q >= SHARES.min)) return { err: `Buy at least ${SHARES.min} $HOUSE.` };
-      if (q > left + 1e-9) return { err: left >= 1 ? `Only ${Math.floor(left)} $HOUSE left for sale.` : 'Sold out: every share for sale is taken. Try again when someone sells.' };
+      if (q > left + 1e-9) return { err: left >= 0.01 ? `Only ${(Math.floor(left * 100 + 1e-6) / 100).toFixed(2)} $HOUSE left for sale.` : 'Sold out: every share for sale is taken. Try again when someone sells.' };
       const amt = costOf(mineU, q, px), extra = r2(amt - q * px);
       const took = await takeChips(me.id, amt);
       if (took.short) return { err: took.had === null ? "You don't have any chips yet. Use /daily to get some free." : `That costs ${money(amt)} and you have ${money(took.had)}.` };
@@ -335,7 +335,7 @@ export async function fundAction(me, b, now = Date.now()) {
       await kv(...addLot(me.id, lots, q, amt, now), ...checkpoint(L, P, q, extra).cmds, ['HSET', 'hf:nm', me.id, clean(me.name)], ['SET', 'bf:hf', JSON.stringify(hf)],
         ['HSETNX', 'hf:st', me.id, String(now)]);
       say(`🏦 **${clean(me.name)}** bought into the House Fund.`);
-      return { ok: true, bal: took.bal, msg: `Bought ${q} $HOUSE for ${money(amt)}${extra > 0 ? ` (${money(extra)} markup went into the fund)` : ''}. Locked until ${day(now + FUND.lock)}.` };
+      return { ok: true, bal: took.bal, msg: `Bought ${q.toFixed(2)} $HOUSE for ${money(amt)}${extra > 0 ? ` (${money(extra)} markup went into the fund)` : ''}. Locked until ${day(now + FUND.lock)}.` };
     }
     if (b.a === 'hf-in') {
       const amt = r2(+b.amt);
@@ -366,7 +366,7 @@ export async function fundAction(me, b, now = Date.now()) {
       left.length ? ['HSET', 'hf:lots', me.id, JSON.stringify(left)] : ['HDEL', 'hf:lots', me.id], ...(cu >= Utot - 1e-7 ? [['HDEL', 'hf:m', me.id], ['HDEL', 'hf:hd', 'u:' + me.id]] : [['HINCRBYFLOAT', 'hf:m', me.id, -cu], ['HINCRBYFLOAT', 'hf:hd', 'u:' + me.id, -cu]]),
       ...checkpoint(L, P, -cu, pen).cmds];
     const [bal] = await kv(...cmds);
-    return { ok: true, bal: +bal, msg: `${sh ? `Sold ${r2(cu).toFixed(1)} $HOUSE. ` : ''}${money(pay)} back in your chips${pen > 0 ? ` (${money(pen)} early exit penalty went ${sh ? 'into the fund' : 'to the members who stay'})` : ''}.` };
+    return { ok: true, bal: +bal, msg: `${sh ? `Sold ${r2(cu).toFixed(2)} $HOUSE. ` : ''}${money(pay)} back in your chips${pen > 0 ? ` (${money(pen)} early exit penalty went ${sh ? 'into the fund' : 'to the members who stay'})` : ''}.` };
   } finally { await lockOff(); }
 }
 const say = text => postCasino({ content: text, allowed_mentions: { parse: [] } }).catch(e => console.error('fund say', e));
