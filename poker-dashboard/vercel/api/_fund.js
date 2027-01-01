@@ -27,8 +27,8 @@
 //     Casino costs it DOES pay (BANK.costs, Dec 28 2026, Renato: "the fund is a trade"): jackpot seeds, event prizes, Blue vs Red prizes, team pot + team $25, dividends; and it EARNS the Study Cards pack money (BANK.flow 'packs', Dec 29 2026).
 //     Checkpoints carry v (1 = slices, 2 = bank); the first read after the switch rebases (rebase) so the price doesn't jump.
 //     Lots locked before the switch can come out with no penalty until BANK.freeUntil.
-//   - SHARES (Dec 31 2026, Renato's "50% float is good. let's ship", mockup /mnt/project-files/fund-shares/mock.html): from the Monday close of
-//     SHARES.from the fund is a stock of SHARES.n (1,000) shares. The house owns every share nobody bought and keeps at least half locked
+//   - SHARES (Dec 31 2026, Renato's "50% float is good. let's ship", mockup /mnt/project-files/fund-shares/mock.html): from the week of
+//     SHARES.from (switched on the first page load after the Jan 1 2027 deploy, Renato: "switch it immediately") the fund is a stock of SHARES.n (1,000) shares. The house owns every share nobody bought and keeps at least half locked
 //     (SHARES.float = the most players can own together). Price = the whole fund's value / shares, moved ONLY by the house result above (no 20%
 //     cut, the house earns by owning most of it): price = checkpoint price + result since / SHARES.n, so the house's shares win and lose with
 //     everyone's. Buying takes shares from the house at the price PLUS a markup by how many you already own (markupOf: 0-20 none, 20-40 +5%,
@@ -44,7 +44,7 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
-export const SHARES = { from: '2027-01-04', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
+export const SHARES = { from: '2026-12-28', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
 /** Markup on the next share for someone who already owns o shares (Renato, Dec 30 2026: cheaper for small holders, scales steeply). */
 export const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
 /** What q shares cost someone who owns o, at price px: share by share across the markup bands. */
