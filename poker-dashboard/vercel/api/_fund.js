@@ -44,6 +44,9 @@ import { teamNet, teamLines, owedFrom } from './_team.js';
 
 export const FUND = { seed: 2000, min: 25, start: 25, liq: 0.2, hold: 7 * 864e5, lock: 7 * 864e5, minPx: 0.01, cut: 0.20, jpCut: 0.05, tableCut: 0.05, tableFrom: '2026-12-28',
   pen: 0.10, penMin: 0.02, luckPer: 25, luckOdds: 0.10, luckMax: 3, hist: 26, keep: 120 * 86400, pxKeep: 200, pxEvery: 2 * 3600 };
+// House buyback (Jan 1 2027, Renato's pick A of a steady boost): the house adds BOOST.cut (0.1%) of every bet into the fund, so $HOUSE drifts up with play.
+// Counted from the week's rb:vol (no Redis per hand, no extra read). New value from the house, like the markup; shown as 'House buyback' on the page.
+export const BOOST = { from: '2026-12-28', cut: 0.001 };
 export const SHARES = { from: '2026-12-28', n: 1000, float: 500, min: 0.01 };   // buys in hundredths of a share (Renato, Jan 1 2027)
 /** Markup on the next share for someone who already owns o shares (Renato, Dec 30 2026: cheaper for small holders, scales steeply). */
 export const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
@@ -95,7 +98,7 @@ async function rakeOf(wk, now) {
   const [netRaw, volRaw] = await kv(['HGETALL', 'rb:wk:' + wk], ['HGETALL', 'rb:vol:' + wk]);
   const net = num(netRaw), vol = num(volRaw);
   const v = r2([...new Set([...Object.keys(net), ...Object.keys(vol)])].reduce((t, id) => t + rakeSlice(net[id], vol[id], wk), 0));
-  rakeC = { ...rakeC, [wk]: { at: now, v, owed: owedFrom(netRaw, volRaw, wk) } };
+  rakeC = { ...rakeC, [wk]: { at: now, v, owed: owedFrom(netRaw, volRaw, wk), vol: r2(Object.values(vol).reduce((t, x) => t + (+x || 0), 0)) } };
   for (const k of Object.keys(rakeC)) if (now - rakeC[k].at > 60e3) delete rakeC[k];
   return rakeC[wk];
 }
@@ -108,10 +111,12 @@ async function weekTot(wk, now) {
   const [raw, hsRaw, mfRaw] = await kv(['HGETALL', 'hf:wk:' + wk], ...(active ? [['HGETALL', 'hs:wk:' + wk]] : []), ...(bank ? [['HMGET', 'mf:wk:' + wk, ...BANK.flow]] : []));
   const W = num(raw), H = active ? num(hsRaw) : {};
   // the bank's casino costs: [{ k, v }] (v = what it did to the house, - = paid out)
-  const costs = bank ? [...BANK.costs.map(k => ({ k, v: r2(+H[k] || 0) })), ...BANK.flow.map((k, i) => ({ k, v: r2(-(+(mfRaw || [])[i] || 0)) }))].filter(x => x.v) : [];
   const jp = active ? r2((+H['jackpot paid'] || 0) * FUND.jpCut) : 0;
   const tbl = wk >= FUND.tableFrom ? r2([...HOUSE_GAMES].reduce((t, g) => t + (+H[g] || 0), 0) * FUND.tableCut) : 0;
   const R = await rakeOf(wk, now);
+  // + the house buyback (BOOST): BOOST.cut of everything bet this week (rb:vol, already read for the rakeback above), added to the price as the bets come in
+  const costs = bank ? [...BANK.costs.map(k => ({ k, v: r2(+H[k] || 0) })), ...BANK.flow.map((k, i) => ({ k, v: r2(-(+(mfRaw || [])[i] || 0)) })),
+    ...(wk >= BOOST.from ? [{ k: 'buyback', v: r2((R.vol || 0) * BOOST.cut) }] : [])].filter(x => x.v) : [];
   return { rides: r2(W.rides), liq: r2(W.liq), rake: R.v, jp, tbl, n: +W['rides #'] || 0, l: +W['liq #'] || 0,
     bank: bank ? r2(-teamNet(hsRaw, R.owed) + costs.reduce((t, x) => t + x.v, 0)) : 0, lines: bank ? [...teamLines(hsRaw, R.owed).map(x => ({ k: x.k, v: r2(-x.players) })), ...costs] : [] };
 }
