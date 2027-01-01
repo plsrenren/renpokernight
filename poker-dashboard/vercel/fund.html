@@ -161,9 +161,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n, sign) => { n = Math.round((+n || 0) * 100) / 100; const s = '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? '−' + s : (sign && n > 0 ? '+' : '') + s; };
 // Shares (Jan 4 2027): the markup by how many you already own, same as markupOf/costOf in api/_fund.js (keep both in step)
-const markupOf = o => o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20);
-function costOf(o, q, px) { let c = 0, x = o; const end = o + q;
-  while (x < end - 1e-9) { const edge = x < 100 ? [20, 40, 60, 80, 100].find(e => e > x + 1e-9) : 100 + (Math.floor((x - 100 + 1e-9) / 20) + 1) * 20, seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x)); x += seg; }
+// s = band size (shares.band from the API: 10 since the $100,000 house, Jan 1 2027), so the bands are 0-200 none, 200-400 +5%...
+const BAND = () => (F && F.shares && +F.shares.band) || 1;
+const markupOf = (o, s = BAND()) => (o = o / s, o < 20 ? 0 : o < 40 ? 0.05 : o < 60 ? 0.15 : o < 80 ? 0.35 : o < 100 ? 0.75 : 0.75 * 2 ** Math.floor((o - 80) / 20));
+function costOf(o, q, px, s = BAND()) { let c = 0, x = o; const end = o + q;
+  while (x < end - 1e-9) { const y = x / s, edge = s * (y < 100 ? [20, 40, 60, 80, 100].find(e => e > y + 1e-9) : 100 + (Math.floor((y - 100 + 1e-9) / 20) + 1) * 20), seg = Math.min(end, edge) - x; c += seg * px * (1 + markupOf(x, s)); x += seg; }
   return Math.round(c * 100) / 100; }
 const shr = n => (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const h2 = n => Math.floor((+n || 0) * 100 + 1e-6) / 100;   // shares go to hundredths
@@ -350,7 +352,7 @@ function draw() {
       const cost = costOf(own, nsh, px), extra = cost - nsh * px, mk = markupOf(own);
       y += `<p class="note" style="margin:10px 0 0">You own ${shr(own)}, so your next share costs ${mk ? `<b class="neg">+${Math.round(mk * 100)}%</b>` : '<b class="pos">the plain price</b>'}.</p>`
         + (mx >= S.min ? `<div class="stp"><input id="nsh" type="number" inputmode="decimal" min="0.01" max="${mx}" step="0.01" value="${nsh}" aria-label="$HOUSE to buy"><button data-n="0">CLEAR</button><button data-n="max">MAX</button></div>`
-          + `<div class="am4">${[1, 5, 10, 25].map(a => `<button data-n="+${a}">+${a}</button>`).join('')}</div>`
+          + `<div class="am4">${[1, 5, 10, 25].map(a => a * BAND()).map(a => `<button data-n="+${a}">+${a}</button>`).join('')}</div>`
           + `<div class="row" style="margin-top:8px"><span>Cost</span><span>${money(cost)}</span></div>`
           + (extra > 0.004 ? `<div class="row"><span>Markup, into the fund</span><span>${money(extra)} <small class="note">(avg ${(cost / nsh).toFixed(2)})</small></span></div>` : '')
           + `<div class="row"><span>Locked until</span><span>${fmtD(now + c.lock)} (7 days)</span></div>`
@@ -412,9 +414,9 @@ function draw() {
     + f.hist.map(h => `<tr><td>${day(h.wk)}</td><td class="${cls(hR(h))}">${money(hR(h), 1)}${h.bank != null ? '' : ''}</td><td class="${cls(h.pct)}">${(h.pct > 0 ? '+' : '') + (+h.pct || 0).toFixed(1)}%</td><td>${(+h.p).toFixed(2)}</td></tr>`).join('') + `</tbody></table>`
     : `<p class="empty">The first week closes at the next Monday close.</p>`;
   $('rules').innerHTML = f.shares ? [
-    `$HOUSE is a stock of ${f.shares.n.toLocaleString('en-US')} shares. The house owns every share nobody bought and always keeps at least ${Math.round((1 - f.shares.float / f.shares.n) * 100)}% locked; players can own up to ${f.shares.float} together.`,
+    `$HOUSE is a stock of ${f.shares.n.toLocaleString('en-US')} shares. The house owns every share nobody bought and always keeps at least ${Math.round((1 - f.shares.float / f.shares.n) * 100)}% locked; players can own up to ${f.shares.float.toLocaleString('en-US')} together.`,
     `The price is the whole fund's value divided by the shares. It moves only with the house's result: every casino table, Board ride, rakeback, jackpot, perk and casino cost, and every Study Cards pack sold pushes it up. The house also adds 0.1% of every bet into the fund, so busy weeks lift the price. The house's shares win and lose with yours. No floor.`,
-    `Buying takes shares from the house at the price plus a markup by how many you already own: up to 20 none, 20-40 +5%, 40-60 +15%, 60-80 +35%, 80-100 +75%, then it doubles every 20. The markup goes into the fund.`,
+    `Buying takes shares from the house at the price plus a markup by how many you already own: ${(b => `up to ${20 * b} none, ${20 * b}-${40 * b} +5%, ${40 * b}-${60 * b} +15%, ${60 * b}-${80 * b} +35%, ${80 * b}-${(100 * b).toLocaleString('en-US')} +75%, then it doubles every ${20 * b}`)(BAND())}. The markup goes into the fund.`,
     `Selling back pays the plain price. Each buy is locked 7 days; selling early costs 10% sliding to 2%, which goes into the fund. Holding more makes your dailies a bit less lucky.`,
   ].map(t => `<li>${esc(t)}</li>`).join('') : [
     `Buy in any time at the live price. Each buy-in is locked 7 days; leaving early costs 10% sliding to 2%, paid to the members who stay.`,
